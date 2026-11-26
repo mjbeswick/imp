@@ -701,6 +701,34 @@ impl Palette {
             format!("\x1b[38;5;{fallback}m{text}\x1b[0m")
         }
     }
+
+    /// Text in a theme slot, as an agent's colour names it. Plain with colour off.
+    pub(crate) fn paint_slot(&self, slot: crate::theme::Slot, text: &str) -> String {
+        if !self.on {
+            return text.to_string();
+        }
+        let [r, g, b] = self.theme.rgb(slot);
+        if self.truecolor {
+            format!("\x1b[38;2;{r};{g};{b}m{text}\x1b[0m")
+        } else {
+            format!("\x1b[38;5;{}m{text}\x1b[0m", crate::theme::to_256([r, g, b]))
+        }
+    }
+}
+
+/// The theme slot an agent colour name stands for. A name is one of
+/// `store::COLOURS`; anything else reads as the accent. The theme has no info
+/// slot (`Role::Info` paints the accent), so `info` takes the code slot, the
+/// most distinct of the rest.
+fn colour_slot(name: &str) -> crate::theme::Slot {
+    use crate::theme::Slot;
+    match name {
+        "user" => Slot::User,
+        "success" => Slot::Success,
+        "tool" => Slot::Tool,
+        "info" => Slot::Code,
+        _ => Slot::Accent,
+    }
 }
 
 extern "C" {
@@ -2001,6 +2029,8 @@ pub struct App {
     agent_next: Option<String>,
     /// Agent profiles as name and description.
     agents: Vec<(String, String)>,
+    /// Each loaded agent's colour name, as name and `store::COLOURS` entry.
+    agent_colours: Vec<(String, String)>,
     sessions_dir: std::path::PathBuf,
     last_redraw: Instant,
     /// The rows last written, the size they were written at, and whether an
@@ -3208,11 +3238,13 @@ impl App {
         SPIN.store(cfg.spinner, Ordering::Relaxed);
         let history = load_history();
         // Tests see one agent whatever the machine has installed.
+        let roster = if cfg!(test) { Vec::new() } else { crate::store::load_agents(&cfg, &root) };
         let agents = if cfg!(test) {
             vec![("default".to_string(), String::new())]
         } else {
-            crate::store::load_agents(&cfg, &root).into_iter().map(|a| (a.name, a.description)).collect()
+            roster.iter().map(|a| (a.name.clone(), a.description.clone())).collect()
         };
+        let agent_colours = roster.iter().map(|a| (a.name.clone(), a.colour.clone())).collect();
         let sessions_dir = crate::config::dirs_state().join("imp").join("sessions");
         // Handed to the session when its worker starts.
         let session_steer = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
@@ -3270,6 +3302,7 @@ impl App {
             agent,
             agent_next: None,
             agents,
+            agent_colours,
             sessions_dir,
             last_redraw: Instant::now() - Duration::from_secs(1),
             shown: Vec::new(),
@@ -8180,7 +8213,11 @@ impl App {
             let row = if heading {
                 self.palette.paint(Role::Thinking, &plain)
             } else {
-                styled_state(state, self.paint_picker_row(&plain, column, *selected, muted))
+                // An agent's row names it in the agent's colour.
+                let label = matches.get(*at).and_then(|&i| {
+                    (picker.kind == PickKind::Agent).then(|| colour_slot(self.agent_colour(&picker.items[i].value)))
+                });
+                styled_state(state, self.paint_picker_row(&plain, column, *selected, muted, label))
             };
             block.push(row);
         }
@@ -8357,16 +8394,22 @@ impl App {
     /// from `column` muted. The highlighted row keeps its select background, with
     /// its description in the text colour as before.
     /// Paint a picker row. Text from the `muted` column on (a change name at the
-    /// right edge) takes the muted slot, even on the highlighted row.
-    fn paint_picker_row(&self, row: &str, column: Option<usize>, selected: bool, muted: Option<usize>) -> String {
+    /// right edge) takes the muted slot, even on the highlighted row. The text
+    /// before the description column takes `label` when the row names an agent,
+    /// and the user colour otherwise.
+    fn paint_picker_row(&self, row: &str, column: Option<usize>, selected: bool, muted: Option<usize>, label: Option<crate::theme::Slot>) -> String {
         let cut = column.map_or(row.len(), |c| row.char_indices().nth(c).map_or(row.len(), |(i, _)| i));
         let (head, tail) = row.split_at(cut);
         let mut out = String::new();
         let mut run = String::new();
+        let paint_run = |text: &str| match label {
+            Some(slot) => self.palette.paint_slot(slot, text),
+            None => self.palette.paint(Role::User, text),
+        };
         for c in head.chars() {
             if c == '▎' || c == '■' {
                 if !run.is_empty() {
-                    out.push_str(&self.palette.paint(Role::User, &run));
+                    out.push_str(&paint_run(&run));
                     run.clear();
                 }
                 out.push_str(&self.palette.paint(Role::Info, &c.to_string()));
@@ -8375,7 +8418,7 @@ impl App {
             }
         }
         if !run.is_empty() {
-            out.push_str(&self.palette.paint(Role::User, &run));
+            out.push_str(&paint_run(&run));
         }
         if !tail.is_empty() {
             let head_w = head.chars().count();
@@ -8515,7 +8558,7 @@ impl App {
             let hint = fit(s, cols.saturating_sub(self.prompt_width() + 1));
             let row = format!("{} \x1b[7m \x1b[0m{}", self.bar(), self.palette.paint(Role::Thinking, &hint));
             let footer = self.footer(cols.saturating_sub(self.prompt_width()));
-            return self.prompt_box(vec![row], footer, cols);
+            return self.prompt_box(vec![row], footer);
         }
         if let Some(rows) = self.labelled_command(cols, space) {
             return rows;
@@ -8578,60 +8621,76 @@ impl App {
                 body.push(ch);
             }
             marks(&mut body, line.len());
-            // Every row of the block starts with the accent bar and its gap.
-            plain.push(format!("▌ {body}"));
+            // Every row of the block starts with the thin bar and its gap.
+            plain.push(format!("▏ {body}"));
         }
         let mut start = plain.len().saturating_sub(budget);
         if caret_row < start {
             start = caret_row;
         }
         let end = (start + budget).min(plain.len());
-        let input: Vec<String> = plain[start..end].iter().map(|row| self.paint_composer_row(row, cols)).collect();
-        // The strip is the box's bottom edge: one row under the block, above the status row.
+        let input: Vec<String> = plain[start..end].iter().map(|row| self.paint_composer_row(row)).collect();
+        // The edge is the box's bottom: one row under the block, above the status row.
         let footer = self.footer(cols.saturating_sub(self.prompt_width()));
-        let mut rows = self.prompt_box(input, footer, cols);
-        rows.push(self.fill_strip(cols));
+        let mut rows = self.prompt_box(input, footer);
+        rows.push(self.edge_row(cols));
         rows
     }
 
-    /// The composer's fill strip: the glyph pattern repeated across the full
-    /// width and cut at the edge. Each glyph takes one cell, as every other
-    /// row is measured by `chars().count()`. The glyphs take the box's fill
-    /// colour as their foreground, on the window background, with no panel
-    /// background and no bar.
-    fn fill_strip(&self, cols: usize) -> String {
-        const STRIP: &str = "🬄🮄🮄🮄🮄🮄🮄🮄🮄🮄🮄";
-        let glyphs: String = STRIP.chars().cycle().take(cols).collect();
+    /// The composer's bottom edge: one row under the box, the thin bar in the
+    /// active agent's colour, then solid `▀` to the right edge with no gaps.
+    /// The glyphs take the box's fill colour as their foreground, on the window
+    /// background. Each glyph takes one cell, as rows are measured by
+    /// `chars().count()`.
+    fn edge_row(&self, cols: usize) -> String {
+        let bar = self.bar();
+        let solid = "▀".repeat(cols.saturating_sub(1));
         let fg = self.palette.panel_fg();
         if fg.is_empty() {
-            return glyphs;
+            return format!("{bar}{solid}");
         }
-        format!("{fg}{glyphs}\x1b[0m")
+        format!("{bar}{fg}{solid}\x1b[0m")
     }
 
     /// The prompt box: a blank row, the input rows, a blank row, then the
-    /// footer. The accent bar runs down every row of the box, the blank ones
-    /// and the footer too, and the footer starts in the input's column. The
-    /// caller passes the footer, built for the box's width.
-    fn prompt_box(&self, input: Vec<String>, footer: String, cols: usize) -> Vec<String> {
-        let mut rows = vec![self.bar_row("", cols)];
+    /// footer. The thin bar, in the active agent's colour, runs down every row
+    /// of the box, the blank ones and the footer too, and the footer starts in
+    /// the input's column. The caller passes the footer, built for the box's width.
+    fn prompt_box(&self, input: Vec<String>, footer: String) -> Vec<String> {
+        let mut rows = vec![self.bar_row("")];
         rows.extend(input);
-        rows.push(self.bar_row("", cols));
-        rows.push(self.bar_row(&footer, cols));
+        rows.push(self.bar_row(""));
+        rows.push(self.bar_row(&footer));
         rows
     }
 
-    /// One row of the block outside the input: the accent bar and its gap, then
-    /// the painted text, on the panel fill.
-    fn bar_row(&self, painted: &str, cols: usize) -> String {
-        let bar = self.palette.paint(if self.yolo() { Role::Error } else { Role::Info }, "▌ ");
-        self.fill(&format!("{bar}{painted}"), cols)
+    /// One row of the block outside the input: the thin bar and its gap, then
+    /// the painted text, on the window background. The row has no fill, so it
+    /// is not padded to the width.
+    fn bar_row(&self, painted: &str) -> String {
+        let bar = self.bar_paint("▏ ");
+        format!("{bar}{painted}")
     }
 
-    /// The accent bar at the input's left edge: red in yolo, where the mode
-    /// shows by colour alone.
+    /// The thin bar at the input's left edge, in the active agent's colour;
+    /// in yolo, the error colour (`Yolo shows in colour`).
     fn bar(&self) -> String {
-        self.palette.paint(if self.yolo() { Role::Error } else { Role::Info }, "▌")
+        self.bar_paint("▏")
+    }
+
+    /// Text in the bar's colour: the error colour in yolo, where the mode shows
+    /// by colour alone, and otherwise the active agent's colour.
+    fn bar_paint(&self, text: &str) -> String {
+        if self.yolo() {
+            self.palette.paint(Role::Error, text)
+        } else {
+            self.palette.paint_slot(self.agent_slot(), text)
+        }
+    }
+
+    /// Yolo is shown by colour alone: the bar and the mode in the footer.
+    fn yolo(&self) -> bool {
+        self.cfg.live_permissions() == crate::config::Permissions::Yolo
     }
 
     /// A painted row across the full width on the panel fill. Plain with
@@ -8663,7 +8722,7 @@ impl App {
         let sep = self.palette.paint(Role::Thinking, " · ");
         format!(
             "{} {}{sep}{} {}{sep}{}",
-            self.palette.paint(Role::Info, &agent),
+            self.palette.paint_slot(self.agent_slot(), &agent),
             self.palette.paint(Role::Assistant, mode),
             self.palette.paint(Role::Assistant, &model),
             self.palette.paint(Role::Thinking, &provider),
@@ -8686,9 +8745,9 @@ impl App {
         }
     }
 
-    /// Paint one composer row: the accent bar, then the text with its marks,
-    /// on the panel fill. Rows are already cut to the width.
-    fn paint_composer_row(&self, row: &str, cols: usize) -> String {
+    /// Paint one composer row: the thin bar, then the text with its marks, on
+    /// the window background. Rows are already cut to the width.
+    fn paint_composer_row(&self, row: &str) -> String {
         // The bar and its gap; the bar is one column and three bytes.
         let cut = row.char_indices().nth(self.prompt_width()).map_or(row.len(), |(i, _)| i);
         let (prefix, fitted) = row.split_at(cut);
@@ -8706,7 +8765,7 @@ impl App {
         } else {
             fitted
         };
-        self.fill(&(self.palette.paint(if self.yolo() { Role::Error } else { Role::Info }, prefix) + &fitted), cols)
+        self.bar_paint(prefix) + &fitted
     }
 
     /// The agent the next message goes to; the footer names it.
@@ -8714,14 +8773,24 @@ impl App {
         self.agent_next.as_deref().unwrap_or(&self.agent)
     }
 
-    /// Columns the accent bar and its gap take at the input's left edge.
-    fn prompt_width(&self) -> usize {
-        2
+    /// The colour name an agent takes: its loaded colour, or the hash of its
+    /// name for an agent the roster does not hold.
+    fn agent_colour(&self, name: &str) -> &str {
+        match self.agent_colours.iter().find(|(n, _)| n == name) {
+            Some((_, colour)) => colour,
+            None => crate::store::default_colour(name),
+        }
     }
 
-    /// Yolo is shown by colour alone: the accent bar and the mode in the footer.
-    fn yolo(&self) -> bool {
-        self.cfg.live_permissions() == crate::config::Permissions::Yolo
+    /// The slot of the agent the next message goes to: its composer bar, and
+    /// its footer name.
+    fn agent_slot(&self) -> crate::theme::Slot {
+        colour_slot(self.agent_colour(self.next_agent()))
+    }
+
+    /// Columns the thin bar and its gap take at the input's left edge.
+    fn prompt_width(&self) -> usize {
+        2
     }
 
     /// Attach an image from the system clipboard, if one is there. Says once
