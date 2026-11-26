@@ -9,7 +9,7 @@
 
 ## 2. Implementation
 
-- [ ] 2.1 Change `SESSION_ACTIONS` to the three footer actions, with delete bound to Ctrl+X (`src/tui.rs`).
+- [x] 2.1 Change `SESSION_ACTIONS` to the three footer actions, with delete bound to Ctrl+X (`src/tui.rs`).
 - [ ] 2.2 Draw the search-prompt title row in `session_picker` and drop the count from the title.
 - [ ] 2.3 Read the change name from the session store, adding it as an optional field if absent, and draw it at the right of each row.
 - [ ] 2.4 Map the title, headings, labels, and footer onto theme slots.
