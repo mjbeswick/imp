@@ -15,6 +15,27 @@ pub struct Agent {
     /// The effort level this agent asks for, if any.
     pub effort: Option<String>,
     pub source: Option<PathBuf>,
+    /// The agent's colour: one of `COLOURS`, from its `color` setting or the name's hash.
+    pub colour: String,
+    /// Set when the `color` setting names no colour; the agent then takes its position.
+    pub colour_note: Option<String>,
+}
+
+/// The colour names an agent may take, in the order its position or hash picks them.
+/// Each names a theme slot, so every theme keeps its own colours.
+pub const COLOURS: [&str; 5] = ["accent", "user", "success", "tool", "info"];
+
+/// The colour an agent without a `color` setting takes: a fixed 64-bit FNV-1a
+/// hash of its name, modulo five. The same name gets the same colour in every
+/// run and on every machine.
+pub fn default_colour(name: &str) -> &'static str {
+    // 64-bit FNV-1a: fixed offset basis and prime, so the result never depends on the run.
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in name.bytes() {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    COLOURS[(hash % COLOURS.len() as u64) as usize]
 }
 
 impl Agent {
@@ -44,6 +65,7 @@ impl Agent {
         let mut thinking = None;
         let mut effort = None;
         let mut description = String::new();
+        let mut colour_setting: Option<String> = None;
         let mut body = String::new();
         let mut in_fm = false;
         let mut fm_done = false;
@@ -74,6 +96,7 @@ impl Agent {
                         "thinking" => thinking = Some(matches!(v, "true" | "yes" | "on")),
                         "effort" => effort = crate::config::parse_effort(v).ok().flatten(),
                         "description" => description = v.to_string(),
+                        "color" => colour_setting = Some(v.to_string()),
                         _ => {}
                     }
                 }
@@ -92,6 +115,15 @@ impl Agent {
                 .take(80)
                 .collect();
         }
+        // An unknown colour name is noted here; the load then gives the agent its position.
+        let (colour, colour_note) = match colour_setting {
+            Some(c) if COLOURS.contains(&c.as_str()) => (c, None),
+            Some(c) => {
+                let note = format!("agent {name} has an unknown colour \"{c}\"");
+                (default_colour(&name).to_string(), Some(note))
+            }
+            None => (default_colour(&name).to_string(), None),
+        };
         Self {
             name,
             description,
@@ -101,6 +133,8 @@ impl Agent {
             thinking,
             effort,
             source,
+            colour,
+            colour_note,
         }
     }
 }
@@ -197,6 +231,12 @@ pub fn load_agents(cfg: &Config, root: &Path) -> Vec<Agent> {
         }
     }
     found.sort_by(|a, b| a.name.cmp(&b.name));
+    // An unknown colour takes the slot at the agent's position in the list.
+    for (at, agent) in found.iter_mut().enumerate() {
+        if agent.colour_note.is_some() {
+            agent.colour = COLOURS[at % COLOURS.len()].to_string();
+        }
+    }
     found
 }
 
@@ -397,6 +437,57 @@ mod tests {
         let a = Agent::from_text("deep".into(), "---\neffort: high\n---\nThink hard.\n", None);
         assert_eq!(a.effort.as_deref(), Some("high"));
         assert_eq!(Agent::from_text("x".into(), "---\neffort: huge\n---\n", None).effort, None);
+    }
+
+    #[test]
+    fn the_default_colour_is_fnv1a_of_the_name_modulo_five() {
+        // 64-bit FNV-1a of each name, modulo five, against the five colour names.
+        assert_eq!(default_colour("build"), "info");
+        assert_eq!(default_colour("reviewer"), "accent");
+        assert_eq!(default_colour("explore"), "success");
+        assert_eq!(default_colour("general"), "user");
+        assert_eq!(default_colour("b"), "info");
+        assert_eq!(default_colour("build"), default_colour("build"));
+    }
+
+    #[test]
+    fn an_agent_colour_setting_is_read() {
+        let a = Agent::from_text("deep".into(), "---\ncolor: tool\n---\nThink.\n", None);
+        assert_eq!(a.colour, "tool");
+        assert_eq!(a.colour_note, None);
+    }
+
+    #[test]
+    fn an_agent_without_a_colour_takes_the_hash_of_its_name() {
+        let a = Agent::from_text("reviewer".into(), "Look.\n", None);
+        assert_eq!(a.colour, "accent");
+        assert_eq!(a.colour_note, None);
+    }
+
+    #[test]
+    fn an_unknown_colour_takes_its_position_and_is_reported() {
+        let d = tmp();
+        let dir = d.join(".agents").join("agents");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("aaa.md"), "---\ncolor: pink\n---\nHi.\n").unwrap();
+        let agents = load_agents(&Config::default(), &d);
+        let (at, a) = agents.iter().enumerate().find(|(_, a)| a.name == "aaa").unwrap();
+        assert_eq!(a.colour, COLOURS[at % 5]);
+        assert!(a.colour_note.as_deref().is_some_and(|n| n.contains("pink")), "{:?}", a.colour_note);
+    }
+
+    #[test]
+    fn default_colours_do_not_move_when_the_list_changes() {
+        let d = tmp();
+        let before = load_agents(&Config::default(), &d);
+        let dir = d.join(".agents").join("agents");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("aaa.md"), "Hi.\n").unwrap();
+        let after = load_agents(&Config::default(), &d);
+        for a in &before {
+            let same = after.iter().find(|b| b.name == a.name).unwrap();
+            assert_eq!(same.colour, a.colour, "{} moved", a.name);
+        }
     }
 
     #[test]

@@ -194,6 +194,9 @@ fn run() -> Result<(), String> {
     let system = system_prompt(&root, &cfg);
     let tui_cfg = cfg.clone();
     let roster = store::load_agents(&cfg, &root);
+    for note in roster.iter().filter_map(|a| a.colour_note.as_deref()) {
+        eprintln!("imp: {note}; it takes the colour of its position");
+    }
     let name = store::resolve_agent(agent_name.as_deref().unwrap_or("build"));
     let agent = match roster.iter().find(|a| a.name == name).cloned() {
         Some(agent) => agent,
