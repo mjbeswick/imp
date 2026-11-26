@@ -10,7 +10,7 @@ a thin bar on the window's own background, with a colour per agent.
 
 - The composer draws on the window background. The filled panel behind the input and footer is removed.
 - The composer's left bar becomes a heavy `┃` (U+2503, heavy vertical box-drawing) in the active agent's colour, on every row of the composer.
-- The box extends by half a row: one `▀` (U+2580, upper half block) row, in the panel fill colour on the window background, sits directly below the footer, above the status row. It carries no bar.
+- The box extends by half a row: one row sits directly below the footer, above the status row. Its first cell is `╹` (U+2579, heavy up) in the bar colour, matching the box's bottom-left corner, and its other cells are `▀` (U+2580, upper half block) in the panel fill colour on the window background. It carries no `┃` bar.
 - Each agent has a colour. An agent profile may set `color` in its frontmatter. Agents without one take the
   colour from a fixed hash of the agent's name, so the same name always gets the same colour.
 - The footer's agent name uses the same colour as the bar.

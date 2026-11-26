@@ -44,7 +44,7 @@ The system SHALL paint the composer's thin bar and the footer's agent name in th
 
 ### Requirement: The composer ends in a half row
 
-The system SHALL draw one row directly below the composer's footer row and above the status row, filled across the full width with `▀` (U+2580, upper half block) in the panel fill colour as the foreground, on the window background. The half row SHALL carry no bar, SHALL not count as a filled block row, and SHALL make the composer one row taller than before.
+The system SHALL draw one row directly below the composer's footer row and above the status row. Its first cell SHALL be `╹` (U+2579, heavy up) in the active agent's bar colour, under the heavy bar. Every other cell across the full width SHALL be `▀` (U+2580, upper half block) in the panel fill colour as the foreground, on the window background. The half row SHALL carry no `┃` bar, SHALL not count as a filled block row, and SHALL make the composer one row taller than before.
 
 #### Scenario: Half row directly below the footer
 - **WHEN** the composer block is drawn at any width
@@ -52,7 +52,7 @@ The system SHALL draw one row directly below the composer's footer row and above
 
 #### Scenario: Half row glyph and colours
 - **WHEN** the half row is drawn
-- **THEN** every column holds `▀`, its foreground is the panel fill colour, and its background is the window background, not the panel fill
+- **THEN** the first cell holds `╹` in the bar colour, every other column holds `▀` with the panel fill colour as its foreground, and its background is the window background, not the panel fill
 
 #### Scenario: No bar on the half row
 - **WHEN** the half row is drawn in any mode
