@@ -19,5 +19,5 @@
 
 - [x] 3.1 Update composer block tests that assert the panel fill or the `▌` bar.
 - [x] 3.2 Run `cargo test`, `openspec validate --all --strict`, and `./scripts/size.sh`.
-- [ ] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
+- [x] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
 - [ ] 3.4 Check two agents in a real terminal and record the result in design.md.
