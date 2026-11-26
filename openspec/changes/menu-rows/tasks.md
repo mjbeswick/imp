@@ -8,13 +8,13 @@
 
 ## 2. Implementation
 
-- [ ] 2.1 Remove the two-space gutter from command and `@` menu items (`src/tui.rs`).
-- [ ] 2.2 Draw the scroll track in the rail column (`src/tui.rs`).
-- [ ] 2.3 Stop wrapping the highlighted description; cut it on one line (`src/tui.rs`).
+- [x] 2.1 Remove the two-space gutter from command and `@` menu items (`src/tui.rs`).
+- [x] 2.2 Draw the scroll track in the rail column (`src/tui.rs`).
+- [x] 2.3 Stop wrapping the highlighted description; cut it on one line (`src/tui.rs`).
 
 ## 3. Existing tests and validation
 
-- [ ] 3.1 Update menu tests that assumed the gutter, the track position, or the second description line.
+- [x] 3.1 Update menu tests that assumed the gutter, the track position, or the second description line.
 - [ ] 3.2 Run `cargo test`, `openspec validate --all --strict`, and `./scripts/size.sh`.
 - [ ] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
 - [ ] 3.4 Check the command and `@` menus in a real terminal, and record the result in design.md.
