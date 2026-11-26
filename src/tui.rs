@@ -638,21 +638,6 @@ impl Palette {
         self.background(self.panel_rgb())
     }
 
-    /// The composer box's fill colour as a foreground, for glyphs drawn on the
-    /// window background, such as the composer's bottom strip. Empty with
-    /// colour off.
-    pub(crate) fn panel_fg(&self) -> String {
-        if !self.on {
-            return String::new();
-        }
-        let [r, g, b] = self.panel_rgb();
-        if self.truecolor {
-            format!("\x1b[38;2;{r};{g};{b}m")
-        } else {
-            format!("\x1b[38;5;{}m", crate::theme::to_256([r, g, b]))
-        }
-    }
-
     pub(crate) fn theme_name(&self) -> &'static str {
         self.theme.name
     }
@@ -8564,7 +8549,7 @@ impl App {
             let hint = fit(s, cols.saturating_sub(self.prompt_width() + 1));
             let row = format!("{} \x1b[7m \x1b[0m{}", self.bar(), self.palette.paint(Role::Thinking, &hint));
             let footer = self.footer(cols.saturating_sub(self.prompt_width()));
-            return self.prompt_box(vec![row], footer);
+            return self.prompt_box(vec![row], footer, cols);
         }
         if let Some(rows) = self.labelled_command(cols, space) {
             return rows;
@@ -8635,47 +8620,30 @@ impl App {
             start = caret_row;
         }
         let end = (start + budget).min(plain.len());
-        let input: Vec<String> = plain[start..end].iter().map(|row| self.paint_composer_row(row)).collect();
-        // The edge is the box's bottom: one row under the block, above the status row.
+        let input: Vec<String> = plain[start..end].iter().map(|row| self.paint_composer_row(row, cols)).collect();
+        // The footer is inside the box, so the box is the last thing the composer draws.
         let footer = self.footer(cols.saturating_sub(self.prompt_width()));
-        let mut rows = self.prompt_box(input, footer);
-        rows.push(self.edge_row(cols));
-        rows
-    }
-
-    /// The composer's bottom edge: one row under the box, the thin bar in the
-    /// active agent's colour, then solid `▀` to the right edge with no gaps.
-    /// The glyphs take the box's fill colour as their foreground, on the window
-    /// background. Each glyph takes one cell, as rows are measured by
-    /// `chars().count()`.
-    fn edge_row(&self, cols: usize) -> String {
-        let bar = self.bar();
-        let solid = "▀".repeat(cols.saturating_sub(1));
-        let fg = self.palette.panel_fg();
-        if fg.is_empty() {
-            return format!("{bar}{solid}");
-        }
-        format!("{bar}{fg}{solid}\x1b[0m")
+        self.prompt_box(input, footer, cols)
     }
 
     /// The prompt box: a blank row, the input rows, a blank row, then the
-    /// footer. The thin bar, in the active agent's colour, runs down every row
-    /// of the box, the blank ones and the footer too, and the footer starts in
-    /// the input's column. The caller passes the footer, built for the box's width.
-    fn prompt_box(&self, input: Vec<String>, footer: String) -> Vec<String> {
-        let mut rows = vec![self.bar_row("")];
+    /// footer. Every row is filled across the full width with the panel
+    /// background, and the thin bar sits on its left edge on every row, the
+    /// blank ones and the footer too. The footer starts in the input's column.
+    /// The caller passes the footer, built for the box's width.
+    fn prompt_box(&self, input: Vec<String>, footer: String, cols: usize) -> Vec<String> {
+        let mut rows = vec![self.bar_row("", cols)];
         rows.extend(input);
-        rows.push(self.bar_row(""));
-        rows.push(self.bar_row(&footer));
+        rows.push(self.bar_row("", cols));
+        rows.push(self.bar_row(&footer, cols));
         rows
     }
 
-    /// One row of the block outside the input: the thin bar and its gap, then
-    /// the painted text, on the window background. The row has no fill, so it
-    /// is not padded to the width.
-    fn bar_row(&self, painted: &str) -> String {
+    /// One row of the box: the thin bar and its gap, then the painted text, on
+    /// the panel fill across the full width.
+    fn bar_row(&self, painted: &str, cols: usize) -> String {
         let bar = self.bar_paint("▏ ");
-        format!("{bar}{painted}")
+        self.fill(&format!("{bar}{painted}"), cols)
     }
 
     /// The thin bar at the input's left edge, in the colour `accent_slot` gives
@@ -8689,7 +8657,7 @@ impl App {
         self.palette.paint_slot(self.accent_slot(), text)
     }
 
-    /// The slot of the composer bar, its bottom edge, and the footer's agent
+    /// The slot of the composer bar on every box row, and the footer's agent
     /// name. Yolo is the error slot and a shell draft the success slot, whichever
     /// agent is active; yolo wins over a shell draft. Otherwise the next agent's colour.
     fn accent_slot(&self) -> crate::theme::Slot {
@@ -8760,8 +8728,8 @@ impl App {
     }
 
     /// Paint one composer row: the thin bar, then the text with its marks, on
-    /// the window background. Rows are already cut to the width.
-    fn paint_composer_row(&self, row: &str) -> String {
+    /// the panel fill across the full width. Rows are already cut to the width.
+    fn paint_composer_row(&self, row: &str, cols: usize) -> String {
         // The bar and its gap; the bar is one column and three bytes.
         let cut = row.char_indices().nth(self.prompt_width()).map_or(row.len(), |(i, _)| i);
         let (prefix, fitted) = row.split_at(cut);
@@ -8779,7 +8747,7 @@ impl App {
         } else {
             fitted
         };
-        self.bar_paint(prefix) + &fitted
+        self.fill(&(self.bar_paint(prefix) + &fitted), cols)
     }
 
     /// The agent the next message goes to; the footer names it.

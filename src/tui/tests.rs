@@ -8485,118 +8485,90 @@ fn a_title_filter_with_no_hits_offers_a_text_search() {
 // Ctrl+P, and the command menu.
 
 #[test]
-fn the_composer_is_a_thin_bar_on_the_window_background_and_no_glyph() {
+fn the_composer_is_a_thin_bar_on_a_full_width_panel_and_no_glyph() {
     let mut a = colour_app();
     a.agent = "build".into();
     a.input = "hello".into();
     a.cursor = 5;
-    let frame = a.frame(60, 14);
+    let frame = a.frame(80, 14);
     let rows: Vec<&str> = frame.split("\r\n").collect();
     let at = rows.iter().position(|r| strip(r).starts_with("▏ hello")).expect("no thin bar row");
     // The bar is in build's colour, which is the hash of its name.
     assert!(rows[at].contains(&a.palette.paint_slot(Slot::Code, "▏ ")), "{:?}", rows[at]);
-    assert!(!rows[at].contains(&a.palette.panel_bg()), "a panel fill is drawn: {:?}", rows[at]);
+    assert!(rows[at].contains(&a.palette.panel_bg()), "no panel fill on the input row: {:?}", rows[at]);
     assert_eq!(strip(rows[at - 1]).trim(), "▏", "no blank row above: {frame:?}");
     assert_eq!(strip(rows[at + 1]).trim(), "▏", "no blank row below the input: {frame:?}");
-    assert_eq!(strip(rows[at + 3]), edge_row(60), "no edge row below the box: {frame:?}");
     assert!(!strip(&frame).contains("> "), "a prompt glyph is drawn: {frame:?}");
 }
 
+/// The cells a frame row covers: its visible text, with the fill's padding.
+fn visible_cells(row: &str) -> usize {
+    strip(row).trim_end_matches('\r').chars().count()
+}
+
 #[test]
-fn the_composer_bar_is_in_the_agent_colour_on_every_row_and_draws_no_fill() {
+fn every_box_row_is_filled_across_the_full_width() {
     let mut a = colour_app();
     a.agent = "build".into();
     a.input = "hello".into();
     a.cursor = 5;
-    let frame = a.frame(60, 14);
+    let frame = a.frame(80, 14);
     let rows: Vec<&str> = frame.split("\r\n").collect();
     let at = rows.iter().position(|r| strip(r).starts_with("▏ hello")).expect("no text row");
-    let bar = a.palette.paint_slot(Slot::Code, "▏ ");
-    // The block is blank, input, blank, footer: every row carries the bar, with no panel fill.
+    let fill = a.palette.panel_bg();
+    assert!(!fill.is_empty(), "colour is off in this test");
+    // The box is blank, input, blank, footer: each row is filled to the right edge.
     for row in at - 1..=at + 2 {
-        assert!(rows[row].contains(&bar), "row {row} has no agent-coloured bar: {:?}", rows[row]);
-        assert!(!rows[row].contains(&a.palette.panel_bg()), "row {row} has a panel fill: {:?}", rows[row]);
+        assert!(rows[row].contains(&fill), "row {row} has no panel fill: {:?}", rows[row]);
+        assert_eq!(visible_cells(rows[row]), 80, "row {row} does not reach the right edge: {:?}", strip(rows[row]));
     }
 }
 
-/// The composer's bottom edge at `cols` cells: the thin bar, then solid `▀`
-/// to the right edge, with no gaps.
-fn edge_row(cols: usize) -> String {
-    format!("▏{}", "▀".repeat(cols - 1))
-}
-
 #[test]
-fn the_composer_bottom_edge_sits_between_the_box_and_the_status_row() {
+fn the_thin_bar_sits_on_the_fill_at_the_left_of_every_box_row() {
     let mut a = colour_app();
     a.agent = "build".into();
     a.input = "hello".into();
     a.cursor = 5;
-    let frame = a.frame(60, 14);
+    let frame = a.frame(80, 14);
     let rows: Vec<&str> = frame.split("\r\n").collect();
     let at = rows.iter().position(|r| strip(r).starts_with("▏ hello")).expect("no text row");
-    // The block is blank, input, blank, footer; the edge follows the footer, then the status row.
-    assert!(strip(rows[at + 2]).starts_with("▏ Build normal"), "the footer is not under the box: {frame:?}");
-    assert_eq!(strip(rows[at + 3]), edge_row(60), "no full-width edge under the box: {frame:?}");
-    assert!(!strip(rows[at + 4]).contains('▀'), "the edge is not directly above the status row: {frame:?}");
+    let fill = a.palette.panel_bg();
+    let bar = a.palette.paint_slot(Slot::Code, "▏ ");
+    for row in at - 1..=at + 2 {
+        assert!(strip(rows[row]).starts_with('▏'), "row {row} has no bar on its left: {:?}", strip(rows[row]));
+        // The fill opens the row, so the bar is drawn on it, not beside it.
+        assert!(rows[row].starts_with(&fill), "row {row} does not start on the panel fill: {:?}", rows[row]);
+        assert!(rows[row].contains(&bar), "row {row} bar is not the agent colour: {:?}", rows[row]);
+    }
 }
 
 #[test]
-fn the_composer_bottom_edge_is_solid_in_the_fill_colour_with_the_bar_in_the_agent_colour() {
+fn the_status_row_directly_follows_the_box_with_no_edge_row() {
     let mut a = colour_app();
     a.agent = "build".into();
     a.input = "hello".into();
     a.cursor = 5;
-    let frame = a.frame(60, 14);
+    let frame = a.frame(80, 14);
     let rows: Vec<&str> = frame.split("\r\n").collect();
     let at = rows.iter().position(|r| strip(r).starts_with("▏ hello")).expect("no text row");
-    let row = rows[at + 3];
-    // The fill colour as the glyphs' foreground, on the window background, with no panel background.
-    let fg = a.palette.panel_fg();
-    assert!(!fg.is_empty(), "colour is off in this test");
-    assert!(row.starts_with(&a.palette.paint_slot(Slot::Code, "▏")), "the bar on the edge is not the agent colour: {row:?}");
-    assert!(row.contains(&format!("{fg}{}\x1b[0m", "▀".repeat(59))), "the edge is not solid in the fill colour: {row:?}");
-    assert!(!row.contains(&a.palette.panel_bg()), "the edge row has a panel background: {row:?}");
+    assert!(strip(rows[at + 2]).starts_with("▏ Build normal"), "the footer is not inside the box: {frame:?}");
+    assert!(!frame.contains('▀'), "an edge row is drawn: {frame:?}");
+    assert!(strip(rows[at + 3]).contains("ctrl+p commands"), "the status row does not follow the box: {:?}", strip(rows[at + 3]));
 }
 
 #[test]
-fn the_composer_bottom_edge_is_cut_at_the_edge_and_does_not_wrap() {
-    let mut a = app();
-    a.input = "hi".into();
-    a.cursor = 2;
-    let frame = a.frame(8, 14);
-    let rows: Vec<&str> = frame.split("\r\n").collect();
-    let at = rows.iter().position(|r| strip(r).starts_with("▏ hi")).expect("no text row");
-    assert_eq!(strip(rows[at + 3]), edge_row(8), "the edge is not cut at the edge: {frame:?}");
-    assert!(!strip(rows[at + 4]).contains('▀'), "the edge wrapped onto another row: {frame:?}");
-}
-
-#[test]
-fn the_composer_block_keeps_its_four_rows_and_the_strip_is_outside_it() {
-    let mut a = app();
-    a.agent = "build".into();
-    a.input = "hello".into();
-    a.cursor = 5;
-    let frame = a.frame(60, 14);
-    let rows: Vec<&str> = frame.split("\r\n").collect();
-    let at = rows.iter().position(|r| strip(r).starts_with("▏ hello")).expect("no text row");
-    assert_eq!(strip(rows[at + 1]).trim(), "▏", "the block's blank row below the input is missing: {frame:?}");
-    assert!(strip(rows[at + 2]).starts_with("▏ Build normal"), "the block grew: {frame:?}");
-    assert_eq!(strip(rows[at + 3]), edge_row(60), "the edge is not one row below the block: {frame:?}");
-}
-
-#[test]
-fn the_composer_bar_stays_on_text_rows_and_not_on_the_strip() {
+fn the_composer_bar_stays_on_the_box_rows_of_a_two_line_draft() {
     let mut a = colour_app();
     a.input = "line one\nline two".into();
     a.cursor = a.input.len();
     let frame = a.frame(40, 14);
     let rows: Vec<&str> = frame.split("\r\n").collect();
     let two = rows.iter().position(|r| strip(r).starts_with("▏ line two")).expect("no second text row");
-    let strip_row = strip(rows[two + 3]);
-    assert_eq!(strip_row, edge_row(40), "{frame:?}");
     assert_eq!(strip(rows[two + 1]).trim(), "▏", "the blank row below the input is missing: {frame:?}");
+    assert_eq!(visible_cells(rows[two + 1]), 40, "the blank row is not filled to the edge: {frame:?}");
+    assert!(strip(rows[two + 3]).contains("ctrl+p commands"), "the status row does not follow the box: {frame:?}");
 }
-
 #[test]
 fn switching_agents_changes_the_bar_and_the_footer_name_to_the_next_agents_colour() {
     let mut a = colour_app();
@@ -8611,7 +8583,7 @@ fn switching_agents_changes_the_bar_and_the_footer_name_to_the_next_agents_colou
     // explore's colour is the hash of its name: success. The footer names it in the same colour.
     assert!(rows[at].contains(&a.palette.paint_slot(Slot::Success, "▏ ")), "the bar did not switch: {:?}", rows[at]);
     assert!(rows[at + 2].contains(&a.palette.paint_slot(Slot::Success, "Explore")), "the footer name did not switch: {:?}", rows[at + 2]);
-    assert!(rows[at + 3].starts_with(&a.palette.paint_slot(Slot::Success, "▏")), "the edge bar did not switch: {:?}", rows[at + 3]);
+    assert!(rows[at + 1].contains(&a.palette.paint_slot(Slot::Success, "▏ ")), "the box bar did not switch: {:?}", rows[at + 1]);
 }
 
 #[test]
@@ -8646,9 +8618,9 @@ fn a_shell_draft_uses_the_success_colour_whichever_agent_is_active() {
     // The bar is success, not the agent's tool colour.
     assert!(rows[at].contains(&a.palette.paint_slot(Slot::Success, "▏ ")), "the shell bar is not success: {:?}", rows[at]);
     assert!(!rows[at].contains(&a.palette.paint_slot(Slot::Tool, "▏ ")), "the shell bar kept the agent colour: {:?}", rows[at]);
-    // The footer names the shell in success, and the edge bar matches.
+    // The footer names the shell in success, and the blank box row matches.
     assert!(rows[at + 2].contains(&a.palette.paint_slot(Slot::Success, "Shell")), "the footer is not success: {:?}", rows[at + 2]);
-    assert!(rows[at + 3].starts_with(&a.palette.paint_slot(Slot::Success, "▏")), "the edge bar is not success: {:?}", rows[at + 3]);
+    assert!(rows[at + 1].contains(&a.palette.paint_slot(Slot::Success, "▏ ")), "the box bar is not success: {:?}", rows[at + 1]);
 }
 
 #[test]
@@ -8662,7 +8634,7 @@ fn yolo_uses_the_error_colour_whichever_agent_is_active() {
     assert!(!rows[at].contains(&a.palette.paint_slot(Slot::Tool, "▏ ")), "the yolo bar kept the agent colour: {:?}", rows[at]);
     // The footer names the agent in the error colour, not its own.
     assert!(rows[at + 2].contains(&a.palette.paint_slot(Slot::Error, "Build")), "the yolo footer is not error: {:?}", rows[at + 2]);
-    assert!(rows[at + 3].starts_with(&a.palette.paint_slot(Slot::Error, "▏")), "the yolo edge bar is not error: {:?}", rows[at + 3]);
+    assert!(rows[at + 1].contains(&a.palette.paint_slot(Slot::Error, "▏ ")), "the yolo box bar is not error: {:?}", rows[at + 1]);
 }
 
 #[test]
@@ -8684,7 +8656,7 @@ fn normal_mode_keeps_the_agent_colour_on_the_bar_edge_and_footer() {
     let at = rows.iter().position(|r| strip(r).starts_with("▏ hello")).expect("no text row");
     assert!(rows[at].contains(&a.palette.paint_slot(Slot::Tool, "▏ ")), "the bar is not the agent colour: {:?}", rows[at]);
     assert!(rows[at + 2].contains(&a.palette.paint_slot(Slot::Tool, "Build")), "the footer name is not the agent colour: {:?}", rows[at + 2]);
-    assert!(rows[at + 3].starts_with(&a.palette.paint_slot(Slot::Tool, "▏")), "the edge bar is not the agent colour: {:?}", rows[at + 3]);
+    assert!(rows[at + 1].contains(&a.palette.paint_slot(Slot::Tool, "▏ ")), "the box bar is not the agent colour: {:?}", rows[at + 1]);
 }
 
 #[test]
@@ -8784,15 +8756,15 @@ fn the_composer_block_bars_every_row_and_capitalises_the_agent() {
     let plain: Vec<String> = strip(&frame).split("\r\n").map(str::to_string).collect();
     let raw: Vec<&str> = frame.split("\r\n").collect();
     let at = plain.iter().position(|r| r.starts_with("▏ hello")).expect("no input row");
-    // The block is blank, input, blank, footer: the thin bar sits on every
-    // row. The edge follows the box, outside it, with the bar on it.
+    // The box is blank, input, blank, footer: the thin bar sits on every row.
+    // The status row follows the box directly.
     for row in [at - 1, at, at + 1, at + 2] {
         assert!(plain[row].starts_with("▏ "), "row {row} has no thin bar: {plain:?}");
     }
     assert_eq!(plain[at + 1].trim_end(), "▏", "the blank row below the input: {plain:?}");
     assert!(raw[at + 1].contains(&a.palette.paint_slot(Slot::Code, "▏ ")), "the bar is not the agent colour: {:?}", raw[at + 1]);
     assert!(plain[at + 2].starts_with("▏ Build normal · "), "the agent is not capitalised: {plain:?}");
-    assert_eq!(plain[at + 3], edge_row(60), "the edge row is not below the box: {plain:?}");
+    assert!(plain[at + 3].contains("ctrl+p commands"), "the status row does not follow the box: {plain:?}");
 }
 
 #[test]
