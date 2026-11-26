@@ -2,9 +2,9 @@
 
 ## 1. Contrast check first
 
-- [ ] 1.1 Test: for every theme except `mono`, the label text and the muted text reach 4.5:1 against the panel colour `panel_rgb` derives, and the select text reaches 4.5:1 against the select background. Confirm the test FAILS for at least `default-light` before the change.
-- [ ] 1.2 Test: each picker label is drawn in the text colour, each description and the `current` word in the muted colour, and the `■` and `▎` in the accent colour. Confirm it fails before the change.
-- [ ] 1.3 Test: with an empty filter, no terminal cursor is shown and the placeholder's first letter is not covered; typing shows the cursor after the text. Confirm it fails before the change.
+- [x] 1.1 Test: for every theme except `mono`, the label text and the muted text reach 4.5:1 against the panel colour `panel_rgb` derives, and the select text reaches 4.5:1 against the select background. Confirm the test FAILS for at least `default-light` before the change.
+- [x] 1.2 Test: each picker label is drawn in the text colour, each description and the `current` word in the muted colour, and the `■` and `▎` in the accent colour. Confirm it fails before the change.
+- [x] 1.3 Test: with an empty filter, no terminal cursor is shown and the placeholder's first letter is not covered; typing shows the cursor after the text. Confirm it fails before the change.
 
 ## 2. Implementation
 
