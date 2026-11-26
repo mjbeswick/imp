@@ -2,7 +2,7 @@
 
 ### Requirement: Typing @ opens a menu of skills and paths
 
-The system SHALL open a menu above the composer when `@` is typed at the start of the input or after a space, SHALL list the skills first and then the files and folders under the session root, and SHALL filter the list by the text typed after the `@`.
+The system SHALL open a menu above the composer when `@` is typed at the start of the input or after a space, SHALL list the skills first and then the files and folders under the session root, SHALL filter the list by the text typed after the `@`, and SHALL list hidden directories with the others but no hidden files.
 
 #### Scenario: Open the menu
 - **WHEN** the user types `@` after a space in the composer
@@ -28,6 +28,10 @@ The system SHALL insert `@<skill-name>` for a skill and `@<path>` for a file whe
 #### Scenario: Open a folder
 - **WHEN** the user highlights `src/` and presses Right
 - **THEN** the menu lists the contents of `src/` and nothing is inserted
+
+#### Scenario: Hidden directory
+- **WHEN** the session root holds `.config/` and `.env`, and the user types `@.` after a space
+- **THEN** `.config/` is listed and `.env` is not
 
 #### Scenario: At inside a word
 - **WHEN** the user types an `@` inside a word, such as in an email address

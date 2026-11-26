@@ -17,3 +17,10 @@
 - [x] 3.2 Run `cargo test`, `openspec validate --all --strict`, and `./scripts/size.sh`.
 - [x] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
 - [ ] 3.4 Check `@` in a real terminal with a skill and a folder, and record the result in design.md.
+
+## 4. Hidden directories
+
+- [ ] 4.1 Test: `@` lists a hidden directory such as `.config/` and still omits hidden files such as `.env`. Confirm it fails before the change.
+- [ ] 4.2 Implement: list hidden directories in the `@` menu and keep hidden files out (`src/tui.rs`, the Paths listing around the `starts_with('.')` check).
+- [ ] 4.3 Run `cargo test`, `openspec validate --all --strict`, and `./scripts/size.sh`, then reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
+- [ ] 4.4 Check `@.` in a real terminal and record the result in design.md.
