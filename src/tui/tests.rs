@@ -9029,6 +9029,22 @@ fn at_after_a_space_opens_skills_then_paths() {
 }
 
 #[test]
+fn at_lists_hidden_directories_but_not_hidden_files() {
+    let root = scratch("at-hidden-dir");
+    std::fs::create_dir_all(root.join(".config")).unwrap();
+    std::fs::create_dir_all(root.join(".git")).unwrap();
+    std::fs::write(root.join(".env"), "HIDDEN=1").unwrap();
+    std::fs::write(root.join("notes.md"), "notes").unwrap();
+    let mut a = app_at(root);
+    let (tx, _rx) = channel();
+    type_keys(&mut a, &tx, "look @.");
+    let labels = shown_labels(&a);
+    assert!(labels.iter().any(|l| l == ".config/"), "a hidden directory was not listed: {labels:?}");
+    assert!(!labels.iter().any(|l| l == ".env"), "a hidden file was listed: {labels:?}");
+    assert!(!labels.iter().any(|l| l == ".git/"), ".git was listed: {labels:?}");
+}
+
+#[test]
 fn at_inside_a_word_opens_no_menu() {
     let mut a = app_at(mention_root("at-word"));
     let (tx, _rx) = channel();
