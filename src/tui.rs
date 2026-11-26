@@ -8612,8 +8612,8 @@ impl App {
                 body.push(ch);
             }
             marks(&mut body, line.len());
-            // Every row of the block starts with the thin bar and its gap.
-            plain.push(format!("▏ {body}"));
+            // Every row of the block starts with the heavy bar and its gap.
+            plain.push(format!("┃ {body}"));
         }
         let mut start = plain.len().saturating_sub(budget);
         if caret_row < start {
@@ -8628,7 +8628,7 @@ impl App {
 
     /// The prompt box: a blank row, the input rows, a blank row, then the
     /// footer. Every row is filled across the full width with the panel
-    /// background, and the thin bar sits on its left edge on every row, the
+    /// background, and the heavy bar sits on its left edge on every row, the
     /// blank ones and the footer too. The footer starts in the input's column.
     /// The caller passes the footer, built for the box's width.
     fn prompt_box(&self, input: Vec<String>, footer: String, cols: usize) -> Vec<String> {
@@ -8639,17 +8639,17 @@ impl App {
         rows
     }
 
-    /// One row of the box: the thin bar and its gap, then the painted text, on
+    /// One row of the box: the heavy bar and its gap, then the painted text, on
     /// the panel fill across the full width.
     fn bar_row(&self, painted: &str, cols: usize) -> String {
-        let bar = self.bar_paint("▏ ");
+        let bar = self.bar_paint("┃ ");
         self.fill(&format!("{bar}{painted}"), cols)
     }
 
-    /// The thin bar at the input's left edge, in the colour `accent_slot` gives
+    /// The heavy bar at the input's left edge, in the colour `accent_slot` gives
     /// (yolo's error colour, the shell draft's success, or the agent's).
     fn bar(&self) -> String {
-        self.bar_paint("▏")
+        self.bar_paint("┃")
     }
 
     /// Text in the bar's colour: see `accent_slot`.
@@ -8727,7 +8727,7 @@ impl App {
         }
     }
 
-    /// Paint one composer row: the thin bar, then the text with its marks, on
+    /// Paint one composer row: the heavy bar, then the text with its marks, on
     /// the panel fill across the full width. Rows are already cut to the width.
     fn paint_composer_row(&self, row: &str, cols: usize) -> String {
         // The bar and its gap; the bar is one column and three bytes.
@@ -8770,7 +8770,7 @@ impl App {
         colour_slot(self.agent_colour(self.next_agent()))
     }
 
-    /// Columns the thin bar and its gap take at the input's left edge.
+    /// Columns the heavy bar and its gap take at the input's left edge.
     fn prompt_width(&self) -> usize {
         2
     }
