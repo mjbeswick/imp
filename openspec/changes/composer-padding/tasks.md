@@ -10,7 +10,7 @@
 ## 2. Implementation
 
 - [x] 2.1 Add the strip row after the last text row in `composer` (`src/tui.rs`).
-- [ ] 2.2 Fill and cut the strip to display width in `paint_composer_row` or a helper beside it.
+- [x] 2.2 Fill and cut the strip to display width in `paint_composer_row` or a helper beside it.
 
 ## 3. Existing tests and validation
 
