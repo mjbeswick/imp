@@ -38,5 +38,5 @@
 
 ## 6. Pinned built-in colours
 
-- [ ] 6.1 Test: `default_colour("build")` is `user` (blue in the default theme), `default_colour("plan")` is `accent`, a `color: tool` setting on `build` still gives `tool`, and an agent named `explore` still takes its hash. Confirm it fails before the change.
-- [ ] 6.2 Implement: `default_colour` in `src/store.rs` returns the pinned slot for `build` and `plan` before the FNV-1a hash, and the tests that assumed `build` takes `info` are updated to `user`. Verify with `cargo test` and a tmux capture at 80 by 24 that the Build bar is blue and Plan is amber.
+- [x] 6.1 Test: `default_colour("build")` is `user` (blue in the default theme), `default_colour("plan")` is `accent`, a `color: tool` setting on `build` still gives `tool`, and an agent named `explore` still takes its hash. Confirm it fails before the change.
+- [x] 6.2 Implement: `default_colour` in `src/store.rs` returns the pinned slot for `build` and `plan` before the FNV-1a hash, and the tests that assumed `build` takes `info` are updated to `user`. Verify with `cargo test` and a tmux capture at 80 by 24 that the Build bar is blue and Plan is amber.
