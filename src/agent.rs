@@ -1532,7 +1532,8 @@ impl Session {
             Err(e) => return format!("bad arguments: {e}"),
         };
         hooks.ui(Ui::ToolStart {
-            name: call.name.clone(),
+            // An MCP tool is shown by its `<server>.<tool>` name, never its wire name.
+            name: self.mcp.display_name(&call.name).unwrap_or_else(|| call.name.clone()),
             summary: relative(describe(&call.name, &args), &self.tools.root),
             args: call.arguments.clone(),
         });
@@ -1563,14 +1564,18 @@ impl Session {
         permission: crate::mcp::Permission,
         hooks: &mut dyn Hooks,
     ) -> (bool, String) {
-        match perm::classify_mcp(permission, name) {
-            Decision::Deny(why) => return (false, why),
-            Decision::Ask => {
-                if !hooks.confirm(&format!("call {name}")) {
-                    return (false, format!("refused: the user declined to call {name}"));
-                }
-            }
-            Decision::Allow => {}
+        // The user sees `<server>.<tool>`; the model's name is only the wire name.
+        let shown = self.mcp.display_name(name).unwrap_or_else(|| name.to_string());
+        let decision = perm::classify_mcp(permission, &shown);
+        if let Decision::Deny(why) = decision {
+            return (false, why);
+        }
+        // An unknown wire name is refused before anyone is asked, and never reaches a server.
+        if !self.mcp.offers(name) {
+            return (false, format!("refused: no running MCP tool {shown}"));
+        }
+        if decision == Decision::Ask && !hooks.confirm(&format!("call {shown}")) {
+            return (false, format!("refused: the user declined to call {shown}"));
         }
         let result = self.mcp.call(name, args);
         for note in self.mcp.take_notes() {

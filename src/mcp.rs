@@ -46,6 +46,12 @@ pub fn set_field(servers: &mut Vec<Server>, rest: &str, value: &str) -> Result<(
     if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
         return Err(format!("mcp server names use letters, digits, - and _, got {name:?}"));
     }
+    // Wire names are `<server>__<tool>`, so the server name must not blur where the server ends.
+    if name.contains("__") || name.starts_with('_') || name.ends_with('_') {
+        return Err(format!(
+            "mcp server {name:?} is not allowed: its name must not contain \"__\" or begin or end with \"_\""
+        ));
+    }
     let index = match servers.iter().position(|s| s.name == name) {
         Some(i) => i,
         None => {
@@ -143,6 +149,8 @@ use std::time::{Duration, Instant};
 pub const PROTOCOL: &str = "2025-06-18";
 /// How long a server may take to answer one request.
 pub const REPLY_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long a `tools/call` may stay silent: a tool may legitimately run for minutes.
+pub const CALL_TIMEOUT: Duration = Duration::from_secs(300);
 /// Tools offered per server. The rest are dropped and reported.
 pub const TOOL_CAP: usize = 50;
 /// Pages of `tools/list` read from one server.
@@ -177,15 +185,19 @@ pub struct RemoteTool {
 pub struct Client {
     link: Box<dyn Link>,
     next_id: u64,
-    timeout: Duration,
+    /// How long `initialize` and `tools/list` may stay silent.
+    reply_timeout: Duration,
+    /// How long `tools/call` may stay silent.
+    call_timeout: Duration,
     /// Notes the link set aside, not yet shown.
     pub notes: Vec<String>,
 }
 
 impl Client {
     /// Run the `initialize` handshake and send `notifications/initialized`.
+    /// `timeout` is the silence limit for `initialize` and the listing; calls get `CALL_TIMEOUT`.
     pub fn connect(link: Box<dyn Link>, timeout: Duration) -> Result<Client, String> {
-        let mut client = Client { link, next_id: 1, timeout, notes: Vec::new() };
+        let mut client = Client { link, next_id: 1, reply_timeout: timeout, call_timeout: CALL_TIMEOUT, notes: Vec::new() };
         client.request(
             "initialize",
             json!({
@@ -193,6 +205,7 @@ impl Client {
                 "capabilities": {},
                 "clientInfo": {"name": "imp", "version": env!("CARGO_PKG_VERSION")},
             }),
+            timeout,
         )??;
         client.notify("notifications/initialized")?;
         Ok(client)
@@ -207,7 +220,8 @@ impl Client {
                 Some(c) => json!({"cursor": c}),
                 None => json!({}),
             };
-            let result = self.request("tools/list", params)??;
+            let limit = self.reply_timeout;
+            let result = self.request("tools/list", params, limit)??;
             for tool in result["tools"].as_array().into_iter().flatten() {
                 let Some(name) = tool["name"].as_str() else { continue };
                 out.push(RemoteTool {
@@ -227,7 +241,8 @@ impl Client {
     /// Call one tool. The flag is false when the server reports a failed call.
     /// Only a link failure is an `Err`.
     pub fn call_tool(&mut self, name: &str, args: &Value) -> Result<(bool, String), String> {
-        let result = match self.request("tools/call", json!({"name": name, "arguments": args}))? {
+        let limit = self.call_timeout;
+        let result = match self.request("tools/call", json!({"name": name, "arguments": args}), limit)? {
             Ok(value) => value,
             Err(message) => return Ok((false, message)),
         };
@@ -243,11 +258,11 @@ impl Client {
     }
 
     /// Outer error: the link failed. Inner error: the server answered with a JSON-RPC error.
-    fn request(&mut self, method: &str, params: Value) -> Result<Result<Value, String>, String> {
+    fn request(&mut self, method: &str, params: Value, timeout: Duration) -> Result<Result<Value, String>, String> {
         let id = self.next_id;
         self.next_id += 1;
         let msg = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
-        let reply = self.link.exchange(&msg, true, self.timeout);
+        let reply = self.link.exchange(&msg, true, timeout);
         self.notes.extend(self.link.take_notes());
         let reply = reply?.ok_or_else(|| format!("{method}: no reply"))?;
         if let Some(error) = reply.get("error") {
@@ -257,9 +272,16 @@ impl Client {
         Ok(Ok(reply.get("result").cloned().unwrap_or(Value::Null)))
     }
 
+    /// Give `tools/call` its own silence limit. Tests use this to keep the wait short.
+    #[cfg(test)]
+    pub fn with_call_timeout(mut self, timeout: Duration) -> Client {
+        self.call_timeout = timeout;
+        self
+    }
+
     fn notify(&mut self, method: &str) -> Result<(), String> {
         let msg = json!({"jsonrpc": "2.0", "method": method});
-        let result = self.link.exchange(&msg, false, self.timeout);
+        let result = self.link.exchange(&msg, false, self.reply_timeout);
         self.notes.extend(self.link.take_notes());
         result.map(|_| ())
     }
@@ -502,7 +524,11 @@ impl Drop for HttpLink {
 /// A tool as the model sees it.
 #[derive(Clone)]
 struct Tool {
-    qualified: String,
+    /// The name the model sees and calls: `<server>__<tool>`.
+    wire: String,
+    /// The name the user sees: `<server>.<tool>`.
+    display: String,
+    /// The server's own name for the tool.
     remote: String,
     description: String,
     schema: Value,
@@ -581,7 +607,8 @@ impl Hub {
                     .into_iter()
                     .take(TOOL_CAP)
                     .map(|t| Tool {
-                        qualified: format!("{name}.{}", t.name),
+                        wire: wire_name(&name, &t.name),
+                        display: shown_name(&name, &t.name),
                         remote: t.name,
                         description: if t.description.is_empty() { "An MCP tool.".into() } else { t.description },
                         schema: t.schema,
@@ -593,7 +620,7 @@ impl Hub {
         }
     }
 
-    /// The tool entries offered to the model, named `<server>.<tool>`.
+    /// The tool entries offered to the model, named by their wire name `<server>__<tool>`.
     pub fn schema(&self) -> Vec<Value> {
         self.slots
             .iter()
@@ -601,30 +628,40 @@ impl Hub {
             .map(|t| {
                 json!({
                     "type": "function",
-                    "function": {"name": t.qualified, "description": t.description, "parameters": t.schema},
+                    "function": {"name": t.wire, "description": t.description, "parameters": t.schema},
                 })
             })
             .collect()
     }
 
-    /// The permission of the configured server a `<server>.<tool>` name belongs to.
+    /// The name a user sees for a wire name, `<server>.<tool>`, when a running server offers it.
+    pub fn display_name(&self, wire: &str) -> Option<String> {
+        self.slots.iter().flat_map(|s| s.tools.iter()).find(|t| t.wire == wire).map(|t| t.display.clone())
+    }
+
+    /// Whether a running server offers this wire name.
+    pub fn offers(&self, wire: &str) -> bool {
+        self.display_name(wire).is_some()
+    }
+
+    /// The permission of the configured server a wire name belongs to, when the name has that shape.
     pub fn permission_of(&self, name: &str) -> Option<Permission> {
-        let (server, _) = name.split_once('.')?;
+        let (server, _) = split_wire(name)?;
         self.slots.iter().find(|s| s.server.name == server).map(|s| s.server.permission)
     }
 
     /// Run one tool. An `Err` means the call did not run, so the server is stopped.
     pub fn call(&mut self, name: &str, args: &Value) -> Result<(bool, String), String> {
         let found = self.slots.iter().enumerate().find_map(|(i, s)| {
-            s.tools.iter().find(|t| t.qualified == name).map(|t| (i, t.remote.clone()))
+            s.tools.iter().find(|t| t.wire == name).map(|t| (i, t.remote.clone(), t.display.clone()))
         });
-        let Some((i, remote)) = found else {
-            return Err(format!("{name} is not running"));
+        let Some((i, remote, shown)) = found else {
+            return Err(format!("refused: no running MCP tool {name}"));
         };
         let server = self.slots[i].server.name.clone();
         let slot = &mut self.slots[i];
         let Some(client) = slot.client.as_mut() else {
-            return Err(format!("{name} is not running"));
+            return Err(format!("{shown} is not running"));
         };
         let result = client.call_tool(&remote, args);
         let mut notes: Vec<String> = client.notes.drain(..).map(|n| format!("mcp `{server}`: {n}")).collect();
@@ -638,7 +675,7 @@ impl Hub {
                 slot.tools.clear();
                 notes.push(format!("mcp `{server}` stopped: {e}; its tools are off for the rest of this turn"));
                 self.notes.extend(notes);
-                Err(format!("{name} did not answer: {e}"))
+                Err(format!("{shown} did not answer: {e}"))
             }
         }
     }
@@ -661,6 +698,23 @@ impl Drop for Hub {
     fn drop(&mut self) {
         self.stop_all();
     }
+}
+
+/// The wire name the model calls a server's tool by: `<server>__<tool>`.
+pub fn wire_name(server: &str, tool: &str) -> String {
+    format!("{server}__{tool}")
+}
+
+/// The name the user sees for a server's tool: `<server>.<tool>`.
+pub fn shown_name(server: &str, tool: &str) -> String {
+    format!("{server}.{tool}")
+}
+
+/// Split a wire name at its first `__`. A server name cannot contain `__` or
+/// begin or end with `_`, so that first `__` always ends the server name.
+pub fn split_wire(name: &str) -> Option<(&str, &str)> {
+    let (server, tool) = name.split_once("__")?;
+    (!server.is_empty() && !tool.is_empty()).then_some((server, tool))
 }
 
 /// Tool output is capped at the same size as an inline bash result.
@@ -849,17 +903,17 @@ pub(crate) mod transport_tests {
     }
 
     #[test]
-    fn stdio_tools_are_offered_as_server_dot_tool_and_capped_at_fifty() {
+    fn stdio_tools_are_offered_as_server__tool_and_capped_at_fifty() {
         let (link, _done) = fake_stdio(mcp_answers(60, false));
         let client = Client::connect(Box::new(link), Duration::from_secs(5)).unwrap();
         let mut hub = Hub::with_lookup(vec![stdio_server("db")], no_env());
         hub.load(0, client);
         let offered = names(&hub);
         assert_eq!(offered.len(), 50, "{offered:?}");
-        assert_eq!(offered[0], "db.query");
+        assert_eq!(offered[0], "db__query");
         let notes = hub.take_notes();
         assert!(notes.iter().any(|n| n.contains("`db`") && n.contains("10") && n.contains("dropped")), "{notes:?}");
-        let (ok, text) = hub.call("db.query", &json!({})).unwrap();
+        let (ok, text) = hub.call("db__query", &json!({})).unwrap();
         assert!(ok);
         assert_eq!(text, "ran \"query\"");
     }
@@ -887,7 +941,7 @@ pub(crate) mod transport_tests {
         let client = Client::connect(Box::new(link), Duration::from_secs(5)).unwrap();
         let mut hub = Hub::with_lookup(vec![stdio_server("db")], no_env());
         hub.load(0, client);
-        assert_eq!(names(&hub), ["db.query", "db.tool1"]);
+        assert_eq!(names(&hub), ["db__query", "db__tool1"]);
         let notes = hub.take_notes();
         assert!(notes.iter().any(|n| n.contains("starting up, please wait")), "{notes:?}");
     }
@@ -991,7 +1045,7 @@ pub(crate) mod transport_tests {
             no_env(),
         );
         hub.load(0, client);
-        assert_eq!(names(&hub), ["tracker.search"]);
+        assert_eq!(names(&hub), ["tracker__search"]);
         let sent: Vec<String> = requests.try_iter().collect();
         assert!(sent.len() >= 3, "{sent:?}");
         assert!(!sent[0].to_ascii_lowercase().contains("mcp-session-id"), "{}", sent[0]);
@@ -1093,5 +1147,95 @@ pub(crate) mod transport_tests {
         let tools = client.list_tools().unwrap();
         assert_eq!(tools[0].name, "search");
         assert!(started.elapsed() < Duration::from_secs(3), "waited {:?} for the stream to close", started.elapsed());
+    }
+
+    /// Slow: a remote call silent for 90 seconds is within its 5-minute limit, so it must not be cut
+    /// by the 60-second stall guard that protects ordinary requests.
+    #[test]
+    #[ignore = "takes about 90 seconds; run with --ignored"]
+    fn a_silent_remote_call_is_not_cut_at_sixty_seconds() {
+        let base = remote_answers(false);
+        let (url, _requests) = serve(move |request: &str| {
+            let msg = body_of(request);
+            if msg["method"] == "tools/call" {
+                std::thread::sleep(Duration::from_secs(90));
+                let body = json!({"jsonrpc": "2.0", "id": msg["id"], "result": {"content": [{"type": "text", "text": "done"}]}});
+                return http_reply("200 OK", "Content-Type: application/json\r\n", &body.to_string());
+            }
+            base(request)
+        });
+        let mut client = Client::connect(Box::new(HttpLink::new(url, Vec::new(), no_env())), Duration::from_secs(5)).unwrap();
+        let (ok, text) = client.call_tool("search", &json!({})).unwrap();
+        assert!(ok);
+        assert_eq!(text, "done");
+    }
+
+    #[test]
+    fn wire_names_map_back_to_server_and_tool_and_show_with_a_dot() {
+        let (link, _done) = fake_stdio(mcp_answers(1, false));
+        let client = Client::connect(Box::new(link), Duration::from_secs(5)).unwrap();
+        let mut hub = Hub::with_lookup(vec![stdio_server("db")], no_env());
+        hub.load(0, client);
+        assert_eq!(names(&hub), ["db__query"]);
+        assert_eq!(hub.display_name("db__query").as_deref(), Some("db.query"));
+        assert_eq!(split_wire("db__list__items"), Some(("db", "list__items")));
+        assert_eq!(split_wire("db.query"), None, "a dotted name is not a wire name");
+        assert_eq!(split_wire("db"), None);
+        let err = hub.call("db__drop_all", &json!({})).unwrap_err();
+        assert!(err.contains("db__drop_all"), "{err}");
+    }
+
+    #[test]
+    fn a_server_name_with_a_double_or_edge_underscore_is_refused_by_name() {
+        use crate::config::Config;
+        for name in ["my__db", "_db", "db_"] {
+            let err = match Config::from_str(&format!("mcp.{name}.command = uvx\n")) {
+                Ok(_) => panic!("{name} was accepted"),
+                Err(e) => e,
+            };
+            assert!(err.contains(name), "{err}");
+        }
+    }
+
+    #[test]
+    fn a_tool_call_has_five_minutes_while_listing_keeps_its_own_limit() {
+        assert_eq!(CALL_TIMEOUT, Duration::from_secs(300));
+        assert_eq!(REPLY_TIMEOUT, Duration::from_secs(30));
+        // The call is answered after 600 ms: past the 200 ms listing limit, inside the call limit.
+        let base = mcp_answers(1, false);
+        let slow = move |request: &Value| {
+            if request["method"] == "tools/call" {
+                std::thread::sleep(Duration::from_millis(600));
+            }
+            base(request)
+        };
+        let (link, _done) = fake_stdio(slow);
+        let mut client = Client::connect(Box::new(link), Duration::from_millis(200))
+            .unwrap()
+            .with_call_timeout(Duration::from_secs(5));
+        let (ok, text) = client.call_tool("query", &json!({})).unwrap();
+        assert!(ok);
+        assert_eq!(text, "ran \"query\"");
+    }
+
+    #[test]
+    fn a_silent_tool_call_is_stopped_at_its_limit_and_its_tools_are_off() {
+        let answer = |request: &Value| match request["method"].as_str() {
+            Some("tools/call") => Vec::new(),
+            _ => mcp_answers(1, false)(request),
+        };
+        let (link, done) = fake_stdio(answer);
+        let client = Client::connect(Box::new(link), Duration::from_secs(5))
+            .unwrap()
+            .with_call_timeout(Duration::from_millis(300));
+        let mut hub = Hub::with_lookup(vec![stdio_server("db")], no_env());
+        hub.load(0, client);
+        assert_eq!(names(&hub), ["db__query"]);
+        let err = hub.call("db__query", &json!({})).unwrap_err();
+        assert!(err.contains("did not answer"), "{err}");
+        assert!(names(&hub).is_empty());
+        let notes = hub.take_notes();
+        assert!(notes.iter().any(|n| n.contains("`db`")), "{notes:?}");
+        assert!(done.recv_timeout(Duration::from_secs(2)).is_ok(), "the stopped server's input never closed");
     }
 }

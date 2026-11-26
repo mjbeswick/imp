@@ -88,7 +88,7 @@ pub fn post_stream<F>(
 where
     F: FnMut(&[u8]),
 {
-    request_stream("POST", url, headers, Some(body), 600_000, false, Some(cancel), &mut |_: &str| {}, on_chunk)
+    request_stream("POST", url, headers, Some(body), 600_000, false, true, Some(cancel), &mut |_: &str| {}, on_chunk)
 }
 
 /// One POST with its own timeout. `on_header` is called for every response
@@ -109,14 +109,14 @@ where
     F: FnMut(&[u8]),
     H: FnMut(&str),
 {
-    request_stream("POST", url, headers, Some(body), timeout_ms, false, Some(stop), &mut on_header, on_chunk)
+    request_stream("POST", url, headers, Some(body), timeout_ms, false, false, Some(stop), &mut on_header, on_chunk)
 }
 
 /// One GET, collecting the body. Used for small JSON documents such as a
 /// provider's model list.
 pub fn get(url: &str, headers: &[&str], timeout_ms: u64) -> Result<(u16, String), String> {
     let mut body = Vec::new();
-    let response = request_stream("GET", url, headers, None, timeout_ms, false, None, &mut |_: &str| {}, |chunk| {
+    let response = request_stream("GET", url, headers, None, timeout_ms, false, true, None, &mut |_: &str| {}, |chunk| {
         body.extend_from_slice(chunk);
     })?;
     Ok((response.status, String::from_utf8_lossy(&body).into_owned()))
@@ -135,7 +135,7 @@ pub fn call(
     cap: usize,
 ) -> Result<(Response, String), String> {
     let mut reply = Vec::new();
-    let response = request_stream(method, url, headers, body, timeout_ms, follow, None, &mut |_: &str| {}, |chunk| {
+    let response = request_stream(method, url, headers, body, timeout_ms, follow, true, None, &mut |_: &str| {}, |chunk| {
         if reply.len() < cap {
             reply.extend_from_slice(chunk);
         }
@@ -151,6 +151,8 @@ fn request_stream<F>(
     body: Option<&[u8]>,
     timeout_ms: u64,
     follow: bool,
+    // Off for a request that may stay silent up to its own timeout, such as an MCP tool call.
+    stall_guard: bool,
     cancel: Option<&AtomicBool>,
     on_header: &mut dyn FnMut(&str),
     mut on_chunk: F,
@@ -205,9 +207,11 @@ where
         setopt_long(handle, CURLOPT_TIMEOUT_MS, timeout_ms as c_long);
         setopt_long(handle, CURLOPT_CONNECTTIMEOUT_MS, 15_000);
         setopt_long(handle, CURLOPT_NOSIGNAL, 1);
-        // A stalled stream ends: under one byte a second for a minute.
-        setopt_long(handle, CURLOPT_LOW_SPEED_LIMIT, 1);
-        setopt_long(handle, CURLOPT_LOW_SPEED_TIME, 60);
+        if stall_guard {
+            // A stalled stream ends: under one byte a second for a minute.
+            setopt_long(handle, CURLOPT_LOW_SPEED_LIMIT, 1);
+            setopt_long(handle, CURLOPT_LOW_SPEED_TIME, 60);
+        }
         if let Some(flag) = cancel {
             // curl calls this about once a second, bytes or not.
             setopt_ptr(handle, CURLOPT_XFERINFOFUNCTION, progress_cb as *const c_void);
