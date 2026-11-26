@@ -16,6 +16,8 @@ The system SHALL draw the composer on the window's own background with a thin `â
 - **WHEN** any composer row is drawn
 - **THEN** no panel background is painted behind it, so the window background shows through
 
+## ADDED Requirements
+
 ### Requirement: The composer's bottom edge is a solid row
 
 The system SHALL draw the composer's bottom edge as one row directly below the box, filled along the full width with the solid glyph `â–€` in the composer's fill colour, with no gaps, and SHALL draw the thin accent bar on that edge row in the active agent's colour.
