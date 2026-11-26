@@ -2538,13 +2538,15 @@ fn picker_row(picker: &Picker, at: usize, index: usize, inner: usize, more: bool
 /// A provider row's state, from its description: switched off is struck
 /// through, and unconfigured is dimmed. Other rows keep their plain text.
 fn styled_state(desc: &str, row: String) -> String {
-    if desc.ends_with("· off") {
-        format!("\x1b[9m{row}\x1b[0m")
+    let code = if desc.ends_with("· off") {
+        "9"
     } else if desc.ends_with("· no key") {
-        format!("\x1b[2m{row}\x1b[0m")
+        "2"
     } else {
-        row
-    }
+        return row;
+    };
+    // A reset inside the row also ends the state, so the state opens again after each one.
+    format!("\x1b[{code}m{}\x1b[0m", row.replace("\x1b[0m", &format!("\x1b[0m\x1b[{code}m")))
 }
 
 /// The column a picker's descriptions start at, or `None` when it has none.
@@ -7323,8 +7325,9 @@ impl App {
             self.targets.extend(targets);
             tail.push_str("\x1b[?7l");
             tail.push_str(&overlay);
-            if cursor_y > 0 && matches!(self.pending, Some(Pending::Pick(_))) {
-                // Only an open filter takes the cursor; the command menu has none.
+            // Only a typed filter takes the cursor: an empty one shows the placeholder,
+            // which the cursor would cover. The command menu has none.
+            if cursor_y > 0 && matches!(&self.pending, Some(Pending::Pick(p)) if !p.filter.is_empty()) {
                 tail.push_str(&format!("\x1b[{cursor_y};{cursor_x}H\x1b[?25h"));
             }
             tail.push_str("\x1b[?7h");
@@ -7715,7 +7718,8 @@ impl App {
         };
         // One blank column stays to the right of `esc`; the item rows do not leave it.
         let gap = " ".repeat(inner.saturating_sub(left.chars().count() + right_w + 1));
-        let left = if placeholder { self.palette.paint(Role::Thinking, &left) } else { left };
+        // The placeholder is muted; typed filter text is in the text colour.
+        let left = self.palette.paint(if placeholder { Role::Thinking } else { Role::User }, &left);
         let title_row = format!("{left}{gap}{}{}", self.palette.paint(Role::Thinking, &right), " ");
         // Padding above the title row, a blank gap under it, painted with the panel.
         let mut block: Vec<String> = vec![" ".repeat(width), title_row, " ".repeat(width)];
@@ -7725,15 +7729,11 @@ impl App {
             // The row's state, from its item, styles the whole row after it is clipped.
             let state = matches.get(*at).map_or("", |&i| picker.items[i].desc.as_str());
             let heading = matches.get(*at).is_some_and(|&i| is_heading(&picker.items[i]));
-            let row = match column.filter(|_| !*selected) {
-                _ if heading => self.palette.paint(Role::Thinking, &self.boxed(text, inner, false)),
-                // Descriptions are muted, except on the highlighted row.
-                Some(column) => {
-                    let row = self.boxed(text, inner, false);
-                    let cut = row.char_indices().nth(column).map_or(row.len(), |(i, _)| i);
-                    styled_state(state, format!("{}{}", &row[..cut], self.palette.paint(Role::Thinking, &row[cut..])))
-                }
-                None => styled_state(state, self.boxed(text, inner, *selected)),
+            let plain = self.boxed(text, inner, false);
+            let row = if heading {
+                self.palette.paint(Role::Thinking, &plain)
+            } else {
+                styled_state(state, self.paint_picker_row(&plain, column, *selected))
             };
             block.push(row);
         }
@@ -7891,6 +7891,39 @@ impl App {
             self.palette.select(&row)
         } else {
             row
+        }
+    }
+
+    /// One padded picker row with each part in its role: the accent bar and the
+    /// `■` in the accent colour, the label in the text colour, and the description
+    /// from `column` muted. The highlighted row keeps its select background, with
+    /// its description in the text colour as before.
+    fn paint_picker_row(&self, row: &str, column: Option<usize>, selected: bool) -> String {
+        let cut = column.map_or(row.len(), |c| row.char_indices().nth(c).map_or(row.len(), |(i, _)| i));
+        let (head, tail) = row.split_at(cut);
+        let mut out = String::new();
+        let mut run = String::new();
+        for c in head.chars() {
+            if c == '▎' || c == '■' {
+                if !run.is_empty() {
+                    out.push_str(&self.palette.paint(Role::User, &run));
+                    run.clear();
+                }
+                out.push_str(&self.palette.paint(Role::Info, &c.to_string()));
+            } else {
+                run.push(c);
+            }
+        }
+        if !run.is_empty() {
+            out.push_str(&self.palette.paint(Role::User, &run));
+        }
+        if !tail.is_empty() {
+            out.push_str(&self.palette.paint(if selected { Role::User } else { Role::Thinking }, tail));
+        }
+        if selected {
+            self.palette.select_styled(&out)
+        } else {
+            out
         }
     }
 

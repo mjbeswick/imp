@@ -2459,7 +2459,8 @@ fn the_picker_highlight_has_a_background() {
     let [r, g, b] = a.palette.theme.rgb(crate::theme::Slot::Select);
     let bg = format!("\x1b[48;2;{r};{g};{b}m");
     let at = out.find(&bg).expect("no select background");
-    assert!(out[at..].contains("▎  profile 0"), "{out:?}");
+    // The bar and the label are painted in their own roles, so the check reads the text without styling.
+    assert!(unpaint(&out[at..]).contains("▎  profile 0"), "{out:?}");
     // The title row's keys are in the muted role, as the frame has no border now.
     let muted = a.palette.paint(Role::Thinking, "esc");
     assert!(out.contains(&muted), "the title row keys are not muted");
@@ -2529,10 +2530,8 @@ fn a_fenced_block_stays_dim() {
     let mut a = colour_app();
     a.push(Role::Assistant, "```\nfn x() {}\n```");
     let out = a.frame(60, 12);
-    assert!(
-        out.contains("38;5;244") || out.contains("38;2;128;128;128"),
-        "fence not dim: {out:?}"
-    );
+    // The fence takes the theme's muted colour, which the contrast rule can move.
+    assert!(out.contains(&open_sgr(&a.palette, Role::Thinking)), "fence not dim: {out:?}");
     assert!(!out.contains("\x1b[1mfn"), "fence got bold: {out:?}");
 }
 
@@ -4612,7 +4611,10 @@ fn the_picker_shows_its_filter_cursor() {
     assert!(!idle.contains("\x1b[?25h"), "idle frame showed a cursor");
     a.run_command("mode", &tx);
     let open = a.frame(80, 20);
-    assert!(open.contains("\x1b[?25h"), "the filter has no cursor");
+    assert!(!open.contains("\x1b[?25h"), "an empty filter drew a cursor over the placeholder");
+    a.handle_key(Key::Char('r'), &tx);
+    let typed = a.frame(80, 20);
+    assert!(typed.contains("\x1b[?25h"), "typing did not show the cursor");
     a.handle_key(Key::Esc, &tx);
     let closed = a.frame(80, 20);
     assert!(!closed.contains("\x1b[?25h"), "the cursor stayed after closing");
@@ -8826,4 +8828,85 @@ fn a_typed_quit_still_quits_with_the_palette_present() {
     a.cursor = a.input.len();
     a.handle_key(Key::Enter, &tx);
     assert!(a.quit, "typed /quit did not quit");
+}
+
+/// An app with one picker over `rows` (label, description), in colour.
+fn described_picker(rows: &[(&str, &str)]) -> App {
+    let mut a = colour_app();
+    let items = rows
+        .iter()
+        .map(|(label, desc)| PickItem {
+            label: label.to_string(),
+            value: label.to_string(),
+            actions: Vec::new(),
+            desc: desc.to_string(),
+        })
+        .collect();
+    a.pending = Some(Pending::Pick(Picker::new("agent", items, PickKind::Agent)));
+    a
+}
+
+/// The SGR sequence that opens `role`'s colour, read from the palette itself.
+fn open_sgr(p: &Palette, role: Role) -> String {
+    let s = p.paint(role, "X");
+    s[..s.find('X').unwrap()].to_string()
+}
+
+#[test]
+fn picker_text_reaches_4_5_in_every_theme() {
+    use crate::theme::{contrast, from_256, to_256, Slot, THEMES};
+    let mut failures = Vec::new();
+    for t in THEMES.iter().filter(|t| t.name != "mono") {
+        let p = Palette { on: true, allowed: true, truecolor: true, theme: t };
+        let panel = p.panel_rgb();
+        let (user, muted, select) = (t.rgb(Slot::User), t.rgb(Slot::Muted), t.rgb(Slot::Select));
+        let checks = [("label on panel", user, panel), ("muted on panel", muted, panel), ("select text", user, select)];
+        for (what, fg, bg) in checks {
+            let fallback = contrast(from_256(to_256(fg)), from_256(to_256(bg)));
+            for (mode, c) in [("truecolour", contrast(fg, bg)), ("256", fallback)] {
+                if c < 4.5 {
+                    failures.push(format!("{} {what} {mode}: {c:.2}", t.name));
+                }
+            }
+        }
+    }
+    assert!(failures.is_empty(), "below 4.5:1:\n{}", failures.join("\n"));
+}
+
+#[test]
+fn picker_rows_paint_each_part_in_its_role() {
+    for name in ["default", "default-light"] {
+        let mut a = described_picker(&[("first", "current · in use"), ("second", "a quiet note")]);
+        a.palette = a.palette.with_theme(crate::theme::by_name(name).unwrap());
+        if let Some(Pending::Pick(p)) = &mut a.pending {
+            p.index = 1;
+        }
+        a.frame(100, 30);
+        let (out, _, _, _) = a.overlay(100, 30).expect("picker overlay");
+        let (user, muted, info) = (open_sgr(&a.palette, Role::User), open_sgr(&a.palette, Role::Thinking), open_sgr(&a.palette, Role::Info));
+        // The plain row: label in the text colour, the current mark in the accent colour, the description muted.
+        // The label run starts after the gutter's space, which the current mark leaves.
+        assert!(out.contains(&format!("{user} first")), "{name}: label not in the text colour");
+        assert!(out.contains(&format!("{info}■")), "{name}: current mark not in the accent colour");
+        assert!(out.contains(&format!("{muted}current · in use")), "{name}: description not muted");
+        // The highlighted row: the accent bar in the accent colour, its name in the text colour.
+        assert!(out.contains(&format!("{info}▎")), "{name}: accent bar not in the accent colour");
+        assert!(out.contains(&format!("{user}  second")), "{name}: highlighted label not in the text colour");
+        // The title placeholder is muted.
+        assert!(out.contains(&format!("{muted}   agent")), "{name}: placeholder not muted");
+        // Typed filter text is in the text colour.
+        let (tx, _rx) = channel();
+        a.handle_key(Key::Char('f'), &tx);
+        let (out, _, _, _) = a.overlay(100, 30).expect("picker overlay");
+        assert!(out.contains(&format!("{user}   f")), "{name}: filter text not in the text colour");
+    }
+}
+
+#[test]
+fn mono_picker_draws_no_text_colour() {
+    let mut a = described_picker(&[("first", "current · in use"), ("second", "a quiet note")]);
+    a.palette = a.palette.with_theme(crate::theme::by_name("mono").unwrap());
+    a.frame(100, 30);
+    let (out, _, _, _) = a.overlay(100, 30).expect("picker overlay");
+    assert!(!out.contains("38;") && !out.contains("48;"), "colour in mono: {out:?}");
 }
