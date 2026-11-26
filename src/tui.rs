@@ -2923,10 +2923,6 @@ fn browse_items(dir: &std::path::Path, root: &std::path::Path, listing: Listing)
         if crate::tools::IGNORE.contains(&name.as_str()) {
             continue;
         }
-        // Hidden entries are left out of the `@` menu.
-        if listing == Listing::Paths && name.starts_with('.') {
-            continue;
-        }
         let Ok(path) = entry.path().canonicalize() else {
             continue;
         };
@@ -2943,7 +2939,10 @@ fn browse_items(dir: &std::path::Path, root: &std::path::Path, listing: Listing)
                 actions: Vec::new(),
                 desc: String::new(),
             });
-        } else if (listing == Listing::Images && is_image_name(&name)) || (listing == Listing::Paths && !is_image_name(&name)) {
+        // Hidden files stay out of the `@` menu; hidden directories are listed above.
+        } else if (listing == Listing::Images && is_image_name(&name))
+            || (listing == Listing::Paths && !is_image_name(&name) && !name.starts_with('.'))
+        {
             out.push(PickItem {
                 label: name,
                 value: path.display().to_string(),
