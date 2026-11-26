@@ -88,14 +88,31 @@ pub fn post_stream<F>(
 where
     F: FnMut(&[u8]),
 {
-    request_stream("POST", url, headers, Some(body), 600_000, false, Some(cancel), on_chunk)
+    request_stream("POST", url, headers, Some(body), 600_000, false, Some(cancel), &mut |_: &str| {}, on_chunk)
+}
+
+/// One POST with its own timeout, and `on_header` called for every response
+/// header line, the status line included. Redirects are not followed.
+pub fn post_timed<F, H>(
+    url: &str,
+    headers: &[&str],
+    body: &[u8],
+    timeout_ms: u64,
+    mut on_header: H,
+    on_chunk: F,
+) -> Result<Response, String>
+where
+    F: FnMut(&[u8]),
+    H: FnMut(&str),
+{
+    request_stream("POST", url, headers, Some(body), timeout_ms, false, None, &mut on_header, on_chunk)
 }
 
 /// One GET, collecting the body. Used for small JSON documents such as a
 /// provider's model list.
 pub fn get(url: &str, headers: &[&str], timeout_ms: u64) -> Result<(u16, String), String> {
     let mut body = Vec::new();
-    let response = request_stream("GET", url, headers, None, timeout_ms, false, None, |chunk| {
+    let response = request_stream("GET", url, headers, None, timeout_ms, false, None, &mut |_: &str| {}, |chunk| {
         body.extend_from_slice(chunk);
     })?;
     Ok((response.status, String::from_utf8_lossy(&body).into_owned()))
@@ -114,7 +131,7 @@ pub fn call(
     cap: usize,
 ) -> Result<(Response, String), String> {
     let mut reply = Vec::new();
-    let response = request_stream(method, url, headers, body, timeout_ms, follow, None, |chunk| {
+    let response = request_stream(method, url, headers, body, timeout_ms, follow, None, &mut |_: &str| {}, |chunk| {
         if reply.len() < cap {
             reply.extend_from_slice(chunk);
         }
@@ -131,6 +148,7 @@ fn request_stream<F>(
     timeout_ms: u64,
     follow: bool,
     cancel: Option<&AtomicBool>,
+    on_header: &mut dyn FnMut(&str),
     mut on_chunk: F,
 ) -> Result<Response, String>
 where
@@ -177,9 +195,9 @@ where
         if !matches!(method, "GET" | "POST") {
             setopt_str(handle, CURLOPT_CUSTOMREQUEST, verb.as_ptr());
         }
-        let mut kept: Vec<String> = Vec::new();
+        let mut sink = HeaderSink { kept: Vec::new(), on_line: on_header };
         setopt_ptr(handle, CURLOPT_HEADERFUNCTION, header_cb as *const c_void);
-        setopt_ptr(handle, CURLOPT_HEADERDATA, &mut kept as *mut Vec<String> as *const c_void);
+        setopt_ptr(handle, CURLOPT_HEADERDATA, &mut sink as *mut HeaderSink as *const c_void);
         setopt_long(handle, CURLOPT_TIMEOUT_MS, timeout_ms as c_long);
         setopt_long(handle, CURLOPT_CONNECTTIMEOUT_MS, 15_000);
         setopt_long(handle, CURLOPT_NOSIGNAL, 1);
@@ -236,7 +254,7 @@ where
         Ok(Response {
             status: status as u16,
             content_type,
-            headers: kept,
+            headers: sink.kept,
         })
     }
 }
@@ -262,24 +280,33 @@ fn read_errbuf(buf: &[c_char; 256]) -> String {
     String::from_utf8_lossy(&bytes).trim().to_string()
 }
 
+/// What the header callback writes into: the kept headers, and the caller's
+/// callback, which sees every line.
+struct HeaderSink<'a> {
+    kept: Vec<String>,
+    on_line: &'a mut dyn FnMut(&str),
+}
+
 /// Keeps the response headers `kept_header` names; a redirect resets them.
-extern "C" fn header_cb(data: *mut c_char, size: usize, nmemb: usize, kept: *mut c_void) -> usize {
+/// Every line, the status line included, also goes to the caller's callback.
+extern "C" fn header_cb(data: *mut c_char, size: usize, nmemb: usize, sink: *mut c_void) -> usize {
     let len = size.saturating_mul(nmemb);
-    if data.is_null() || kept.is_null() {
+    if data.is_null() || sink.is_null() {
         return len;
     }
-    let (line, kept) = unsafe {
-        (std::slice::from_raw_parts(data as *const u8, len), &mut *(kept as *mut Vec<String>))
+    let (line, sink) = unsafe {
+        (std::slice::from_raw_parts(data as *const u8, len), &mut *(sink as *mut HeaderSink))
     };
     let line = String::from_utf8_lossy(line);
     let line = line.trim_end();
     if line.starts_with("HTTP/") {
-        kept.clear();
+        sink.kept.clear();
     } else if let Some((name, value)) = line.split_once(':') {
         if kept_header(&name.trim().to_ascii_lowercase()) {
-            kept.push(format!("{}: {}", name.trim(), value.trim()));
+            sink.kept.push(format!("{}: {}", name.trim(), value.trim()));
         }
     }
+    (sink.on_line)(line);
     len
 }
 
@@ -358,6 +385,29 @@ mod tests {
         let (r, _) = call("DELETE", &url, &[], None, false, 5_000, 1 << 20).unwrap();
         assert!(sent.recv().unwrap().starts_with("DELETE /items "));
         assert_eq!(r.status, 204);
+    }
+
+    #[test]
+    fn timed_post_reports_every_header_line() {
+        let (url, sent) = echo_once(
+            "HTTP/1.1 200 OK\r\nMcp-Session-Id: abc123\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{}",
+        );
+        let mut lines: Vec<String> = Vec::new();
+        let mut body = Vec::new();
+        let r = post_timed(
+            &url,
+            &["Content-Type: application/json"],
+            b"{}",
+            5_000,
+            |line| lines.push(line.to_string()),
+            |chunk| body.extend_from_slice(chunk),
+        )
+        .unwrap();
+        assert!(sent.recv().unwrap().starts_with("POST /items "));
+        assert_eq!(r.status, 200);
+        assert!(lines.iter().any(|l| l == "Mcp-Session-Id: abc123"), "{lines:?}");
+        assert!(lines.iter().any(|l| l.starts_with("HTTP/1.1 200")), "{lines:?}");
+        assert_eq!(body, b"{}");
     }
 
     #[test]
