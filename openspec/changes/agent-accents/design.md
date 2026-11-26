@@ -36,6 +36,16 @@ Citations are to `main` at `0511dc47`.
    wrong: the glyph changes in one place, `half_row` in `src/tui.rs`. Judgement call: `╹` in the first cell, in the bar colour, because the user asked for the box's bottom-left corner. It keeps the left edge on the bar's column. Cost if wrong: the corner glyph and its colour change in `half_row` only. Judgement call: the fill is the
    foreground, not the background, so the row's bottom half shows the window colour. Cost if wrong: the row
    reads as a stripe under the box rather than an extension, and the colours swap.
+10. **Pinned built-ins (refines note 3 for `build` and `plan`).** `default_colour` returns a fixed slot for the
+    names `build` and `plan` before it falls back to the FNV-1a hash. `build` takes `user`, the theme slot the
+    user-message bar uses, which is `#8fbfff` in the default theme and the nearest blue to the `#7699fe` in the
+    target image. `plan` takes `accent`, amber `#d7a65a`. A `color` setting still wins, because the setting is
+    read before the default applies. The pin is by name, so a user file named `build.md` or `plan.md` with no
+    `color` keeps the pin. Judgement call: `build` takes `user`, not a new blue slot, because the theme has one
+    blue and it already carries the user message. Cost if wrong: `build` and user messages share a colour, and a
+    new slot would split them. Judgement call: `plan` takes `accent`, because amber is distinct from `user`'s blue,
+    yolo's error red, and the shell's success green. Cost if wrong: amber is also the warning and accent colour in
+    places, so `plan` can read like a highlight; a new slot would fix it.
 2. **Heavy bar.** `┃` (U+2503, heavy vertical) replaces `▏` (U+258F), which replaced `▌`. The user chose the heavy
    vertical over the thin block. Judgement call: `┃` is one cell wide, the same as `▏`, so the bar's gap and the
    input's column do not move. Cost if wrong: a glyph change in one place, `bar_paint` in `src/tui.rs`.
