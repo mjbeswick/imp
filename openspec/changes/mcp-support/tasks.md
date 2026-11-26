@@ -23,6 +23,6 @@
 ## 3. Existing tests and validation
 
 - [x] 3.1 Update tool-set tests that assumed a fixed list of tools.
-- [ ] 3.2 Run `cargo test`, `openspec validate --all --strict`, and `./scripts/size.sh`.
+- [x] 3.2 Run `cargo test`, `openspec validate --all --strict`, and `./scripts/size.sh`.
 - [ ] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
 - [ ] 3.4 Run a real stdio MCP server and a real remote MCP server in a real terminal, and record the results in design.md.
