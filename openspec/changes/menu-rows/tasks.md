@@ -2,9 +2,9 @@
 
 ## 1. Tests first
 
-- [ ] 1.1 Test: a menu item starts right after the rail with no two-space gutter. Confirm it fails before the change.
-- [ ] 1.2 Test: the scroll track is drawn in the rail column over the vertical line, and no item text is covered. Confirm it fails before the change.
-- [ ] 1.3 Test: the highlighted description is cut with `…` on one line and never wraps. Confirm it fails before the change.
+- [x] 1.1 Test: a menu item starts right after the rail with no two-space gutter. Confirm it fails before the change.
+- [x] 1.2 Test: the scroll track is drawn in the rail column over the vertical line, and no item text is covered. Confirm it fails before the change.
+- [x] 1.3 Test: the highlighted description is cut with `…` on one line and never wraps. Confirm it fails before the change.
 
 ## 2. Implementation
 
