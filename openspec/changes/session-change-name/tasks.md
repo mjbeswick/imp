@@ -10,7 +10,7 @@
 ## 2. Implementation
 
 - [x] 2.1 Add the sidecar write for the change name (`src/store.rs`).
-- [ ] 2.2 Add the `/change` command with its refusal list (`src/tui.rs`).
+- [x] 2.2 Add the `/change` command with its refusal list (`src/tui.rs`).
 - [x] 2.3 Detect an `openspec` bash command that names a change folder (`src/agent.rs`).
 
 ## 3. Existing tests and validation
