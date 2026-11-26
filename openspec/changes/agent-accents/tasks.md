@@ -14,9 +14,9 @@
 ## 2. Implementation
 
 - [x] 2.1 Parse the optional `color` in the agent profile and assign each agent without one a colour from a fixed FNV-1a hash of its name (`src/agent.rs`).
-- [ ] 2.2 Restore the composer's full-width panel fill on every box row, and keep the thin agent-coloured bar on the left of each row (`composer`, `bar_row`, `paint_composer_row`, `fill`, `src/tui.rs`).
+- [x] 2.2 Restore the composer's full-width panel fill on every box row, and keep the thin agent-coloured bar on the left of each row (`composer`, `bar_row`, `paint_composer_row`, `fill`, `src/tui.rs`).
 - [x] 2.3 Colour the footer agent name and the agent picker rows from the same mapping (`src/tui.rs`).
-- [ ] 2.4 Remove the edge row below the box and the `fill_strip` helper, so the status row follows the box directly (`composer`, `fill_strip`, `src/tui.rs`).
+- [x] 2.4 Remove the edge row below the box and the `fill_strip` helper, so the status row follows the box directly (`composer`, `fill_strip`, `src/tui.rs`).
 - [x] 2.5 Fixed colours: yolo uses the error slot and a shell draft uses the success slot for the bar and the footer name, ahead of the agent colour (`bar_paint`, `accent_slot`, `src/tui.rs`).
 
 ## 3. Existing tests and validation
