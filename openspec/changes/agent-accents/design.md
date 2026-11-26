@@ -29,11 +29,15 @@ Citations are to `main` at `0511dc47`.
    theme change or a new slot would fix it.
 4. **Persistence.** An agent keeps its colour for the session. Changing the agent list reassigns only the agents
    without a `color` setting.
-5. **Yolo keeps its red bar.** The `Yolo shows in colour` requirement of the tui spec is not modified by this
-   change, so yolo still paints the bar in the error colour, and the agent colour applies in every other mode.
-   Judgement call: the existing requirement wins over the agent colour in yolo, so the mode stays visible by
-   colour. Cost if wrong: in yolo the bar shows the error colour, not the agent's; a MODIFIED delta would be
-   needed to drop that.
+5. **Yolo uses fixed red.** In yolo the composer bar, the bottom edge bar, and the footer agent name use the
+   theme's error slot, whichever agent is active. The agent colour is not used in yolo. The `Yolo shows in
+   colour` requirement of the tui spec agrees. Judgement call: the user decided that the mode must stay visible
+   by colour, so yolo's fixed red overrides the agent colour. Cost if wrong: a yolo session shows no agent colour.
+7. **Shell draft uses fixed success.** While the input begins with `!`, the composer bar, the bottom edge bar,
+   and the footer name `Shell` use the theme's success slot, whichever agent is active. This replaces the
+   next-agent colour the shell draft took before. Judgement call: success is the slot that is distinct from the
+   agent accents and from yolo's error red. Cost if wrong: a different slot is one line in `shell_slot` (`src/tui.rs`).
+   Yolo wins over a shell draft, so the red shows in yolo whatever the input holds.
 6. **Unknown colour.** An unknown `color` name takes the agent's position colour, and start-up prints one line
    naming the agent and the bad value before the screen opens.
 

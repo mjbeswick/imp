@@ -4,6 +4,10 @@
 
 The system SHALL give each agent a colour for its composer bar, its footer name, and its agent picker row, SHALL read the colour from the agent's `color` setting when it is set, naming one of `accent`, `user`, `success`, `tool`, or `info`, SHALL otherwise give the agent the slot chosen by a fixed FNV-1a hash of its name, modulo five, and SHALL keep an agent's colour for the whole session.
 
+#### Scenario: Yolo and shell drafts override the colour
+- **WHEN** the live mode is `yolo`, or the input is a shell draft
+- **THEN** the composer bar and the footer name use the fixed colours of the tui requirement "Yolo and the shell draft use fixed colours", not the agent's colour
+
 #### Scenario: Setting a colour
 - **WHEN** an agent's frontmatter sets `color: tool`
 - **THEN** its composer bar and footer name use the theme's tool colour
