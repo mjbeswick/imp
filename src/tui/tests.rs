@@ -595,40 +595,30 @@ fn ctrl_b_cycles_the_mode_at_once() {
 }
 
 #[test]
-fn shift_tab_cycles_agents_even_with_a_draft() {
+fn shift_tab_leaves_the_agent_alone_even_with_a_draft() {
     let (tx, cmds) = channel();
     let mut a = app();
-    a.agents = vec![("build".into(), String::new()), ("review".into(), String::new())];
-    a.agent = "build".into();
-    a.handle_key(Key::BackTab, &tx);
-    assert_eq!(a.agent, "review");
-    assert!(matches!(cmds.try_recv(), Ok(Cmd::SetAgent(n)) if n == "review"));
-    // Tab never changes the agent: it completes.
-    a.handle_key(Key::Tab, &tx);
-    assert_eq!(a.agent, "review");
-    assert!(cmds.try_recv().is_err());
-    // Text in the draft: Shift+Tab still changes the agent.
+    two_agents(&mut a);
+    // Text in the draft: Shift+Tab changes the mode and keeps the draft.
     a.input = "fix".into();
     a.cursor = 3;
     a.handle_key(Key::BackTab, &tx);
-    assert_eq!(a.agent, "build");
-    assert!(matches!(cmds.try_recv(), Ok(Cmd::SetAgent(n)) if n == "build"));
+    assert_eq!(a.agent, "build", "Shift+Tab changed the agent");
     assert_eq!(a.input, "fix", "the draft is kept");
-    // Mid-turn: the choice waits for the turn's end.
-    a.input.clear();
-    a.cursor = 0;
-    a.status.streaming = true;
-    a.handle_key(Key::BackTab, &tx);
-    assert_eq!((a.agent.as_str(), a.agent_next.as_deref()), ("build", Some("review")));
-    assert!(a.entries.is_empty(), "a switch wrote a transcript line");
-    a.apply(Ev::Done(None));
-    assert_eq!((a.agent.as_str(), a.agent_next.as_deref()), ("review", None));
-    // One agent: Shift+Tab does nothing.
+    assert!(matches!(cmds.try_recv(), Ok(Cmd::SetPermissions(_))));
+    assert!(cmds.try_recv().is_err(), "Shift+Tab also sent an agent switch");
+}
+
+#[test]
+fn tab_does_nothing_with_one_agent() {
+    let (tx, cmds) = channel();
     let mut b = app();
     b.agents = vec![("build".into(), String::new())];
     b.agent = "build".into();
-    b.handle_key(Key::BackTab, &tx);
+    b.handle_key(Key::Tab, &tx);
+    assert_eq!(b.agent, "build");
     assert!(b.entries.is_empty());
+    assert!(cmds.try_recv().is_err(), "a single agent sent a switch");
 }
 
 fn two_agents(a: &mut App) {

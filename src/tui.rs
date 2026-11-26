@@ -4235,21 +4235,17 @@ impl App {
                     self.dirty = true;
                 }
             }
-            // Tab completes. Shift+Tab changes the agent, with or without a draft.
-            Key::Tab => self.sync_menu(),
-            Key::BackTab => self.cycle_agent(tx),
-            Key::Ctrl('b') => {
-                // Ctrl+B steps through the modes; it applies at once.
-                use crate::config::Permissions::*;
-                let next = match self.cfg.live_permissions() {
-                    Normal => "auto",
-                    Auto => "yolo",
-                    Yolo => "strict",
-                    Strict => "normal",
-                };
-                self.set_mode(next, tx);
-                self.dirty = true;
+            // Tab on an empty draft cycles the agent. Tab on a `/` draft
+            // completes the command; any other draft is left alone.
+            Key::Tab => {
+                if self.input.is_empty() {
+                    self.cycle_agent(tx);
+                } else {
+                    self.sync_menu();
+                }
             }
+            // Shift+Tab and Ctrl+B step through the permission modes.
+            Key::BackTab | Key::Ctrl('b') => self.cycle_mode(tx),
             Key::Esc => {
                 if self.queue_at.is_some() {
                     // Leaving the editor does not swallow the stop.
@@ -4501,6 +4497,19 @@ impl App {
                 }),
         )
         .collect()
+    }
+
+    /// Step to the next permission mode. It applies at once.
+    fn cycle_mode(&mut self, tx: &Sender<Cmd>) {
+        use crate::config::Permissions::*;
+        let next = match self.cfg.live_permissions() {
+            Normal => "auto",
+            Auto => "yolo",
+            Yolo => "strict",
+            Strict => "normal",
+        };
+        self.set_mode(next, tx);
+        self.dirty = true;
     }
 
     /// Set the session's mode, applied before the worker sees it.
