@@ -8355,7 +8355,8 @@ impl App {
         if let (Some(s), true, None) = (&self.status.suggestion, self.input.is_empty(), &self.pending) {
             let hint = fit(s, cols.saturating_sub(self.prompt_width() + 1));
             let row = format!("{} \x1b[7m \x1b[0m{}", self.bar(), self.palette.paint(Role::Thinking, &hint));
-            return self.block(vec![row], cols);
+            let footer = self.footer(cols.saturating_sub(self.prompt_width()));
+            return self.prompt_box(vec![row], footer, cols);
         }
         if let Some(rows) = self.labelled_command(cols, space) {
             return rows;
@@ -8428,7 +8429,8 @@ impl App {
         let end = (start + budget).min(plain.len());
         let input: Vec<String> = plain[start..end].iter().map(|row| self.paint_composer_row(row, cols)).collect();
         // The strip is the box's bottom edge: one row under the block, above the status row.
-        let mut rows = self.block(input, cols);
+        let footer = self.footer(cols.saturating_sub(self.prompt_width()));
+        let mut rows = self.prompt_box(input, footer, cols);
         rows.push(self.fill_strip(cols));
         rows
     }
@@ -8448,14 +8450,15 @@ impl App {
         format!("{fg}{glyphs}\x1b[0m")
     }
 
-    /// The composer block: a blank row, the input rows, a blank row, then the
-    /// footer. The accent bar runs down every row of the block, the blank ones
-    /// and the footer too, and the footer starts in the input's column.
-    fn block(&self, input: Vec<String>, cols: usize) -> Vec<String> {
+    /// The prompt box: a blank row, the input rows, a blank row, then the
+    /// footer. The accent bar runs down every row of the box, the blank ones
+    /// and the footer too, and the footer starts in the input's column. The
+    /// caller passes the footer, built for the box's width.
+    fn prompt_box(&self, input: Vec<String>, footer: String, cols: usize) -> Vec<String> {
         let mut rows = vec![self.bar_row("", cols)];
         rows.extend(input);
         rows.push(self.bar_row("", cols));
-        rows.push(self.bar_row(&self.footer(cols.saturating_sub(self.prompt_width())), cols));
+        rows.push(self.bar_row(&footer, cols));
         rows
     }
 
