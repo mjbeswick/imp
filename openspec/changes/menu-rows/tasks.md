@@ -15,6 +15,6 @@
 ## 3. Existing tests and validation
 
 - [x] 3.1 Update menu tests that assumed the gutter, the track position, or the second description line.
-- [ ] 3.2 Run `cargo test`, `openspec validate --all --strict`, and `./scripts/size.sh`.
+- [x] 3.2 Run `cargo test`, `openspec validate --all --strict`, and `./scripts/size.sh`.
 - [ ] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
 - [ ] 3.4 Check the command and `@` menus in a real terminal, and record the result in design.md.
