@@ -44,7 +44,7 @@ const GROUPS: &[(&str, &[&str])] = &[
     ("Conversation", &["/new", "/goal", "/compact", "/retry", "/think", "/queue", "/copy"]),
     ("Model and agent", &["/model", "/provider", "/agent", "/mode", "/effort", "/reload"]),
     ("Workspace", &["/cwd", "/cd", "/image", "/shell", "/edit", "/open", "/skills", "/skill", "/diff"]),
-    ("Session", &["/sessions", "/next", "/fork", "/rename", "/quit"]),
+    ("Session", &["/sessions", "/change", "/next", "/fork", "/rename", "/quit"]),
     ("Interface", &["/help", "/keys", "/bind", "/unbind", "/theme", "/verbosity", "/settings"]),
 ];
 
@@ -55,6 +55,7 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("/unbind", "remove a key binding"),
     ("/new", "start another live session"),
     ("/sessions", "pick a session"),
+    ("/change", "name the OpenSpec change this session works on; no name clears it"),
     ("/next", "next session waiting on you"),
     ("/reload", "re-read the config, instructions and skills"),
     ("/agent", "switch agent profile"),
@@ -480,7 +481,7 @@ mod tests {
 
     #[test]
     fn every_command_sits_in_one_group() {
-        assert_eq!(COMMANDS.len(), 34);
+        assert_eq!(COMMANDS.len(), 35);
         for (name, _) in COMMANDS {
             let n = GROUPS.iter().filter(|(_, g)| g.contains(name)).count();
             assert_eq!(n, 1, "{name} is in {n} groups");

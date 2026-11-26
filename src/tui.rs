@@ -1095,6 +1095,8 @@ pub enum Cmd {
     /// Work across turns until the goal is met.
     Goal(String),
     GoalOff,
+    /// `/change`: record this OpenSpec change name on the session, or clear it with `None`.
+    Change(Option<String>),
     /// Pause the goal after its current round.
     GoalPause,
     /// Change the goal's text; the round stays.
@@ -2527,6 +2529,16 @@ fn session_tag(picker: &Picker, item: &PickItem) -> Option<String> {
         return None;
     }
     picker.tags.iter().find(|(id, _)| *id == item.value).map(|(_, change)| change.clone())
+}
+
+/// The refusal for `/change <name>`: `None` when `name` is one of the project's
+/// change folders, otherwise the reply that lists the names it could take.
+fn unknown_change(name: &str, names: &[String]) -> Option<String> {
+    if names.iter().any(|n| n == name) {
+        return None;
+    }
+    let listed = if names.is_empty() { "none".to_string() } else { names.join(", ") };
+    Some(format!("no change named {name}; changes here: {listed}"))
 }
 
 /// Each session's change name as `(id, change)`, for the sessions that name one.
@@ -5946,6 +5958,21 @@ impl App {
             "reload" => {
                 let _ = tx.send(Cmd::Reload);
                 self.push(Role::Info, "reloading the config, instructions and skills…");
+            }
+            "change" => {
+                let _ = tx.send(Cmd::Change(None));
+                self.push(Role::Info, "session change cleared");
+            }
+            other if other.starts_with("change ") => {
+                let name = other["change ".len()..].trim().to_string();
+                let names = crate::store::change_names(&self.root);
+                match unknown_change(&name, &names) {
+                    Some(why) => self.push(Role::Info, why),
+                    None => {
+                        let _ = tx.send(Cmd::Change(Some(name.clone())));
+                        self.push(Role::Info, format!("session change: {name}"));
+                    }
+                }
             }
             "sessions" => {
                 self.pending = Some(Pending::Pick(self.session_picker()));
@@ -9392,6 +9419,7 @@ fn spawn_worker(session: Session, sessions_dir: std::path::PathBuf) -> Worker {
                         let _ = ev_tx.send(Ev::Info(why));
                     }
                 },
+                Ok(Cmd::Change(name)) => worker_session.set_change(name),
                 Ok(Cmd::GoalOff) => {
                     if worker_session.goal.is_some() {
                         worker_session.clear_goal();

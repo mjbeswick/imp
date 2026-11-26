@@ -9288,3 +9288,23 @@ fn the_change_name_is_painted_in_the_muted_slot_even_on_the_highlighted_row() {
     let muted = a.palette.paint(Role::Thinking, "settings-window-usability");
     assert!(out.contains(&muted), "the change name is not in the muted slot: {out:?}");
 }
+
+#[test]
+fn change_command_sets_an_existing_change_clears_and_refuses_the_rest() {
+    let root = std::env::temp_dir().join(format!("imp-change-cmd-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("openspec/changes/sessions-modal")).unwrap();
+    std::fs::create_dir_all(root.join("openspec/changes/mcp-support")).unwrap();
+    let mut a = app();
+    a.root = root.clone();
+    let (tx, rx) = channel();
+    a.run_command("change sessions-modal", &tx);
+    assert!(matches!(rx.try_recv(), Ok(Cmd::Change(Some(n))) if n == "sessions-modal"));
+    a.run_command("change nope", &tx);
+    assert!(rx.try_recv().is_err(), "an unknown change was sent to the session");
+    let refusal = a.entries.last().unwrap().text.clone();
+    assert!(refusal.contains("mcp-support") && refusal.contains("sessions-modal"), "the refusal did not list the changes: {refusal}");
+    a.run_command("change", &tx);
+    assert!(matches!(rx.try_recv(), Ok(Cmd::Change(None))));
+    let _ = std::fs::remove_dir_all(&root);
+}
