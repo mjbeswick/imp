@@ -8494,7 +8494,7 @@ fn the_composer_is_a_thin_bar_on_a_full_width_panel_and_no_glyph() {
     let rows: Vec<&str> = frame.split("\r\n").collect();
     let at = rows.iter().position(|r| strip(r).starts_with("┃ hello")).expect("no thin bar row");
     // The bar is in build's colour, which is the hash of its name.
-    assert!(rows[at].contains(&a.palette.paint_slot(Slot::Code, "┃ ")), "{:?}", rows[at]);
+    assert!(rows[at].contains(&a.palette.paint_slot(Slot::User, "┃ ")), "{:?}", rows[at]);
     assert!(rows[at].contains(&a.palette.panel_bg()), "no panel fill on the input row: {:?}", rows[at]);
     assert_eq!(strip(rows[at - 1]).trim(), "┃", "no blank row above: {frame:?}");
     assert_eq!(strip(rows[at + 1]).trim(), "┃", "no blank row below the input: {frame:?}");
@@ -8580,7 +8580,7 @@ fn the_half_row_is_upper_half_blocks_in_the_fill_colour_on_the_window_background
     assert_eq!(strip(half).chars().count(), 80, "the half row is not full width: {:?}", strip(half));
     assert!(strip(half).starts_with('╹'), "the first cell is not the corner: {:?}", strip(half));
     assert!(strip(half).chars().skip(1).all(|c| c == '▀'), "a cell after the corner is not ▀: {:?}", strip(half));
-    assert!(half.starts_with(&a.palette.paint_slot(Slot::Code, "╹")), "the corner is not in the bar colour: {half:?}");
+    assert!(half.starts_with(&a.palette.paint_slot(Slot::User, "╹")), "the corner is not in the bar colour: {half:?}");
     // The foreground is the panel fill, so the fill occupies the row's top half.
     let [r, g, b] = a.palette.panel_rgb();
     assert!(half.contains(&format!("\x1b[38;2;{r};{g};{b}m")), "the half row is not in the fill colour: {half:?}");
@@ -8639,7 +8639,7 @@ fn the_thin_bar_sits_on_the_fill_at_the_left_of_every_box_row() {
     let rows: Vec<&str> = frame.split("\r\n").collect();
     let at = rows.iter().position(|r| strip(r).starts_with("┃ hello")).expect("no text row");
     let fill = a.palette.panel_bg();
-    let bar = a.palette.paint_slot(Slot::Code, "┃ ");
+    let bar = a.palette.paint_slot(Slot::User, "┃ ");
     for row in at - 1..=at + 2 {
         assert!(strip(rows[row]).starts_with('┃'), "row {row} has no bar on its left: {:?}", strip(rows[row]));
         // The fill opens the row, so the bar is drawn on it, not beside it.
@@ -8771,7 +8771,7 @@ fn the_footer_names_the_agent_mode_model_provider_and_effort() {
     let frame = a.frame(90, 14);
     assert!(strip(&frame).contains("Build normal · deepseek-flash deepseek · default"), "{frame:?}");
     // build's colour is the hash of its name: info, drawn in the code slot.
-    assert!(frame.contains(&a.palette.paint_slot(Slot::Code, "Build")), "agent not in its colour: {frame:?}");
+    assert!(frame.contains(&a.palette.paint_slot(Slot::User, "Build")), "agent not in its colour: {frame:?}");
     assert!(frame.contains(&a.palette.paint(Role::Thinking, "deepseek")), "provider not muted: {frame:?}");
     assert!(frame.contains(&a.palette.paint(Role::Warning, "default")), "effort not in the warning colour: {frame:?}");
     a.cfg.effort = Some("high".into());
@@ -8867,7 +8867,7 @@ fn the_composer_block_bars_every_row_and_capitalises_the_agent() {
         assert!(plain[row].starts_with("┃ "), "row {row} has no heavy bar: {plain:?}");
     }
     assert_eq!(plain[at + 1].trim_end(), "┃", "the blank row below the input: {plain:?}");
-    assert!(raw[at + 1].contains(&a.palette.paint_slot(Slot::Code, "┃ ")), "the bar is not the agent colour: {:?}", raw[at + 1]);
+    assert!(raw[at + 1].contains(&a.palette.paint_slot(Slot::User, "┃ ")), "the bar is not the agent colour: {:?}", raw[at + 1]);
     assert!(plain[at + 2].starts_with("┃ Build normal · "), "the agent is not capitalised: {plain:?}");
     assert!(plain[at + 3].starts_with('╹'), "the half row is not under the footer: {plain:?}");
     assert!(plain[at + 4].contains("ctrl+p commands"), "the status row does not follow the half row: {plain:?}");
@@ -8887,7 +8887,7 @@ fn the_input_and_footer_start_in_one_column_with_the_footer_colours() {
     assert_eq!(column(input, 'h'), Some(2), "{input:?}");
     assert_eq!(column(footer, 'B'), Some(2), "the footer is not aligned with the input: {footer:?}");
     // build's colour is info, drawn in the code slot, the same as its bar.
-    assert!(frame.contains(&a.palette.paint_slot(Slot::Code, "Build")), "the agent is not in its colour");
+    assert!(frame.contains(&a.palette.paint_slot(Slot::User, "Build")), "the agent is not in its colour");
     assert!(frame.contains(&a.palette.paint(Role::Warning, "default")), "the effort is not in the warning colour");
     assert!(frame.contains(&a.palette.paint(Role::Thinking, "deepseek")), "the provider is not muted");
 }

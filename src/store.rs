@@ -25,17 +25,24 @@ pub struct Agent {
 /// Each names a theme slot, so every theme keeps its own colours.
 pub const COLOURS: [&str; 5] = ["accent", "user", "success", "tool", "info"];
 
-/// The colour an agent without a `color` setting takes: a fixed 64-bit FNV-1a
-/// hash of its name, modulo five. The same name gets the same colour in every
-/// run and on every machine.
+/// The colour an agent without a `color` setting takes. The built-in `build` is
+/// pinned to `user` (the user-message blue) and `plan` to `accent` (amber). Any
+/// other name takes a fixed 64-bit FNV-1a hash of it, modulo five, so the same
+/// name gets the same colour in every run and on every machine.
 pub fn default_colour(name: &str) -> &'static str {
-    // 64-bit FNV-1a: fixed offset basis and prime, so the result never depends on the run.
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in name.bytes() {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    match name {
+        "build" => "user",
+        "plan" => "accent",
+        _ => {
+            // 64-bit FNV-1a: fixed offset basis and prime, so the result never depends on the run.
+            let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+            for byte in name.bytes() {
+                hash ^= u64::from(byte);
+                hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+            }
+            COLOURS[(hash % COLOURS.len() as u64) as usize]
+        }
     }
-    COLOURS[(hash % COLOURS.len() as u64) as usize]
 }
 
 impl Agent {
@@ -442,12 +449,36 @@ mod tests {
     #[test]
     fn the_default_colour_is_fnv1a_of_the_name_modulo_five() {
         // 64-bit FNV-1a of each name, modulo five, against the five colour names.
-        assert_eq!(default_colour("build"), "info");
         assert_eq!(default_colour("reviewer"), "accent");
         assert_eq!(default_colour("explore"), "success");
         assert_eq!(default_colour("general"), "user");
         assert_eq!(default_colour("b"), "info");
         assert_eq!(default_colour("build"), default_colour("build"));
+    }
+
+    #[test]
+    fn build_is_pinned_to_the_user_blue() {
+        assert_eq!(default_colour("build"), "user");
+        assert_eq!(Agent::from_text("build".into(), "Look.\n", None).colour, "user");
+    }
+
+    #[test]
+    fn plan_is_pinned_to_amber() {
+        assert_eq!(default_colour("plan"), "accent");
+        assert_eq!(Agent::from_text("plan".into(), "Look.\n", None).colour, "accent");
+    }
+
+    #[test]
+    fn a_user_colour_overrides_the_build_pin() {
+        let a = Agent::from_text("build".into(), "---\ncolor: tool\n---\nLook.\n", None);
+        assert_eq!(a.colour, "tool");
+        assert_eq!(a.colour_note, None);
+    }
+
+    #[test]
+    fn another_agent_still_takes_the_hash() {
+        assert_eq!(default_colour("explore"), "success");
+        assert_eq!(Agent::from_text("explore".into(), "Look.\n", None).colour, "success");
     }
 
     #[test]
