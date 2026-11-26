@@ -33,5 +33,5 @@
 
 ## 5. Half row below the box
 
-- [ ] 5.1 Test: directly below the footer and above the status row there is one row whose first cell is `╹` (U+2579) in the bar colour and whose other cells are `▀` (U+2580) with the panel fill colour as the foreground, on a background that is not the panel fill, no `┃` bar is on it, and every box row above it keeps the fill and the heavy bar. Confirm it fails before the change.
-- [ ] 5.2 Implement: `half_row` in `src/tui.rs` is added to the composer after `prompt_box` and before the status row, so the composer grows by one row. Verify with `cargo test` and a tmux capture at 80 by 24.
+- [x] 5.1 Test: directly below the footer and above the status row there is one row whose first cell is `╹` (U+2579) in the bar colour and whose other cells are `▀` (U+2580) with the panel fill colour as the foreground, on a background that is not the panel fill, no `┃` bar is on it, and every box row above it keeps the fill and the heavy bar. Confirm it fails before the change.
+- [x] 5.2 Implement: `half_row` in `src/tui.rs` is added to the composer after `prompt_box` and before the status row, so the composer grows by one row. Verify with `cargo test` and a tmux capture at 80 by 24.
