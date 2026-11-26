@@ -2,7 +2,7 @@
 
 ## 1. Tests first
 
-- [ ] 1.1 Test: typing `@/..` lists the parent's entries, hidden files omitted and hidden directories listed. Confirm it fails before the change.
+- [x] 1.1 Test: typing `@/..` lists the parent's entries, hidden files omitted and hidden directories listed. Confirm it fails before the change.
 - [ ] 1.2 Test: the `../` row at the root lists the parent. Confirm it fails before the change.
 - [ ] 1.3 Test: `@/../..` lists nothing above the parent. Confirm it fails before the change.
 - [ ] 1.4 Test: choosing a path outside the root inserts nothing and shows the root in one line. Confirm it fails before the change.
