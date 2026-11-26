@@ -13,6 +13,18 @@ The system SHALL open a menu above the composer when `@` is typed at the start o
 - **THEN** only skills and paths whose names contain `rev` remain
 
 
+### Requirement: Skill names in the @ menu are whole
+
+The system SHALL draw each skill row's label as `@` followed by the whole skill name, SHALL never cut a skill name with `…`, and SHALL cut the row's description instead when the row does not fit.
+
+#### Scenario: Long skill name
+- **WHEN** a skill is named `container-inspector` and the menu is narrow
+- **THEN** the row reads `@container-inspector` whole and only the description is cut
+
+#### Scenario: Prefix
+- **WHEN** the skill `gh` is listed
+- **THEN** its row reads `@gh`
+
 ### Requirement: A menu choice inserts a reference
 
 The system SHALL insert `@<skill-name>` for a skill and `@<path>` for a file when the user presses Tab or Enter, SHALL open a folder in the menu on Right or Tab and go to the parent on Left, and SHALL send the message as typed without attaching any content.
