@@ -16,7 +16,7 @@
 
 ## 3. Existing tests and validation
 
-- [ ] 3.1 Update session picker and footer tests that expected `new ctrl+n`, `delete ctrl+d`, or the count title.
+- [x] 3.1 Update session picker and footer tests that expected `new ctrl+n`, `delete ctrl+d`, or the count title.
 - [ ] 3.2 Run `cargo test`, `openspec validate --all --strict`, and `./scripts/size.sh`.
 - [ ] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
 - [ ] 3.4 Open the sessions modal in a real terminal and compare it with the reference image. Record the result in design.md.
