@@ -2238,6 +2238,8 @@ enum PickKind {
     Skill,
     /// `/edit` or `/open` on a target outside the session, or missing: "No" first.
     Confirm,
+    /// The `@` menu: skills, then files and folders under the session root.
+    Mention,
 }
 
 #[derive(Clone)]
@@ -2286,6 +2288,10 @@ struct Picker {
     shared: Vec<(char, &'static str)>,
     /// Ctrl+A is on: the session list shows only this directory's sessions.
     here: bool,
+    /// The byte index of the `@` that opened an `@` menu in the draft.
+    at: Option<usize>,
+    /// The skill rows an `@` menu lists first, shown at the session root only.
+    skills: Vec<PickItem>,
 }
 
 /// Recently chosen models, newest first.
@@ -2659,6 +2665,8 @@ impl Picker {
             prefix: None,
             current: std::path::PathBuf::new(),
             root: std::path::PathBuf::new(),
+            at: None,
+            skills: Vec::new(),
         };
         // The highlight starts on the first row that can be chosen.
         picker.reset();
@@ -2677,8 +2685,13 @@ impl Picker {
 
     fn reload(&mut self) {
         self.items = match self.kind {
-            PickKind::Dir => browse_items(&self.current, &self.current, false),
-            PickKind::Image => browse_items(&self.current, &self.root, true),
+            PickKind::Dir => browse_items(&self.current, &self.current, Listing::Dirs),
+            PickKind::Image => browse_items(&self.current, &self.root, Listing::Images),
+            PickKind::Mention => {
+                let mut items = if self.current == self.root { self.skills.clone() } else { Vec::new() };
+                items.extend(browse_items(&self.current, &self.root, Listing::Paths));
+                items
+            }
             _ => Vec::new(),
         };
         if self.kind == PickKind::Dir {
@@ -2695,7 +2708,10 @@ impl Picker {
             }
             self.items.splice(0..0, fixed);
         }
-        self.filter.clear();
+        // An `@` menu keeps the text the draft holds after its `@`.
+        if self.kind != PickKind::Mention {
+            self.filter.clear();
+        }
         self.reset();
     }
 
@@ -2850,11 +2866,54 @@ impl Picker {
     }
 }
 
-/// Directories under `dir`, or directories plus image files when `images`.
-///
-/// Paths are canonicalised and must stay under the session root, so a symlink
-/// cannot lead the browser outside it.
-fn browse_items(dir: &std::path::Path, root: &std::path::Path, images: bool) -> Vec<PickItem> {
+/// The `@` the caret is in, and the text typed after it. An `@` counts only at
+/// the start of the draft or after a space, so an address does not open the menu.
+fn mention_at(input: &str, cursor: usize) -> Option<(usize, String)> {
+    let head = input.get(..cursor)?;
+    let at = head.rfind('@')?;
+    if head[at + 1..].contains(char::is_whitespace) {
+        return None;
+    }
+    if at > 0 && !head[..at].chars().next_back().is_some_and(char::is_whitespace) {
+        return None;
+    }
+    Some((at, head[at + 1..].to_string()))
+}
+
+/// The text a menu row inserts: a skill's name, or a path relative to the root,
+/// with a trailing `/` for a folder.
+fn mention_text(picker: &Picker, choice: &PickItem) -> String {
+    if let Some(name) = choice.value.strip_prefix(SKILL_PREFIX) {
+        return name.to_string();
+    }
+    let path = std::path::Path::new(&choice.value);
+    let rel = path.strip_prefix(&picker.root).unwrap_or(path).display().to_string();
+    if choice.label.ends_with('/') {
+        format!("{rel}/")
+    } else {
+        rel
+    }
+}
+
+/// What a browser lists: folders only, folders and images, or folders and
+/// the other files (the `@` menu).
+#[derive(Clone, Copy, PartialEq)]
+enum Listing {
+    Dirs,
+    Images,
+    Paths,
+}
+
+/// The most rows an `@` menu lists for one folder; the filter narrows the rest.
+const MENTION_LIMIT: usize = 500;
+
+/// The value prefix of a skill row in the `@` menu, so Enter knows it is a skill.
+const SKILL_PREFIX: &str = "skill:";
+
+/// Entries under `dir`, as the listing asks for. Paths are canonicalised and
+/// must stay under the session root, so a symlink cannot lead the browser
+/// outside it.
+fn browse_items(dir: &std::path::Path, root: &std::path::Path, listing: Listing) -> Vec<PickItem> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -2862,6 +2921,10 @@ fn browse_items(dir: &std::path::Path, root: &std::path::Path, images: bool) -> 
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
         if crate::tools::IGNORE.contains(&name.as_str()) {
+            continue;
+        }
+        // Hidden entries are left out of the `@` menu.
+        if listing == Listing::Paths && name.starts_with('.') {
             continue;
         }
         let Ok(path) = entry.path().canonicalize() else {
@@ -2880,7 +2943,7 @@ fn browse_items(dir: &std::path::Path, root: &std::path::Path, images: bool) -> 
                 actions: Vec::new(),
                 desc: String::new(),
             });
-        } else if images && is_image_name(&name) {
+        } else if (listing == Listing::Images && is_image_name(&name)) || (listing == Listing::Paths && !is_image_name(&name)) {
             out.push(PickItem {
                 label: name,
                 value: path.display().to_string(),
@@ -2890,6 +2953,9 @@ fn browse_items(dir: &std::path::Path, root: &std::path::Path, images: bool) -> 
         }
     }
     out.sort_by_cached_key(|item| item.label.to_lowercase());
+    if listing == Listing::Paths {
+        out.truncate(MENTION_LIMIT);
+    }
     out
 }
 
@@ -4713,24 +4779,80 @@ impl App {
     }
 
     fn sync_menu(&mut self) {
-        if !self.input.starts_with('/') {
-            return;
-        }
-        let sans = self.input[1..].to_string();
-        if let Some((word, rest)) = sans.split_once(' ') {
+        if self.input.starts_with('/') {
+            let sans = self.input[1..].to_string();
+            let Some((word, rest)) = sans.split_once(' ') else {
+                self.open_commands(sans);
+                return;
+            };
             // A value list opens after a command that has one. Free-text
-            // arguments stay in the composer.
+            // arguments stay in the composer, where an `@` may open its menu.
             if let Some((mut picker, prefix, filter)) = self.argument_picker(word, rest) {
                 picker.filter = filter;
                 if !prefix.is_empty() {
                     picker.prefix = Some(prefix);
                 }
                 self.pending = Some(Pending::Pick(picker));
+                self.dirty = true;
+                return;
             }
-            self.dirty = true;
+        }
+        self.sync_mention();
+    }
+
+    /// Open, move, or close the `@` menu from the draft. It is open while the
+    /// text from an `@` to the caret is one word, and closes when a space breaks it.
+    fn sync_mention(&mut self) {
+        let open = match self.pending.take() {
+            Some(Pending::Pick(picker)) if picker.kind == PickKind::Mention => Some(picker),
+            // Another picker or prompt keeps its keys; the draft waits.
+            Some(other) => {
+                self.pending = Some(other);
+                return;
+            }
+            None => None,
+        };
+        if let Some((at, filter)) = mention_at(&self.input, self.cursor) {
+            let mut picker = match open {
+                Some(picker) if picker.at == Some(at) => picker,
+                _ => self.mention_picker(at),
+            };
+            picker.filter = filter;
+            picker.reset();
+            self.pending = Some(Pending::Pick(picker));
+        }
+        self.dirty = true;
+    }
+
+    /// A new `@` menu at the session root, with the skills first.
+    fn mention_picker(&self, at: usize) -> Picker {
+        let root = self.root.canonicalize().unwrap_or_else(|_| self.root.clone());
+        let mut picker = Picker::new("mention", Vec::new(), PickKind::Mention);
+        picker.skills = crate::store::load_skills(&self.cfg, &self.root)
+            .into_iter()
+            .map(|skill| PickItem {
+                label: skill.name.clone(),
+                value: format!("{SKILL_PREFIX}{}", skill.name),
+                desc: skill.description,
+                actions: Vec::new(),
+            })
+            .collect();
+        picker.current = root.clone();
+        picker.root = root;
+        picker.at = Some(at);
+        picker.reload();
+        picker
+    }
+
+    /// Replace the `@` and its text, up to the caret, with `text` and a space.
+    fn insert_mention(&mut self, at: Option<usize>, text: &str) {
+        let Some(at) = at else { return };
+        if at > self.cursor || self.cursor > self.input.len() || !self.input.is_char_boundary(at) {
             return;
         }
-        self.open_commands(sans);
+        let insert = format!("@{text} ");
+        self.input.replace_range(at..self.cursor, &insert);
+        self.cursor = at + insert.len();
     }
 
     /// Open the command menu with `filter`. Typing `/` and Ctrl+P both open it.
@@ -6336,6 +6458,40 @@ impl App {
             }
             Pending::Pick(mut picker) => {
                 match key {
+                    // Typing edits the draft, and the menu follows its `@` text.
+                    Key::Char(_) | Key::Backspace | Key::Delete | Key::DeleteWord(_) | Key::Word(_) | Key::Ctrl('a' | 'u' | 'k' | 'w')
+                        if picker.kind == PickKind::Mention =>
+                    {
+                        self.follow_tail();
+                        edit_line(&mut self.input, &mut self.cursor, &key, &self.clip);
+                        self.pending = Some(Pending::Pick(picker));
+                        self.sync_mention();
+                        return;
+                    }
+                    Key::Tab | Key::Enter | Key::Right | Key::Left if picker.kind == PickKind::Mention => {
+                        let choice = picker.selected().cloned();
+                        let folder = choice.as_ref().is_some_and(|c| c.label.ends_with('/'));
+                        match (key, choice) {
+                            (Key::Left, _) => {
+                                picker.parent();
+                            }
+                            // Right and Tab open a folder in the menu; nothing is inserted.
+                            (Key::Right | Key::Tab, Some(c)) if folder => {
+                                picker.current = std::path::PathBuf::from(&c.value);
+                                picker.reload();
+                            }
+                            (Key::Enter | Key::Tab, Some(c)) => {
+                                let text = mention_text(&picker, &c);
+                                self.insert_mention(picker.at, &text);
+                                self.dirty = true;
+                                return;
+                            }
+                            _ => {}
+                        }
+                        self.pending = Some(Pending::Pick(picker));
+                        self.dirty = true;
+                        return;
+                    }
                     Key::Esc if picker.form.is_some() => {
                         if let Some(form) = picker.form.take() {
                             let (name, fields, at) = *form;
@@ -6755,7 +6911,7 @@ impl App {
                                 self.dirty = true;
                                 return;
                             }
-                            PickKind::Command => {}
+                            PickKind::Command | PickKind::Mention => {}
                             PickKind::Image => {
                                 if choice.label.ends_with('/') {
                                     picker.current = std::path::PathBuf::from(&choice.value);
@@ -7662,7 +7818,9 @@ impl App {
             return self.provider_form_overlay(name, fields, *at, self.form_caret, cols, rows);
         }
         let picker = match &self.pending {
-            Some(Pending::Pick(picker)) if picker.kind == PickKind::Command => return self.command_menu(picker, cols, rows),
+            Some(Pending::Pick(picker)) if matches!(picker.kind, PickKind::Command | PickKind::Mention) => {
+                return self.command_menu(picker, cols, rows);
+            }
             Some(Pending::Pick(picker)) => picker,
             Some(Pending::ConfirmDelete { picker, .. }) => &**picker,
             _ => return None,

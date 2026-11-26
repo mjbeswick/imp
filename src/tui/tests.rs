@@ -8971,3 +8971,145 @@ fn mono_picker_draws_no_text_colour() {
     let (out, _, _, _) = a.overlay(100, 30).expect("picker overlay");
     assert!(!out.contains("38;") && !out.contains("48;"), "colour in mono: {out:?}");
 }
+
+/// Types `text` one key at a time, as the terminal delivers it.
+fn type_keys(a: &mut App, tx: &Sender<Cmd>, text: &str) {
+    for c in text.chars() {
+        a.handle_key(Key::Char(c), tx);
+    }
+}
+
+/// The labels the open picker would show, in order.
+fn shown_labels(a: &App) -> Vec<String> {
+    let picker = open_picker(a);
+    picker.matches().iter().map(|&i| picker.items[i].label.clone()).collect()
+}
+
+/// A session root with a folder holding a file, a text file at the top, a
+/// hidden file, and an image.
+fn mention_root(tag: &str) -> std::path::PathBuf {
+    let root = scratch(tag);
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    std::fs::create_dir_all(root.join("docs")).unwrap();
+    std::fs::write(root.join("src").join("tui.rs"), "fn main() {}").unwrap();
+    std::fs::write(root.join("notes.md"), "notes").unwrap();
+    std::fs::write(root.join(".env"), "HIDDEN=1").unwrap();
+    std::fs::write(root.join("shot.png"), b"\x89PNG\r\n\x1a\n1234567890").unwrap();
+    root
+}
+
+#[test]
+fn at_after_a_space_opens_skills_then_paths() {
+    let root = mention_root("at-open");
+    let mut a = app_at(root);
+    let (tx, _rx) = channel();
+    type_keys(&mut a, &tx, "look @");
+    let picker = open_picker(&a);
+    assert_eq!(picker.kind, PickKind::Mention, "@ after a space did not open the menu");
+    let first_path = picker
+        .items
+        .iter()
+        .position(|i| !i.value.starts_with("skill:"))
+        .expect("no path rows");
+    assert!(first_path > 0, "no skill rows before the paths");
+    assert!(
+        picker.items[..first_path].iter().all(|i| i.value.starts_with("skill:")),
+        "a path came before a skill"
+    );
+    assert!(
+        picker.items[first_path..].iter().all(|i| !i.value.starts_with("skill:")),
+        "a skill came after a path"
+    );
+    let labels = shown_labels(&a);
+    assert!(labels.iter().any(|l| l == "rg"), "{labels:?}");
+    assert!(labels.iter().any(|l| l == "src/"), "a folder has no trailing slash: {labels:?}");
+    assert!(labels.iter().any(|l| l == "notes.md"), "{labels:?}");
+    assert!(!labels.iter().any(|l| l == ".env"), "a hidden entry was listed: {labels:?}");
+    assert!(!labels.iter().any(|l| l == "shot.png"), "an image was listed: {labels:?}");
+}
+
+#[test]
+fn at_inside_a_word_opens_no_menu() {
+    let mut a = app_at(mention_root("at-word"));
+    let (tx, _rx) = channel();
+    type_keys(&mut a, &tx, "mail me at a@");
+    assert!(a.pending.is_none(), "@ inside a word opened the menu");
+    assert_eq!(a.input, "mail me at a@");
+}
+
+#[test]
+fn the_text_after_at_filters_the_list() {
+    let mut a = app_at(mention_root("at-filter"));
+    let (tx, _rx) = channel();
+    type_keys(&mut a, &tx, "@no");
+    let labels = shown_labels(&a);
+    assert!(labels.iter().any(|l| l == "notes.md"), "{labels:?}");
+    assert!(labels.iter().all(|l| l.to_lowercase().contains("no")), "{labels:?}");
+    assert!(!labels.iter().any(|l| l == "src/"), "{labels:?}");
+}
+
+#[test]
+fn enter_on_a_skill_inserts_its_name_and_closes_the_menu() {
+    let mut a = app_at(mention_root("at-skill"));
+    let (tx, _rx) = channel();
+    type_keys(&mut a, &tx, "ask @rg");
+    a.handle_key(Key::Enter, &tx);
+    assert_eq!(a.input, "ask @rg ");
+    assert!(a.pending.is_none(), "the menu stayed open");
+}
+
+#[test]
+fn tab_on_a_file_inserts_its_path_relative_to_the_root() {
+    let root = mention_root("at-file");
+    let mut a = app_at(root);
+    let (tx, _rx) = channel();
+    type_keys(&mut a, &tx, "@");
+    highlight(&mut a, &tx, "src/");
+    a.handle_key(Key::Right, &tx);
+    highlight(&mut a, &tx, "tui.rs");
+    a.handle_key(Key::Tab, &tx);
+    assert_eq!(a.input, "@src/tui.rs ");
+    assert!(a.pending.is_none(), "the menu stayed open");
+}
+
+#[test]
+fn right_opens_a_folder_without_inserting_and_left_goes_up() {
+    let root = mention_root("at-folder");
+    let mut a = app_at(root.clone());
+    let (tx, _rx) = channel();
+    type_keys(&mut a, &tx, "@");
+    highlight(&mut a, &tx, "src/");
+    a.handle_key(Key::Right, &tx);
+    assert_eq!(a.input, "@", "Right inserted something");
+    assert_eq!(open_picker(&a).current, root.join("src"));
+    let labels = shown_labels(&a);
+    assert!(labels.iter().any(|l| l == "tui.rs"), "{labels:?}");
+    assert!(!labels.iter().any(|l| l == "src/"), "{labels:?}");
+    a.handle_key(Key::Left, &tx);
+    assert_eq!(open_picker(&a).current, root);
+    assert_eq!(a.input, "@", "Left inserted something");
+}
+
+#[test]
+fn a_message_with_a_path_is_sent_as_typed() {
+    let mut a = app_at(mention_root("at-send"));
+    let (tx, rx) = channel();
+    type_keys(&mut a, &tx, "read @src/tui.rs");
+    a.handle_key(Key::Esc, &tx);
+    a.handle_key(Key::Enter, &tx);
+    match rx.try_recv() {
+        Ok(Cmd::Prompt(text)) => assert_eq!(text, "read @src/tui.rs"),
+        other => panic!("expected the typed text, got {:?}", other.is_ok()),
+    }
+    assert!(rx.try_recv().is_err(), "a file was attached");
+}
+
+#[test]
+fn the_at_menu_draws_above_the_composer() {
+    let mut a = app_at(mention_root("at-draw"));
+    let (tx, _rx) = channel();
+    type_keys(&mut a, &tx, "@src");
+    a.frame(100, 30);
+    let (out, _, _, _) = a.overlay(100, 30).expect("the @ menu draws nothing");
+    assert!(strip(&out).contains("src/"), "{out:?}");
+}
