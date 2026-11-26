@@ -28,5 +28,5 @@
 
 ## 4. Centre-line bar glyph
 
-- [ ] 4.1 Test: the composer bar is `┃` (U+2503) on every composer box row, one cell wide, in the active agent's colour, and the input stays in its column. The test asserts `┃` on the bar rows in `src/tui/tests.rs` and fails before the change.
-- [ ] 4.2 Implement: `bar_paint` and `bar_row` in `src/tui.rs` draw `┃` in place of `▏`, and the composer rows that start with the bar use `┃`. Verify with `cargo test` and tmux.
+- [x] 4.1 Test: the composer bar is `┃` (U+2503) on every composer box row, one cell wide, in the active agent's colour, and the input stays in its column. The test asserts `┃` on the bar rows in `src/tui/tests.rs` and fails before the change.
+- [x] 4.2 Implement: `bar_paint` and `bar_row` in `src/tui.rs` draw `┃` in place of `▏`, and the composer rows that start with the bar use `┃`. Verify with `cargo test` and tmux.
