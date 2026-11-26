@@ -15,6 +15,6 @@
 ## 3. Existing tests and validation
 
 - [x] 3.1 Update composer tests that counted the composer's rows, to include the strip.
-- [ ] 3.2 Run `cargo test`, `openspec validate --all --strict`, and `./scripts/size.sh`.
+- [x] 3.2 Run `cargo test`, `openspec validate --all --strict`, and `./scripts/size.sh`.
 - [ ] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
 - [ ] 3.4 Check the strip's width and alignment in a real terminal, and record the result in design.md.
