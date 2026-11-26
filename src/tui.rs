@@ -687,6 +687,20 @@ impl Palette {
         }
     }
 
+    /// Glyphs in the panel fill colour as their foreground, on the window
+    /// background. Plain with colour off.
+    pub(crate) fn paint_panel_glyphs(&self, text: &str) -> String {
+        if !self.on {
+            return text.to_string();
+        }
+        let [r, g, b] = self.panel_rgb();
+        if self.truecolor {
+            format!("\x1b[38;2;{r};{g};{b}m{text}\x1b[0m")
+        } else {
+            format!("\x1b[38;5;{}m{text}\x1b[0m", crate::theme::to_256([r, g, b]))
+        }
+    }
+
     /// Text in a theme slot, as an agent's colour names it. Plain with colour off.
     pub(crate) fn paint_slot(&self, slot: crate::theme::Slot, text: &str) -> String {
         if !self.on {
@@ -8626,8 +8640,8 @@ impl App {
         self.prompt_box(input, footer, cols)
     }
 
-    /// The prompt box: a blank row, the input rows, a blank row, then the
-    /// footer. Every row is filled across the full width with the panel
+    /// The prompt box: a blank row, the input rows, a blank row, the footer,
+    /// then the half row under it. Every box row is filled across the full width with the panel
     /// background, and the heavy bar sits on its left edge on every row, the
     /// blank ones and the footer too. The footer starts in the input's column.
     /// The caller passes the footer, built for the box's width.
@@ -8636,7 +8650,18 @@ impl App {
         rows.extend(input);
         rows.push(self.bar_row("", cols));
         rows.push(self.bar_row(&footer, cols));
+        rows.push(self.half_row(cols));
         rows
+    }
+
+    /// The half row under the footer: a heavy up corner in the bar colour at the
+    /// bar's column, then upper half blocks in the panel fill colour on the
+    /// window background, so the box reads as extended by half a row. It
+    /// carries no bar, and the status row follows it.
+    fn half_row(&self, cols: usize) -> String {
+        let corner = self.bar_paint("╹");
+        let blocks = self.palette.paint_panel_glyphs(&"▀".repeat(cols.saturating_sub(1)));
+        format!("{corner}{blocks}")
     }
 
     /// One row of the box: the heavy bar and its gap, then the painted text, on

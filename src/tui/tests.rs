@@ -8545,6 +8545,71 @@ fn the_footer_row_is_filled_across_the_full_width_at_100_by_30() {
     }
 }
 
+/// The frame's rows with the footer at `footer`, after the box has been drawn.
+fn half_row_frame() -> (Vec<String>, usize) {
+    let mut a = colour_app();
+    a.agent = "build".into();
+    a.input = "hello".into();
+    a.cursor = 5;
+    let frame = a.frame(80, 14);
+    let rows: Vec<String> = frame.split("\r\n").map(str::to_string).collect();
+    let footer = rows.iter().position(|r| strip(r).starts_with("┃ Build normal")).expect("no footer row");
+    (rows, footer)
+}
+
+#[test]
+fn the_composer_has_a_half_row_directly_below_the_footer_and_above_the_status_row() {
+    let (rows, footer) = half_row_frame();
+    let half = strip(&rows[footer + 1]);
+    assert!(half.starts_with('╹') && half.chars().skip(1).all(|c| c == '▀') && half.chars().count() == 80, "the row below the footer is not the half row: {half:?}");
+    assert!(strip(&rows[footer + 2]).contains("ctrl+p commands"), "the status row does not follow the half row: {:?}", strip(&rows[footer + 2]));
+}
+
+#[test]
+fn the_half_row_is_upper_half_blocks_in_the_fill_colour_on_the_window_background() {
+    let mut a = colour_app();
+    a.palette.truecolor = true;
+    a.agent = "build".into();
+    a.input = "hello".into();
+    a.cursor = 5;
+    let frame = a.frame(80, 14);
+    let rows: Vec<String> = frame.split("\r\n").map(str::to_string).collect();
+    let footer = rows.iter().position(|r| strip(r).starts_with("┃ Build normal")).expect("no footer row");
+    let half = &rows[footer + 1];
+    // The first cell is the corner in the bar colour; the other 79 are upper half blocks.
+    assert_eq!(strip(half).chars().count(), 80, "the half row is not full width: {:?}", strip(half));
+    assert!(strip(half).starts_with('╹'), "the first cell is not the corner: {:?}", strip(half));
+    assert!(strip(half).chars().skip(1).all(|c| c == '▀'), "a cell after the corner is not ▀: {:?}", strip(half));
+    assert!(half.starts_with(&a.palette.paint_slot(Slot::Code, "╹")), "the corner is not in the bar colour: {half:?}");
+    // The foreground is the panel fill, so the fill occupies the row's top half.
+    let [r, g, b] = a.palette.panel_rgb();
+    assert!(half.contains(&format!("\x1b[38;2;{r};{g};{b}m")), "the half row is not in the fill colour: {half:?}");
+    // The background is the window's, not the panel fill.
+    assert!(!half.contains(&a.palette.panel_bg()), "the half row is filled behind the glyph: {half:?}");
+}
+
+#[test]
+fn the_half_row_carries_no_heavy_bar_and_the_box_rows_keep_the_fill_and_the_bar() {
+    let mut a = colour_app();
+    a.palette.truecolor = true;
+    a.agent = "build".into();
+    a.input = "hello".into();
+    a.cursor = 5;
+    let frame = a.frame(80, 14);
+    let rows: Vec<String> = frame.split("\r\n").map(str::to_string).collect();
+    let footer = rows.iter().position(|r| strip(r).starts_with("┃ Build normal")).expect("no footer row");
+    // The half row must exist first; without it there is no row to check for the bar.
+    assert!(strip(&rows[footer + 1]).starts_with('╹'), "no half row below the footer: {:?}", strip(&rows[footer + 1]));
+    assert!(strip(&rows[footer + 1]).chars().skip(1).all(|c| c == '▀'), "no ▀ row after the corner: {:?}", strip(&rows[footer + 1]));
+    assert!(!strip(&rows[footer + 1]).contains('┃'), "the half row carries the heavy bar: {:?}", strip(&rows[footer + 1]));
+    let fill = a.palette.panel_bg();
+    let input = rows.iter().position(|r| strip(r).starts_with("┃ hello")).expect("no input row");
+    for row in input - 1..=footer {
+        assert!(strip(&rows[row]).starts_with("┃ "), "box row {row} lost the heavy bar: {:?}", strip(&rows[row]));
+        assert!(rows[row].starts_with(&fill), "box row {row} lost the panel fill: {:?}", rows[row]);
+    }
+}
+
 #[test]
 fn the_composer_bar_is_a_heavy_vertical_on_every_box_row() {
     let mut a = colour_app();
@@ -8584,7 +8649,7 @@ fn the_thin_bar_sits_on_the_fill_at_the_left_of_every_box_row() {
 }
 
 #[test]
-fn the_status_row_directly_follows_the_box_with_no_edge_row() {
+fn the_status_row_follows_the_half_row_under_the_box() {
     let mut a = colour_app();
     a.agent = "build".into();
     a.input = "hello".into();
@@ -8593,8 +8658,8 @@ fn the_status_row_directly_follows_the_box_with_no_edge_row() {
     let rows: Vec<&str> = frame.split("\r\n").collect();
     let at = rows.iter().position(|r| strip(r).starts_with("┃ hello")).expect("no text row");
     assert!(strip(rows[at + 2]).starts_with("┃ Build normal"), "the footer is not inside the box: {frame:?}");
-    assert!(!frame.contains('▀'), "an edge row is drawn: {frame:?}");
-    assert!(strip(rows[at + 3]).contains("ctrl+p commands"), "the status row does not follow the box: {:?}", strip(rows[at + 3]));
+    assert!(strip(rows[at + 3]).starts_with('╹'), "the half row is not under the footer: {:?}", strip(rows[at + 3]));
+    assert!(strip(rows[at + 4]).contains("ctrl+p commands"), "the status row does not follow the half row: {:?}", strip(rows[at + 4]));
 }
 
 #[test]
@@ -8607,7 +8672,7 @@ fn the_composer_bar_stays_on_the_box_rows_of_a_two_line_draft() {
     let two = rows.iter().position(|r| strip(r).starts_with("┃ line two")).expect("no second text row");
     assert_eq!(strip(rows[two + 1]).trim(), "┃", "the blank row below the input is missing: {frame:?}");
     assert_eq!(visible_cells(rows[two + 1]), 40, "the blank row is not filled to the edge: {frame:?}");
-    assert!(strip(rows[two + 3]).contains("ctrl+p commands"), "the status row does not follow the box: {frame:?}");
+    assert!(strip(rows[two + 4]).contains("ctrl+p commands"), "the status row does not follow the half row: {frame:?}");
 }
 #[test]
 fn switching_agents_changes_the_bar_and_the_footer_name_to_the_next_agents_colour() {
@@ -8796,15 +8861,16 @@ fn the_composer_block_bars_every_row_and_capitalises_the_agent() {
     let plain: Vec<String> = strip(&frame).split("\r\n").map(str::to_string).collect();
     let raw: Vec<&str> = frame.split("\r\n").collect();
     let at = plain.iter().position(|r| r.starts_with("┃ hello")).expect("no input row");
-    // The box is blank, input, blank, footer: the thin bar sits on every row.
-    // The status row follows the box directly.
+    // The box is blank, input, blank, footer: the heavy bar sits on every row.
+    // The half row follows the footer, and the status row follows the half row.
     for row in [at - 1, at, at + 1, at + 2] {
-        assert!(plain[row].starts_with("┃ "), "row {row} has no thin bar: {plain:?}");
+        assert!(plain[row].starts_with("┃ "), "row {row} has no heavy bar: {plain:?}");
     }
     assert_eq!(plain[at + 1].trim_end(), "┃", "the blank row below the input: {plain:?}");
     assert!(raw[at + 1].contains(&a.palette.paint_slot(Slot::Code, "┃ ")), "the bar is not the agent colour: {:?}", raw[at + 1]);
     assert!(plain[at + 2].starts_with("┃ Build normal · "), "the agent is not capitalised: {plain:?}");
-    assert!(plain[at + 3].contains("ctrl+p commands"), "the status row does not follow the box: {plain:?}");
+    assert!(plain[at + 3].starts_with('╹'), "the half row is not under the footer: {plain:?}");
+    assert!(plain[at + 4].contains("ctrl+p commands"), "the status row does not follow the half row: {plain:?}");
 }
 
 #[test]
