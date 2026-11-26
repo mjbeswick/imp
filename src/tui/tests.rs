@@ -631,6 +631,77 @@ fn shift_tab_cycles_agents_even_with_a_draft() {
     assert!(b.entries.is_empty());
 }
 
+fn two_agents(a: &mut App) {
+    a.agents = vec![("build".into(), String::new()), ("review".into(), String::new())];
+    a.agent = "build".into();
+}
+
+#[test]
+fn tab_cycles_the_agent_on_an_empty_draft() {
+    let (tx, cmds) = channel();
+    let mut a = app();
+    two_agents(&mut a);
+    a.handle_key(Key::Tab, &tx);
+    assert_eq!(a.agent, "review");
+    assert!(matches!(cmds.try_recv(), Ok(Cmd::SetAgent(n)) if n == "review"));
+    a.handle_key(Key::Tab, &tx);
+    assert_eq!(a.agent, "build", "Tab did not wrap back to the first agent");
+    assert!(a.entries.is_empty(), "a switch wrote a transcript line");
+    // Mid-turn: the choice waits for the turn's end.
+    a.status.streaming = true;
+    a.handle_key(Key::Tab, &tx);
+    assert_eq!((a.agent.as_str(), a.agent_next.as_deref()), ("build", Some("review")));
+    a.apply(Ev::Done(None));
+    assert_eq!((a.agent.as_str(), a.agent_next.as_deref()), ("review", None));
+}
+
+#[test]
+fn tab_leaves_the_agent_alone_with_text_in_the_draft() {
+    let (tx, cmds) = channel();
+    let mut a = app();
+    two_agents(&mut a);
+    a.input = "fix".into();
+    a.cursor = 3;
+    a.handle_key(Key::Tab, &tx);
+    assert_eq!(a.agent, "build");
+    assert_eq!(a.input, "fix", "the draft changed");
+    assert!(cmds.try_recv().is_err(), "Tab sent a command");
+}
+
+#[test]
+fn tab_completes_a_slash_draft_without_changing_the_agent() {
+    let (tx, cmds) = channel();
+    let mut a = app();
+    two_agents(&mut a);
+    a.input = "/co".into();
+    a.cursor = 3;
+    a.handle_key(Key::Tab, &tx);
+    assert_eq!(a.agent, "build");
+    assert!(cmds.try_recv().is_err(), "Tab sent a command");
+    assert!(
+        matches!(&a.pending, Some(Pending::Pick(p)) if p.kind == PickKind::Command),
+        "Tab did not complete the command"
+    );
+}
+
+#[test]
+fn shift_tab_and_ctrl_b_change_the_mode_and_not_the_agent() {
+    let (tx, cmds) = channel();
+    let mut a = app();
+    two_agents(&mut a);
+    let before = a.cfg.live_permissions();
+    a.handle_key(Key::BackTab, &tx);
+    assert_ne!(a.cfg.live_permissions(), before, "Shift+Tab did not change the mode");
+    assert_eq!(a.agent, "build", "Shift+Tab changed the agent");
+    assert!(matches!(cmds.try_recv(), Ok(Cmd::SetPermissions(_))));
+    assert_eq!(a.entries.len(), 1, "one line per mode change");
+    let before = a.cfg.live_permissions();
+    a.handle_key(Key::Ctrl('b'), &tx);
+    assert_ne!(a.cfg.live_permissions(), before, "Ctrl+B did not change the mode");
+    assert_eq!(a.agent, "build", "Ctrl+B changed the agent");
+    assert_eq!(a.entries.len(), 2, "one line per mode change");
+}
+
 #[test]
 fn the_prompt_names_the_agent_and_the_status_line_the_mode() {
     let mut a = app();
