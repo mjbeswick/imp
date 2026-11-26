@@ -2,7 +2,7 @@
 
 ## 1. Tests first
 
-- [ ] 1.1 Test: `/change <name>` records an existing change folder name; `/change` clears it; an unknown name is refused and the reply lists valid names. Confirm it fails before the change.
+- [x] 1.1 Test: `/change <name>` records an existing change folder name; `/change` clears it; an unknown name is refused and the reply lists valid names. Confirm it fails before the change.
 - [x] 1.2 Test: a sidecar with a change name survives a write and a read, and an old sidecar without the field still loads. Confirm it fails before the change.
 - [x] 1.3 Test: `openspec validate <change> --strict` run through bash records the change; `openspec list` records nothing. Confirm it fails before the change.
 - [x] 1.4 Test: a session with only chat messages has no change name. Confirm it fails before the change.
