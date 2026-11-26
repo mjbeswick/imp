@@ -8001,16 +8001,15 @@ impl App {
         Some((out, 0, 0, targets))
     }
 
-    /// A highlighted menu row, painted: its marker, then its name, then the rest
-    /// (the padding and the description), each in the accent colour.
+    /// A highlighted menu row, painted: the thin accent bar at its left edge in
+    /// the accent colour, then the name and the description in the primary text
+    /// colour.
     fn accent_row(&self, plain: &str) -> String {
-        let start = plain.char_indices().nth(3).map_or(plain.len(), |(i, _)| i);
-        let end = plain[start..].find("  ").map_or(plain.len(), |i| start + i);
+        let bar = plain.char_indices().nth(1).map_or(plain.len(), |(i, _)| i);
         format!(
-            "{}{}{}",
-            self.palette.paint(Role::Info, &plain[..start]),
-            self.palette.paint(Role::Info, &plain[start..end]),
-            self.palette.paint(Role::Info, &plain[end..]),
+            "{}{}",
+            self.palette.paint(Role::Info, &plain[..bar]),
+            self.palette.paint(Role::User, &plain[bar..]),
         )
     }
 

@@ -8620,7 +8620,7 @@ fn the_status_bar_is_one_row_with_the_directory_at_the_left() {
 #[test]
 fn the_command_menu_draws_rails_no_gap_and_an_accent_highlight() {
     let (tx, _rx) = channel();
-    let mut a = app();
+    let mut a = colour_app();
     a.handle_key(Key::Char('/'), &tx);
     let frame = a.frame(80, 20);
     // Screen rows before the overlay: the composer block's first row is the
@@ -8641,7 +8641,11 @@ fn the_command_menu_draws_rails_no_gap_and_an_accent_highlight() {
     let lit = rows.iter().find(|r| r.contains('▎')).expect("no highlighted row");
     let name: String = lit.split_once('▎').expect("marker").1.chars().skip(2).take_while(|c| !c.is_whitespace()).collect();
     assert!(name.starts_with('/'), "{lit:?}");
-    assert!(out.contains(&a.palette.paint(Role::Info, &name)), "the highlighted name is not in the accent colour: {name:?}");
+    let (user, info) = (open_sgr(&a.palette, Role::User), open_sgr(&a.palette, Role::Info));
+    assert!(!user.is_empty() && user != info, "the text and accent colours must differ: {user:?} {info:?}");
+    assert!(out.contains(&format!("{info}▎")), "the highlight's bar is not in the accent colour: {lit:?}");
+    assert!(out.contains(&format!("{user}  {name}")), "the highlighted name is not in the text colour: {name:?}");
+    assert!(!out.contains(&a.palette.paint(Role::Info, &name)), "the highlighted name is still in the accent colour: {name:?}");
 }
 
 #[test]
