@@ -8,6 +8,7 @@ mod images;
 mod init;
 mod jobs;
 mod linediff;
+mod mcp;
 mod perm;
 mod pricing;
 mod prompt;

@@ -244,6 +244,8 @@ pub struct Config {
     pub editor: Option<String>,
     /// GUI editor command for `/open`, e.g. `code --wait`.
     pub visual: Option<String>,
+    /// MCP servers, from `mcp.<name>.<field>` lines, in the order first named.
+    pub mcp: Vec<crate::mcp::Server>,
 }
 
 /// The argument list for an editor: program and its arguments, then the target as
@@ -392,6 +394,7 @@ impl Default for Config {
             disabled_providers: Vec::new(),
             enabled_providers: Vec::new(),
             bindings: Vec::new(),
+            mcp: Vec::new(),
         }
     }
 }
@@ -533,6 +536,7 @@ impl Config {
                     self.unknown.push(key.to_string());
                 }
             }
+            key if key.starts_with("mcp.") => crate::mcp::set_field(&mut self.mcp, &key["mcp.".len()..], value)?,
             // Managed profile lines were read before this pass.
             key if key.starts_with("provider.") => {}
             key if key.starts_with("render.") => {
