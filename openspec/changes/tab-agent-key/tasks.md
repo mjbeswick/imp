@@ -2,9 +2,9 @@
 
 ## 1. Tests first
 
-- [ ] 1.1 Test: Tab with an empty draft and no picker changes the active agent; with two agents it returns to the first after the last. Confirm it fails before the change.
-- [ ] 1.2 Test: Shift+Tab changes the mode and leaves the agent alone; Ctrl+B changes the mode. Confirm it fails before the change.
-- [ ] 1.3 Test: Tab on a draft beginning with `/` completes the command and does not change the agent; Tab on a draft holding text changes nothing.
+- [x] 1.1 Test: Tab with an empty draft and no picker changes the active agent; with two agents it returns to the first after the last. Confirm it fails before the change.
+- [x] 1.2 Test: Shift+Tab changes the mode and leaves the agent alone; Ctrl+B changes the mode. Confirm it fails before the change.
+- [x] 1.3 Test: Tab on a draft beginning with `/` completes the command and does not change the agent; Tab on a draft holding text changes nothing.
 
 ## 2. Implementation
 
