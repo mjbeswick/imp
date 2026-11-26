@@ -14,7 +14,7 @@
 
 ## 3. Existing tests and validation
 
-- [ ] 3.1 Update picker tests that assert the uncoloured label text, the cursor on open, or the marker's default colour.
-- [ ] 3.2 Run `cargo test`, `openspec validate --all --strict`, and `./scripts/size.sh`.
+- [x] 3.1 Update picker tests that assert the uncoloured label text, the cursor on open, or the marker's default colour.
+- [x] 3.2 Run `cargo test`, `openspec validate --all --strict`, and `./scripts/size.sh`.
 - [ ] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
 - [ ] 3.4 Check every theme in `/theme` in a real terminal, dark and light, and record the result in design.md.
