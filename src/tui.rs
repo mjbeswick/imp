@@ -638,6 +638,21 @@ impl Palette {
         self.background(self.panel_rgb())
     }
 
+    /// The composer box's fill colour as a foreground, for glyphs drawn on the
+    /// window background, such as the composer's bottom strip. Empty with
+    /// colour off.
+    pub(crate) fn panel_fg(&self) -> String {
+        if !self.on {
+            return String::new();
+        }
+        let [r, g, b] = self.panel_rgb();
+        if self.truecolor {
+            format!("\x1b[38;2;{r};{g};{b}m")
+        } else {
+            format!("\x1b[38;5;{}m", crate::theme::to_256([r, g, b]))
+        }
+    }
+
     pub(crate) fn theme_name(&self) -> &'static str {
         self.theme.name
     }
@@ -8411,19 +8426,26 @@ impl App {
             start = caret_row;
         }
         let end = (start + budget).min(plain.len());
-        let mut input: Vec<String> = plain[start..end].iter().map(|row| self.paint_composer_row(row, cols)).collect();
-        // The fill strip closes the box under the last text row.
-        input.push(self.fill_strip(cols));
-        self.block(input, cols)
+        let input: Vec<String> = plain[start..end].iter().map(|row| self.paint_composer_row(row, cols)).collect();
+        // The strip is the box's bottom edge: one row under the block, above the status row.
+        let mut rows = self.block(input, cols);
+        rows.push(self.fill_strip(cols));
+        rows
     }
 
     /// The composer's fill strip: the glyph pattern repeated across the full
     /// width and cut at the edge. Each glyph takes one cell, as every other
-    /// row is measured by `chars().count()`. Unstyled, so it takes the default
-    /// foreground, and it has no bar.
+    /// row is measured by `chars().count()`. The glyphs take the box's fill
+    /// colour as their foreground, on the window background, with no panel
+    /// background and no bar.
     fn fill_strip(&self, cols: usize) -> String {
         const STRIP: &str = "🬄🮄🮄🮄🮄🮄🮄🮄🮄🮄🮄";
-        self.fill(&STRIP.chars().cycle().take(cols).collect::<String>(), cols)
+        let glyphs: String = STRIP.chars().cycle().take(cols).collect();
+        let fg = self.palette.panel_fg();
+        if fg.is_empty() {
+            return glyphs;
+        }
+        format!("{fg}{glyphs}\x1b[0m")
     }
 
     /// The composer block: a blank row, the input rows, a blank row, then the
