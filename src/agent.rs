@@ -1314,6 +1314,18 @@ impl Session {
         self.save_goal();
     }
 
+    /// A bash command that starts with `openspec` and names a change folder
+    /// records that change on the session. Other commands never do.
+    pub fn note_openspec_change(&mut self, cmd: &str) {
+        if !cmd.trim_start().starts_with("openspec") {
+            return;
+        }
+        let names = crate::store::change_names(&self.tools.root);
+        if let (Some(name), Some(log)) = (crate::store::change_in_command(cmd, &names), &self.log) {
+            log.set_change(Some(name));
+        }
+    }
+
     /// Write the goal to the session file, so it survives a restart.
     pub fn save_goal(&self) {
         if let Some(log) = &self.log {
@@ -1595,6 +1607,9 @@ impl Session {
                 let Some(cmd) = args.get("command").and_then(Value::as_str) else {
                     return (false, "refused: bash needs a command".into());
                 };
+                // Set before the permission checks: the name says what the session works on,
+                // whether or not this command runs.
+                self.note_openspec_change(cmd);
                 if let Some(rule) =
                     perm::shell_touches_self_config(cmd, self.cfg.live_permissions())
                 {
@@ -2462,6 +2477,22 @@ mod tests {
         let goal = back.goal.as_ref().expect("the goal was not restored");
         assert_eq!((goal.text.as_str(), goal.round), ("ship the parser", 1));
         assert!(goal.paused, "a restored goal ran unasked");
+    }
+
+    #[test]
+    fn an_openspec_command_naming_a_change_records_it_and_list_records_nothing() {
+        let d = tmp();
+        let log = crate::store::Log::create(&d, &d, "deepseek-flash");
+        std::fs::write(d.join(format!("{}.jsonl", log.id)), "").unwrap();
+        let mut s = session(crate::config::Config::default());
+        std::fs::create_dir_all(s.tools.root.join("openspec/changes/sessions-modal")).unwrap();
+        s.attach_log(log.clone());
+        s.note_openspec_change("openspec list");
+        assert_eq!(log.meta().change, None, "openspec list named a change");
+        s.note_openspec_change("ls sessions-modal");
+        assert_eq!(log.meta().change, None, "a command that is not openspec named a change");
+        s.note_openspec_change("openspec validate sessions-modal --strict");
+        assert_eq!(log.meta().change.as_deref(), Some("sessions-modal"), "validate did not record its change");
     }
 
     fn session(cfg: crate::config::Config) -> Session {
