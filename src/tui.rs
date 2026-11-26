@@ -2506,16 +2506,18 @@ fn picker_row(picker: &Picker, at: usize, index: usize, inner: usize, more: bool
     let square = if item.desc.starts_with("current") { "■" } else { " " };
     let marker = format!("{accent}{square} ");
     let Some(start) = desc_column(picker, inner) else {
-        return vec![format!("{marker}{}", item.label)];
+        return vec![format!("{marker}{}", shown_label(picker, item))];
     };
     let left = start - 5;
-    let mut label = item.label.clone();
+    let whole = is_mention_skill(picker, item);
+    let mut label = shown_label(picker, item);
     let mut desc = item.desc.clone();
     if picker.kind == PickKind::Session {
         // Only the highlighted session shows its directory, cut from the left.
         desc = if at == picker.index { tail(&desc, inner.saturating_sub(start)) } else { String::new() };
     }
-    if !matches!(picker.kind, PickKind::Command | PickKind::Keys) {
+    // A skill's name is never cut: its column always fits it (see `desc_column`).
+    if !matches!(picker.kind, PickKind::Command | PickKind::Keys) && !whole {
         label = fit(&label, left);
     }
     let room = inner.saturating_sub(start);
@@ -2575,7 +2577,24 @@ fn desc_column(picker: &Picker, inner: usize) -> Option<usize> {
         }
         left = left.min(inner.saturating_sub(3 + 2 + wide + 1)).max(4);
     }
+    if picker.kind == PickKind::Mention {
+        // Skill names are whole: the label column fits the longest `@name`,
+        // and the description gives way instead.
+        let longest_skill = picker.items.iter().filter(|i| is_mention_skill(picker, i)).map(|i| shown_label(picker, i).chars().count()).max().unwrap_or(0);
+        left = left.max(longest_skill + 2);
+    }
     Some(3 + left + 2)
+}
+
+/// Whether a row is a skill in the `@` menu.
+fn is_mention_skill(picker: &Picker, item: &PickItem) -> bool {
+    picker.kind == PickKind::Mention && item.value.starts_with(SKILL_PREFIX)
+}
+
+/// The text a row draws as its label: a skill in the `@` menu reads `@name`.
+/// The item keeps the bare name, so filtering and sorting are unchanged.
+fn shown_label(picker: &Picker, item: &PickItem) -> String {
+    if is_mention_skill(picker, item) { format!("@{}", item.label) } else { item.label.clone() }
 }
 
 /// The visible list as drawn lines, each with its item index and highlight.

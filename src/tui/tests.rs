@@ -9125,6 +9125,41 @@ fn a_message_with_a_path_is_sent_as_typed() {
 }
 
 #[test]
+fn skill_rows_in_the_at_menu_read_at_the_whole_name() {
+    let root = mention_root("at-skill-label");
+    std::fs::create_dir_all(root.join(".imp").join("skills").join("gh")).unwrap();
+    std::fs::create_dir_all(root.join(".imp").join("skills").join("container-inspector")).unwrap();
+    std::fs::write(
+        root.join(".imp").join("skills").join("gh").join("SKILL.md"),
+        "---\nname: gh\ndescription: Work with GitHub pull requests and issues from the terminal.\n---\nbody",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join(".imp").join("skills").join("container-inspector").join("SKILL.md"),
+        "---\nname: container-inspector\ndescription: Inspect running containers, their logs, mounts, ports, and resource use when a service misbehaves.\n---\nbody",
+    )
+    .unwrap();
+
+    // Wide enough for the prefix: the row reads `@gh` whole.
+    let mut a = app_at(root.clone());
+    let (tx, _rx) = channel();
+    type_keys(&mut a, &tx, "@");
+    a.frame(100, 30);
+    let (out, _, _, _) = a.overlay(100, 30).expect("the @ menu draws nothing");
+    assert!(strip(&out).contains("@gh "), "the skill row has no @ prefix: {}", strip(&out));
+
+    // Narrow: the label keeps the whole name and the description gives way.
+    let mut a = app_at(root);
+    let (tx, _rx) = channel();
+    type_keys(&mut a, &tx, "@container");
+    a.frame(40, 30);
+    let (out, _, _, _) = a.overlay(40, 30).expect("the @ menu draws nothing");
+    let text = strip(&out);
+    assert!(text.contains("@container-inspector"), "the skill name was cut: {text}");
+    assert!(!text.contains("container-inspector…") && !text.contains("@container…"), "the skill name ends in …: {text}");
+}
+
+#[test]
 fn the_at_menu_draws_above_the_composer() {
     let mut a = app_at(mention_root("at-draw"));
     let (tx, _rx) = channel();
