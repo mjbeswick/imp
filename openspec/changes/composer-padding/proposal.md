@@ -2,16 +2,18 @@
 
 ## Why
 
-The composer box ends at its last text row, so the box has no bottom padding and looks cut short. A strip of block
-glyphs at the bottom edge extends the box and gives the text some space below it.
+The composer box ends at its footer row, so the box has no bottom edge and looks cut short. A strip of block glyphs
+under the box closes it and gives the box a visible bottom.
 
 ## What Changes
 
-- The composer draws one extra row below its text, inside the box, holding the glyph strip
-  `🬄🮄🮄🮄🮄🮄🮄🮄🮄🮄🮄`.
-- The strip repeats across the full width of the box, cut at the box edge.
-- The strip uses the same colour as the composer text above it: the default foreground, unstyled.
-- The composer grows by one row. It does not take the bar colour or the accent colour.
+- The composer draws one strip row between the bottom of the box (its footer row) and the status row. The strip is
+  not part of the composer block.
+- The strip holds the glyph pattern `🬄🮄🮄🮄🮄🮄🮄🮄🮄🮄🮄`, repeated across the full width of the box and cut at its edge.
+- The strip's glyphs take the box's fill colour as their foreground, on the window background. The strip row is not
+  painted with the panel background.
+- The strip has no left bar.
+- The composer block keeps its height. The box grows by exactly one row, the strip.
 
 ## Capabilities
 
@@ -31,6 +33,7 @@ None.
 
 ## Impact
 
-- Code: `composer` in `src/tui.rs` (around line 8336), which builds the rows, and `paint_composer_row` (around line 8496).
+- Code: the draft path of `composer` in `src/tui.rs` appends the strip after `block`, and `fill_strip` paints the glyphs
+  in the fill colour.
 - Tests: the composer row tests in `src/tui/tests.rs`.
 - Specs: `openspec/specs/tui/spec.md` through a delta in this change.
