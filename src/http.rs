@@ -91,13 +91,17 @@ where
     request_stream("POST", url, headers, Some(body), 600_000, false, Some(cancel), &mut |_: &str| {}, on_chunk)
 }
 
-/// One POST with its own timeout, and `on_header` called for every response
-/// header line, the status line included. Redirects are not followed.
-pub fn post_timed<F, H>(
+/// One POST with its own timeout. `on_header` is called for every response
+/// header line, the status line included. Redirects are not followed. The
+/// transfer ends early once `stop` is set, within about a second: the caller
+/// sets it when it has what it needs, such as a reply on a stream the server
+/// keeps open. The error then reads "cancelled".
+pub fn post_until<F, H>(
     url: &str,
     headers: &[&str],
     body: &[u8],
     timeout_ms: u64,
+    stop: &AtomicBool,
     mut on_header: H,
     on_chunk: F,
 ) -> Result<Response, String>
@@ -105,7 +109,7 @@ where
     F: FnMut(&[u8]),
     H: FnMut(&str),
 {
-    request_stream("POST", url, headers, Some(body), timeout_ms, false, None, &mut on_header, on_chunk)
+    request_stream("POST", url, headers, Some(body), timeout_ms, false, Some(stop), &mut on_header, on_chunk)
 }
 
 /// One GET, collecting the body. Used for small JSON documents such as a
@@ -388,17 +392,19 @@ mod tests {
     }
 
     #[test]
-    fn timed_post_reports_every_header_line() {
+    fn post_until_reports_every_header_line() {
         let (url, sent) = echo_once(
             "HTTP/1.1 200 OK\r\nMcp-Session-Id: abc123\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{}",
         );
         let mut lines: Vec<String> = Vec::new();
         let mut body = Vec::new();
-        let r = post_timed(
+        let stop = AtomicBool::new(false);
+        let r = post_until(
             &url,
             &["Content-Type: application/json"],
             b"{}",
             5_000,
+            &stop,
             |line| lines.push(line.to_string()),
             |chunk| body.extend_from_slice(chunk),
         )

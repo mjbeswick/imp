@@ -131,8 +131,10 @@ pub fn resolve_headers(
 
 use crate::http;
 use serde_json::{json, Value};
+use std::cell::Cell;
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -425,42 +427,58 @@ impl Link for HttpLink {
         lines.extend(self.header_lines()?);
         let refs: Vec<&str> = lines.iter().map(String::as_str).collect();
         let body = serde_json::to_vec(msg).map_err(|e| e.to_string())?;
+        let id = msg.get("id").cloned().unwrap_or(Value::Null);
         let mut session: Option<String> = None;
         let mut buf: Vec<u8> = Vec::new();
-        let response = http::post_timed(
+        let event_stream = Cell::new(false);
+        let status = Cell::new(0u16);
+        let done = AtomicBool::new(false);
+        let outcome = http::post_until(
             &self.url,
             &refs,
             &body,
             timeout.as_millis() as u64,
+            &done,
             |line| {
-                if let Some(id) = header_value(line, "mcp-session-id") {
-                    session = Some(id.to_string());
+                if let Some(sid) = header_value(line, "mcp-session-id") {
+                    session = Some(sid.to_string());
+                }
+                if let Some(kind) = header_value(line, "content-type") {
+                    event_stream.set(kind.starts_with("text/event-stream"));
+                }
+                if line.starts_with("HTTP/") {
+                    status.set(line.split_whitespace().nth(1).and_then(|s| s.parse().ok()).unwrap_or(0));
                 }
             },
             |chunk| {
                 if buf.len() < REPLY_CAP {
                     buf.extend_from_slice(chunk);
                 }
+                // A server may keep an event stream open after its reply, so the
+                // reply is taken as soon as it arrives.
+                if reply && event_stream.get() && reply_in_events(&String::from_utf8_lossy(&buf), &id).is_some() {
+                    done.store(true, Ordering::Relaxed);
+                }
             },
-        )
-        .map_err(|e| format!("the request failed: {e}"))?;
-        if response.status >= 300 {
-            let note = if (300..400).contains(&response.status) { " (redirects are not followed)" } else { "" };
-            return Err(format!("the server answered HTTP {}{note}", response.status));
+        );
+        let (code, sse) = match outcome {
+            Ok(response) => (response.status, response.content_type.starts_with("text/event-stream")),
+            // Ended by us once the reply was in hand; the status line gave the code.
+            Err(_) if done.load(Ordering::Relaxed) => (status.get(), event_stream.get()),
+            Err(e) => return Err(format!("the request failed: {e}")),
+        };
+        if code == 0 || code >= 300 {
+            let note = if (300..400).contains(&code) { " (redirects are not followed)" } else { "" };
+            return Err(format!("the server answered HTTP {code}{note}"));
         }
-        if let Some(id) = session {
-            self.session = Some(id);
+        if let Some(sid) = session {
+            self.session = Some(sid);
         }
         if !reply {
             return Ok(None);
         }
         let text = String::from_utf8_lossy(&buf);
-        let id = msg.get("id").cloned().unwrap_or(Value::Null);
-        let found = if response.content_type.starts_with("text/event-stream") {
-            reply_in_events(&text, &id)
-        } else {
-            reply_in_json(&text, &id)
-        };
+        let found = if sse { reply_in_events(&text, &id) } else { reply_in_json(&text, &id) };
         found.map(Some).ok_or_else(|| "the reply had no matching id".to_string())
     }
 }
@@ -1042,5 +1060,38 @@ pub(crate) mod transport_tests {
         let seen: Vec<String> = requests.try_iter().collect();
         let delete = seen.iter().find(|r| r.starts_with("DELETE ")).expect("no DELETE was sent");
         assert!(delete.contains("Mcp-Session-Id: abc123"), "{delete}");
+    }
+
+    #[test]
+    fn a_sse_reply_is_used_without_waiting_for_the_server_to_close_the_stream() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/mcp", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for conn in listener.incoming() {
+                let Ok(mut conn) = conn else { break };
+                let msg = body_of(&read_request(&mut conn));
+                let answer = match msg["method"].as_str() {
+                    Some("tools/list") => {
+                        let reply = json!({"jsonrpc": "2.0", "id": msg["id"], "result": {"tools": [{"name": "search", "inputSchema": {"type": "object"}}]}});
+                        let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n";
+                        let _ = conn.write_all(format!("{head}data: {reply}\n\n").as_bytes());
+                        // The stream stays open after the reply, as a server may keep it.
+                        std::thread::sleep(Duration::from_secs(10));
+                        continue;
+                    }
+                    Some("initialize") => {
+                        let body = json!({"jsonrpc": "2.0", "id": msg["id"], "result": {"protocolVersion": PROTOCOL}}).to_string();
+                        http_reply("200 OK", "Content-Type: application/json\r\n", &body)
+                    }
+                    _ => http_reply("202 Accepted", "", ""),
+                };
+                let _ = conn.write_all(answer.as_bytes());
+            }
+        });
+        let mut client = Client::connect(Box::new(HttpLink::new(url, Vec::new(), no_env())), Duration::from_secs(5)).unwrap();
+        let started = Instant::now();
+        let tools = client.list_tools().unwrap();
+        assert_eq!(tools[0].name, "search");
+        assert!(started.elapsed() < Duration::from_secs(3), "waited {:?} for the stream to close", started.elapsed());
     }
 }
