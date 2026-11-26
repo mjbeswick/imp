@@ -9,7 +9,7 @@ a thin bar on the window's own background, with a colour per agent.
 ## What Changes
 
 - The composer draws on the window background. The filled panel behind the input and footer is removed.
-- The composer's left bar becomes a thin `▏` in the active agent's colour, on every row of the composer.
+- The composer's left bar becomes a heavy `┃` (U+2503, heavy vertical box-drawing) in the active agent's colour, on every row of the composer.
 - Each agent has a colour. An agent profile may set `color` in its frontmatter. Agents without one take the
   colour from a fixed hash of the agent's name, so the same name always gets the same colour.
 - The footer's agent name uses the same colour as the bar.

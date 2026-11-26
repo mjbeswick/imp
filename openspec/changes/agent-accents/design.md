@@ -26,8 +26,9 @@ Citations are to `main` at `0511dc47`.
    `▀` strip or edge row is drawn below it, and the status row sits directly under the box. The `fill_strip`
    helper is removed. Judgement call: the box fill replaces the edge, as the screenshot shows. Cost if wrong: a
    visible gap or a missing edge under the box, fixed by restoring one row after `prompt_box`.
-2. **Thin bar.** `▏` replaces `▌`. Judgement call: `▏` is the thin block that the composer spec's examples
-   show. Cost if wrong: a glyph change in one place.
+2. **Heavy bar.** `┃` (U+2503, heavy vertical) replaces `▏` (U+258F), which replaced `▌`. The user chose the heavy
+   vertical over the thin block. Judgement call: `┃` is one cell wide, the same as `▏`, so the bar's gap and the
+   input's column do not move. Cost if wrong: a glyph change in one place, `bar_paint` in `src/tui.rs`.
 3. **Agent colour.** An agent's `color` setting names a theme slot (`accent`, `user`, `success`, `tool`, `info`).
    If it is absent, the agent takes the slot given by a fixed hash of its name, modulo five. The hash is a plain function of the name bytes (for example FNV-1a), not Rust's randomised default hasher, so the slot is the same in every run and on every machine. Judgement call: slot
    names, not raw hex, so every theme keeps its own colours. Cost if wrong: an agent that wants an exact colour

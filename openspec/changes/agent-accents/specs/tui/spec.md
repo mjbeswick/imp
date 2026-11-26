@@ -2,7 +2,7 @@
 
 ### Requirement: The composer is a filled block with an accent bar
 
-The system SHALL draw the composer as one full-width block filled with the composer's panel background on every row, SHALL draw a thin `▏` bar on the block's left edge on every row of the block in the active agent's colour, SHALL leave one blank row above and one below the input inside the block, SHALL place the footer row inside the block below the blank row, and SHALL draw no prompt glyph before the input.
+The system SHALL draw the composer as one full-width block filled with the composer's panel background on every row, SHALL draw a heavy `┃` bar on the block's left edge on every row of the block in the active agent's colour, SHALL leave one blank row above and one below the input inside the block, SHALL place the footer row inside the block below the blank row, and SHALL draw no prompt glyph before the input.
 
 #### Scenario: Block with blank rows
 - **WHEN** the session is idle and the input is empty
@@ -14,7 +14,7 @@ The system SHALL draw the composer as one full-width block filled with the compo
 
 #### Scenario: Bar spans the block in the agent colour
 - **WHEN** the block holds the input, the blank rows, and the footer row, and neither yolo nor a shell draft is active
-- **THEN** the thin bar is drawn on every block row in the active agent's colour
+- **THEN** the heavy bar `┃` is drawn on every block row in the active agent's colour, one cell wide, with the input in the same column as before the change
 
 #### Scenario: No separate row below the block
 - **WHEN** the block is drawn

@@ -25,3 +25,8 @@
 - [x] 3.2 Run `cargo test`, `openspec validate --all --strict`, and `./scripts/size.sh`.
 - [x] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
 - [ ] 3.4 Check two agents in a real terminal and record the result in design.md.
+
+## 4. Centre-line bar glyph
+
+- [ ] 4.1 Test: the composer bar is `┃` (U+2503) on every composer box row, one cell wide, in the active agent's colour, and the input stays in its column. The test asserts `┃` on the bar rows in `src/tui/tests.rs` and fails before the change.
+- [ ] 4.2 Implement: `bar_paint` and `bar_row` in `src/tui.rs` draw `┃` in place of `▏`, and the composer rows that start with the bar use `┃`. Verify with `cargo test` and tmux.
