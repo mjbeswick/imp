@@ -388,6 +388,8 @@ pub struct Session {
     pub children: std::collections::HashMap<String, Vec<Message>>,
     /// The id of the tool call being dispatched, for `task`.
     current_call: String,
+    /// MCP servers from config. Started at each turn, stopped when the session ends.
+    pub mcp: crate::mcp::Hub,
 }
 
 /// Wraps the parent's interface for a subagent: its prose stays out of the
@@ -455,6 +457,7 @@ impl Session {
         if !agent.instructions.is_empty() {
             history.push(Message::system(agent.instructions.clone()));
         }
+        let mcp_servers = cfg.mcp.clone();
         let job_dir = out_dir.join("jobs");
         let jail = crate::perm::jail_enabled(cfg.live_permissions());
         let memory = Memory::discover(&cfg, &root);
@@ -497,6 +500,7 @@ impl Session {
             child_call: None,
             children: std::collections::HashMap::new(),
             current_call: String::new(),
+            mcp: crate::mcp::Hub::new(mcp_servers),
         }
     }
 
@@ -707,7 +711,7 @@ impl Session {
     }
 
     pub fn active_tools(&self) -> Vec<Value> {
-        schema()
+        let mut tools: Vec<Value> = schema()
             .into_iter()
             .filter(|t| {
                 let Some(name) = t
@@ -733,7 +737,15 @@ impl Session {
                     self.skills.iter().any(|s| s.path.is_some()),
                 )
             })
-            .collect()
+            .collect();
+        // MCP tools follow the built-ins, under the same per-agent tool list.
+        tools.extend(
+            self.mcp
+                .schema()
+                .into_iter()
+                .filter(|t| t["function"]["name"].as_str().is_some_and(|n| self.agent.allows(n))),
+        );
+        tools
     }
 
     fn request(&mut self, hooks: &mut dyn Hooks) -> Result<Accum, String> {
@@ -1112,6 +1124,11 @@ impl Session {
     pub fn turn(&mut self, user: &str, hooks: &mut dyn Hooks) -> Result<(), String> {
         self.cancel.store(false, std::sync::atomic::Ordering::Relaxed);
         self.task = TaskTotals::default();
+        // Servers that are not running yet start now; their notes show in the transcript.
+        self.mcp.begin_turn();
+        for note in self.mcp.take_notes() {
+            hooks.ui(Ui::Info(note));
+        }
         self.note_width();
         self.note_date(crate::prompt::day_number());
         let mut message = Message::user(user);
@@ -1538,8 +1555,35 @@ impl Session {
         out
     }
 
+    /// An MCP tool: the permission gate decides first, then the server runs the call.
+    fn run_mcp(
+        &mut self,
+        name: &str,
+        args: &Value,
+        permission: crate::mcp::Permission,
+        hooks: &mut dyn Hooks,
+    ) -> (bool, String) {
+        match perm::classify_mcp(permission, name) {
+            Decision::Deny(why) => return (false, why),
+            Decision::Ask => {
+                if !hooks.confirm(&format!("call {name}")) {
+                    return (false, format!("refused: the user declined to call {name}"));
+                }
+            }
+            Decision::Allow => {}
+        }
+        let result = self.mcp.call(name, args);
+        for note in self.mcp.take_notes() {
+            hooks.ui(Ui::Info(note));
+        }
+        result.unwrap_or_else(|e| (false, e))
+    }
+
     /// Run one tool call. The flag says whether the call did what it set out to do.
     fn run_tool(&mut self, name: &str, args: &Value, hooks: &mut dyn Hooks) -> (bool, String) {
+        if let Some(permission) = self.mcp.permission_of(name) {
+            return self.run_mcp(name, args, permission, hooks);
+        }
         match name {
             "task" => self.run_task(args, hooks),
             "bash" => {
@@ -2301,6 +2345,9 @@ pub fn describe(name: &str, args: &Value) -> String {
 
 #[cfg(test)]
 mod subagent_tests;
+
+#[cfg(test)]
+mod mcp_tests;
 
 #[cfg(test)]
 mod tests {

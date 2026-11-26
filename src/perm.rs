@@ -462,6 +462,21 @@ pub fn mode_line(mode: Permissions) -> &'static str {
     }
 }
 
+/// An MCP tool call: the server's own setting decides, in every mode. `yolo`
+/// does not widen it, because a server is code or a service the user did not
+/// write in this repo.
+pub fn classify_mcp(permission: crate::mcp::Permission, name: &str) -> Decision {
+    use crate::mcp::Permission;
+    match permission {
+        Permission::Allow => Decision::Allow,
+        Permission::Ask => Decision::Ask,
+        Permission::Deny => {
+            let server = name.split_once('.').map_or(name, |(server, _)| server);
+            Decision::Deny(format!("refused: mcp server `{server}` is denied by its config; the tool {name} is unavailable"))
+        }
+    }
+}
+
 /// URLs longer than this ask in `normal`: a long one can carry data out.
 pub const LONG_URL: usize = 300;
 
@@ -1077,5 +1092,25 @@ mod auto_tests {
     #[test]
     fn auto_has_a_mode_line() {
         assert!(mode_line(Permissions::Auto).starts_with("mode: auto"));
+    }
+}
+
+#[cfg(test)]
+mod mcp_gate_tests {
+    use super::*;
+    use crate::mcp::Permission;
+
+    #[test]
+    fn an_mcp_call_asks_by_default_and_runs_only_when_its_server_allows_it() {
+        // The gate takes no mode: an MCP call decides the same way in every mode, yolo included.
+        assert_eq!(classify_mcp(Permission::Ask, "db.query"), Decision::Ask);
+        assert_eq!(classify_mcp(Permission::Allow, "db.query"), Decision::Allow);
+        match classify_mcp(Permission::Deny, "db.query") {
+            Decision::Deny(reason) => {
+                assert!(reason.starts_with("refused: "), "{reason}");
+                assert!(reason.contains("db"), "{reason}");
+            }
+            other => panic!("expected a refusal, got {other:?}"),
+        }
     }
 }

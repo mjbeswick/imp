@@ -306,6 +306,8 @@ impl StdioLink {
         Ok(StdioLink { child: Some(child), writer: Box::new(writer), lines, notes: Vec::new() })
     }
 
+    /// A link over an in-memory writer and line source, for tests.
+    #[cfg(test)]
     fn from_parts(writer: Box<dyn Write + Send>, lines: Receiver<String>) -> StdioLink {
         StdioLink { child: None, writer, lines, notes: Vec::new() }
     }
@@ -722,7 +724,7 @@ mod tests {
 }
 
 #[cfg(test)]
-mod transport_tests {
+pub(crate) mod transport_tests {
     use super::*;
     use serde_json::{json, Value};
     use std::io::{Read, Write};
@@ -778,6 +780,16 @@ mod transport_tests {
         });
         let writer = LineWriter { buf: Vec::new(), tx: to_server };
         (StdioLink::from_parts(Box::new(writer), from_server), done_rx)
+    }
+
+    /// A hub with one stdio server, `db`, whose tool `query` has been listed.
+    pub(crate) fn hub_with_fake_tool(permission: Permission) -> Hub {
+        let (link, _done) = fake_stdio(mcp_answers(1, false));
+        let client = Client::connect(Box::new(link), Duration::from_secs(5)).unwrap();
+        let server = Server { name: "db".into(), command: "fake".into(), permission, ..Server::default() };
+        let mut hub = Hub::with_lookup(vec![server], no_env());
+        hub.load(0, client);
+        hub
     }
 
     fn reply(request: &Value, result: Value) -> String {
