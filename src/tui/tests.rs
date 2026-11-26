@@ -8525,6 +8525,27 @@ fn every_box_row_is_filled_across_the_full_width() {
 }
 
 #[test]
+fn the_footer_row_is_filled_across_the_full_width_at_100_by_30() {
+    // The user's footer shape: a longer model name, in a 100 by 30 terminal.
+    let mut a = colour_app();
+    a.agent = "build".into();
+    a.cfg.model = "local-model".into();
+    a.input = "hello there".into();
+    a.cursor = a.input.len();
+    let frame = a.frame(100, 30);
+    let rows: Vec<&str> = frame.split("\r\n").collect();
+    let at = rows.iter().position(|r| strip(r).starts_with("▏ hello there")).expect("no input row");
+    let footer = rows.iter().position(|r| strip(r).contains("Build normal")).expect("no footer row");
+    assert_eq!(footer, at + 2, "the footer is not the box's last row: {frame:?}");
+    assert!(strip(rows[footer]).contains("local-model"), "the footer names the long model: {:?}", strip(rows[footer]));
+    let fill = a.palette.panel_bg();
+    for row in at - 1..=footer {
+        assert!(rows[row].contains(&fill), "row {row} has no panel fill: {:?}", rows[row]);
+        assert_eq!(visible_cells(rows[row]), 100, "row {row} is not filled to the right edge: {:?}", strip(rows[row]));
+    }
+}
+
+#[test]
 fn the_thin_bar_sits_on_the_fill_at_the_left_of_every_box_row() {
     let mut a = colour_app();
     a.agent = "build".into();
