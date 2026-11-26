@@ -8752,6 +8752,84 @@ fn the_command_menu_scroll_indicator_sits_on_the_left_box_line() {
     assert!(thumb[0] > 0, "the thumb is still at the top after scrolling: {thumb:?}");
 }
 
+#[test]
+fn the_menu_items_start_right_after_the_rail() {
+    let (tx, _rx) = channel();
+    let mut a = colour_app();
+    a.handle_key(Key::Char('/'), &tx);
+    a.frame(80, 20);
+    let (out, _, _, _) = a.overlay(80, 20).expect("command menu");
+    let rows = overlay_rows(&out);
+    // Column 0 is the rail, column 1 the accent bar or a space, and the name
+    // starts at column 2 with no two-space gutter in front of it.
+    assert!(rows.len() >= 2, "{rows:?}");
+    for row in &rows {
+        let chars: Vec<char> = row.chars().collect();
+        assert_eq!(chars.get(2), Some(&'/'), "the name does not start after the rail: {row:?}");
+    }
+    let lit = rows.iter().find(|r| r.contains('▎')).expect("no highlighted row");
+    assert!(lit.starts_with("│▎/"), "the bar is not on the rail column: {lit:?}");
+
+    // The `@` menu: a skill or file row starts the same way.
+    let mut b = app_at(mention_root("menu-rail-at"));
+    let (tx, _rx) = channel();
+    type_keys(&mut b, &tx, "@src");
+    b.frame(100, 30);
+    let (out, _, _, _) = b.overlay(100, 30).expect("the @ menu draws nothing");
+    let at_rows = overlay_rows(&out);
+    let src = at_rows.iter().find(|r| r.contains("src/")).expect("no src/ row");
+    assert_eq!(src.chars().nth(2), Some('s'), "the @ name has a gutter: {src:?}");
+}
+
+#[test]
+fn the_menu_track_sits_on_the_rail_and_covers_no_item_text() {
+    let (tx, _rx) = channel();
+    let mut a = colour_app();
+    a.handle_key(Key::Char('/'), &tx);
+    for _ in 0..20 {
+        a.handle_key(Key::Down, &tx);
+    }
+    a.frame(80, 20);
+    let (out, _, _, _) = a.overlay(80, 20).expect("command menu");
+    let rows = overlay_rows(&out);
+    let thumb: Vec<&String> = rows.iter().filter(|r| r.contains('┃')).collect();
+    assert!(!thumb.is_empty(), "no track on a scrolled list: {rows:?}");
+    for row in &rows {
+        // The track is only ever the rail character, so it never sits over a name.
+        assert!(row.chars().skip(1).all(|c| c != '┃'), "the track is drawn over item text: {row:?}");
+    }
+    for row in &thumb {
+        assert!(row.starts_with('┃'), "the track is not on the rail: {row:?}");
+        assert_eq!(row.chars().nth(2), Some('/'), "the item text under the track is not whole: {row:?}");
+    }
+
+    // Everything fits: no track.
+    let (tx, _rx) = channel();
+    let mut b = colour_app();
+    b.handle_key(Key::Char('/'), &tx);
+    type_keys(&mut b, &tx, "he");
+    b.frame(80, 20);
+    let (out, _, _, _) = b.overlay(80, 20).expect("command menu");
+    assert!(!overlay_rows(&out).iter().any(|r| r.contains('┃')), "a track on a menu that fits");
+}
+
+#[test]
+fn a_menu_description_is_cut_on_one_line_and_never_wraps() {
+    let (tx, _rx) = channel();
+    let mut a = colour_app();
+    // Filter to /goal alone: its description is longer than the room at 60
+    // columns, and the list has spare rows, so a wrap would show.
+    type_keys(&mut a, &tx, "/goal");
+    a.frame(60, 20);
+    let (out, _, _, _) = a.overlay(60, 20).expect("command menu");
+    let rows = overlay_rows(&out);
+    assert_eq!(rows.len(), 1, "the description took a second row: {rows:?}");
+    let lit = rows.iter().find(|r| r.contains('▎')).expect("no highlighted row");
+    assert!(lit.contains("/goal"), "{lit:?}");
+    assert!(lit.trim_end_matches('│').ends_with('…'), "the highlighted description is not cut with …: {lit:?}");
+    assert!(lit.chars().count() <= 60, "{lit:?}");
+}
+
 /// The rows a picker overlay draws: each positioned row starts with a cursor move.
 fn positioned_rows(out: &str) -> usize {
     out.split("\x1b[")
@@ -9488,3 +9566,4 @@ fn change_command_sets_an_existing_change_clears_and_refuses_the_rest() {
     assert!(matches!(rx.try_recv(), Ok(Cmd::Change(None))));
     let _ = std::fs::remove_dir_all(&root);
 }
+
