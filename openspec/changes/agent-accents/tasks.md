@@ -17,7 +17,7 @@
 - [x] 2.2 Remove the composer panel fill and draw the thin agent-coloured bar (`composer`, `paint_composer_row`, `src/tui.rs`).
 - [x] 2.3 Colour the footer agent name and the agent picker rows from the same mapping (`src/tui.rs`).
 - [x] 2.4 Replace the glyph strip under the composer with the solid `▀` edge row and the agent-coloured `▏` bar on it (`composer`, `edge_row`, `src/tui.rs`).
-- [ ] 2.5 Fixed colours: yolo uses the error slot and a shell draft uses the success slot for the bar, the edge bar, and the footer name, ahead of the agent colour (`bar_paint`, `footer`, `src/tui.rs`).
+- [x] 2.5 Fixed colours: yolo uses the error slot and a shell draft uses the success slot for the bar, the edge bar, and the footer name, ahead of the agent colour (`bar_paint`, `footer`, `src/tui.rs`).
 
 ## 3. Existing tests and validation
 
