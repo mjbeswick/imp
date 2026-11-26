@@ -2262,8 +2262,14 @@ fn is_heading(item: &PickItem) -> bool {
     item.value.starts_with(HEADING)
 }
 
+/// The session picker's title. The title row draws it as the `search sessions`
+/// prompt, so the name stays `sessions` for the rest of the code.
+const SESSION_TITLE: &str = "sessions";
+
 /// The session picker's row actions, in footer order: the first sits at the left.
-const SESSION_ACTIONS: &[(char, &'static str)] = &[('a', "current directory"), ('n', "new"), ('x', "delete"), ('r', "rename")];
+/// `new` is not listed: Ctrl+N still starts a session from the picker, but the
+/// footer keeps three actions, as the sessions modal layout asks.
+const SESSION_ACTIONS: &[(char, &'static str)] = &[('a', "current directory"), ('x', "delete"), ('r', "rename")];
 
 /// The one picker: a title, a filter, a scrolling list, and a selection.
 struct Picker {
@@ -2288,6 +2294,9 @@ struct Picker {
     shared: Vec<(char, &'static str)>,
     /// Ctrl+A is on: the session list shows only this directory's sessions.
     here: bool,
+    /// Each session row's change name, as `(session id, change)`. Only rows with
+    /// a change name appear here; the row draws it muted at its right edge.
+    tags: Vec<(String, String)>,
     /// The byte index of the `@` that opened an `@` menu in the draft.
     at: Option<usize>,
     /// The skill rows an `@` menu lists first, shown at the session root only.
@@ -2496,6 +2505,41 @@ fn mark_current(current: bool, about: &str) -> String {
 /// line under the description column; every other row is cut with `…`.
 fn picker_row(picker: &Picker, at: usize, index: usize, inner: usize, more: bool) -> Vec<String> {
     let item = &picker.items[index];
+    let Some(tag) = session_tag(picker, item) else {
+        return picker_row_text(picker, at, index, inner, more);
+    };
+    let tag_w = tag.chars().count();
+    // The name is dropped first: a row keeps its whole label or loses the name.
+    let label_w = 3 + shown_label(picker, item).chars().count() + 2;
+    if label_w + tag_w + 2 > inner {
+        return picker_row_text(picker, at, index, inner, more);
+    }
+    let room = inner - tag_w - 2;
+    let text = picker_row_text(picker, at, index, room, false).remove(0);
+    let base = fit(&text, room);
+    let pad = room.saturating_sub(base.chars().count());
+    vec![format!("{base}{}  {tag}", " ".repeat(pad))]
+}
+
+/// A session row's change name, when the row has one. Headings never do.
+fn session_tag(picker: &Picker, item: &PickItem) -> Option<String> {
+    if picker.kind != PickKind::Session || is_heading(item) {
+        return None;
+    }
+    picker.tags.iter().find(|(id, _)| *id == item.value).map(|(_, change)| change.clone())
+}
+
+/// Each session's change name as `(id, change)`, for the sessions that name one.
+fn change_tags(metas: &[crate::store::Meta]) -> Vec<(String, String)> {
+    metas
+        .iter()
+        .filter_map(|m| m.change.as_ref().filter(|c| !c.trim().is_empty()).map(|c| (m.id.clone(), c.clone())))
+        .collect()
+}
+
+/// The text of one picker row, without any change name at its right edge.
+fn picker_row_text(picker: &Picker, at: usize, index: usize, inner: usize, more: bool) -> Vec<String> {
+    let item = &picker.items[index];
     if is_heading(item) {
         // A day heading is one plain row; the highlight never reaches it.
         return vec![fit(&format!(" {}", item.label), inner)];
@@ -2673,6 +2717,7 @@ impl Picker {
         let mut picker = Self {
             shared,
             here: false,
+            tags: Vec::new(),
             form: None,
             title: title.into(),
             filter: String::new(),
@@ -4668,22 +4713,24 @@ impl App {
     /// the text that starts as its filter.
     /// The newest twenty sessions, grouped by day, with their row actions.
     fn session_picker(&self) -> Picker {
-        let (title, items) = self.session_items(false);
-        Picker::new(title, items, PickKind::Session)
+        let (title, items, tags) = self.session_items(false);
+        let mut picker = Picker::new(title, items, PickKind::Session);
+        picker.tags = tags;
+        picker
     }
 
     /// The session rows: the newest twenty, each under a heading for the local
     /// day of its last activity. With `here`, only the sessions in this
-    /// directory. Returns the title and the rows.
-    fn session_items(&self, here: bool) -> (String, Vec<PickItem>) {
+    /// directory. Returns the title, the rows, and each row's change name.
+    fn session_items(&self, here: bool) -> (String, Vec<PickItem>, Vec<(String, String)>) {
         let now = now_secs();
         let mut listing = crate::store::Log::listing(&self.sessions_dir);
         if here {
             let root = self.root.display().to_string();
             listing.retain(|m| m.cwd == root);
         }
-        let total = listing.len();
         listing.truncate(20);
+        let tags = change_tags(&listing);
         let mut items: Vec<PickItem> = Vec::new();
         let mut day = None;
         for m in &listing {
@@ -4700,15 +4747,17 @@ impl App {
             items.push(session_item(m, now));
         }
         mark_rows(&mut items, &self.session_marks());
-        // Say so when the list is cut short; the rest are one search away.
-        let title = if total > listing.len() { format!("sessions · {} of {total}", listing.len()) } else { "sessions".into() };
-        (title, items)
+        // The title row draws this as the `search sessions` prompt, with no count.
+        (SESSION_TITLE.into(), items, tags)
     }
 
     /// Sessions whose text mentions `query`, each row ending in a snippet.
     fn search_picker(&self, query: &str) -> Picker {
         let now = now_secs();
-        let mut items = crate::store::search(&self.sessions_dir, query, 20)
+        let found = crate::store::search(&self.sessions_dir, query, 20);
+        let metas: Vec<crate::store::Meta> = found.iter().map(|(m, _)| m.clone()).collect();
+        let tags = change_tags(&metas);
+        let mut items = found
             .into_iter()
             .map(|(mut m, snippet)| {
                 m.title = snippet;
@@ -4717,6 +4766,7 @@ impl App {
             .collect::<Vec<_>>();
         mark_rows(&mut items, &self.session_marks());
         let mut picker = Picker::new(format!("search \"{}\"", query.trim()), items, PickKind::Session);
+        picker.tags = tags;
         // A search lists what it found, so the directory filter does not apply.
         picker.shared.retain(|(key, _)| *key != 'a');
         picker
@@ -6589,6 +6639,13 @@ impl App {
                             return;
                         }
                     }
+                    // Ctrl+N starts a session from the session picker. `new` is no
+                    // longer a footer action, so the key is handled here.
+                    Key::Ctrl('n') if picker.kind == PickKind::Session => {
+                        self.new_session_from_picker(tx);
+                        self.dirty = true;
+                        return;
+                    }
                     // A Ctrl key runs the row action the footer names. Letters never
                     // do: they always type into the filter.
                     Key::Ctrl(c) if picker.action(c).is_some() => {
@@ -6596,9 +6653,10 @@ impl App {
                             // Ctrl+A toggles the sessions in this directory; the typed filter stays.
                             "current directory" => {
                                 picker.here = !picker.here;
-                                let (title, items) = self.session_items(picker.here);
+                                let (title, items, tags) = self.session_items(picker.here);
                                 picker.title = title;
                                 picker.items = items;
+                                picker.tags = tags;
                                 picker.reset();
                                 self.pending = Some(Pending::Pick(picker));
                             }
@@ -7845,7 +7903,13 @@ impl App {
         };
         // The modal grows to its widest row: label, gap, description, and the frame and marker.
         let longest_label = picker.items.iter().map(|i| i.label.chars().count()).max().unwrap_or(0);
-        let longest_desc = picker.items.iter().map(|i| i.desc.chars().count()).max().unwrap_or(0);
+        // A session's change name at the right needs its room, with two columns before it.
+        let longest_desc = picker
+            .items
+            .iter()
+            .map(|i| i.desc.chars().count() + session_tag(picker, i).map_or(0, |t| t.chars().count() + 2))
+            .max()
+            .unwrap_or(0);
         // A row is marker (2), label column (label + 2), gap (2), description, and the
         // two frame columns: 8 more than the label and description together.
         let width = modal_width(cols, 8 + longest_label + longest_desc);
@@ -7867,7 +7931,8 @@ impl App {
         let x = (cols.saturating_sub(width)) / 2 + 1;
         let y = (body.saturating_sub(height)) / 2 + 1;
 
-        let position = if matches.len() > window {
+        // A session list shows no position: the title row carries no count.
+        let position = if matches.len() > window && picker.kind != PickKind::Session {
             format!("{}/{}", picker.index + 1, matches.len())
         } else {
             String::new()
@@ -7877,6 +7942,9 @@ impl App {
             // Browsers name where they are, keeping the deepest part.
             let room = inner.saturating_sub(picker.title.chars().count() + position.len() + 9);
             format!("{} {}", picker.title, tail(&tilde(&picker.current), room))
+        } else if picker.kind == PickKind::Session && picker.title == SESSION_TITLE {
+            // The session title row is the search prompt; the cursor sits at its left.
+            "search sessions".to_string()
         } else {
             picker.title.clone()
         };
@@ -7915,10 +7983,15 @@ impl App {
             let state = matches.get(*at).map_or("", |&i| picker.items[i].desc.as_str());
             let heading = matches.get(*at).is_some_and(|&i| is_heading(&picker.items[i]));
             let plain = self.boxed(text, inner, false);
+            // A change name that the row kept starts its muted run at the right edge.
+            let muted = matches.get(*at).and_then(|&i| {
+                let tag = session_tag(picker, &picker.items[i]).filter(|tag| plain.trim_end().ends_with(tag.as_str()))?;
+                Some(plain.chars().count().saturating_sub(tag.chars().count()))
+            });
             let row = if heading {
                 self.palette.paint(Role::Thinking, &plain)
             } else {
-                styled_state(state, self.paint_picker_row(&plain, column, *selected))
+                styled_state(state, self.paint_picker_row(&plain, column, *selected, muted))
             };
             block.push(row);
         }
@@ -8082,7 +8155,9 @@ impl App {
     /// `■` in the accent colour, the label in the text colour, and the description
     /// from `column` muted. The highlighted row keeps its select background, with
     /// its description in the text colour as before.
-    fn paint_picker_row(&self, row: &str, column: Option<usize>, selected: bool) -> String {
+    /// Paint a picker row. Text from the `muted` column on (a change name at the
+    /// right edge) takes the muted slot, even on the highlighted row.
+    fn paint_picker_row(&self, row: &str, column: Option<usize>, selected: bool, muted: Option<usize>) -> String {
         let cut = column.map_or(row.len(), |c| row.char_indices().nth(c).map_or(row.len(), |(i, _)| i));
         let (head, tail) = row.split_at(cut);
         let mut out = String::new();
@@ -8102,7 +8177,15 @@ impl App {
             out.push_str(&self.palette.paint(Role::User, &run));
         }
         if !tail.is_empty() {
-            out.push_str(&self.palette.paint(if selected { Role::User } else { Role::Thinking }, tail));
+            let head_w = head.chars().count();
+            let split = muted.map_or(tail.len(), |m| tail.char_indices().nth(m.saturating_sub(head_w)).map_or(tail.len(), |(i, _)| i));
+            let (plain, quiet) = tail.split_at(split);
+            if !plain.is_empty() {
+                out.push_str(&self.palette.paint(if selected { Role::User } else { Role::Thinking }, plain));
+            }
+            if !quiet.is_empty() {
+                out.push_str(&self.palette.paint(Role::Thinking, quiet));
+            }
         }
         if selected {
             self.palette.select_styled(&out)

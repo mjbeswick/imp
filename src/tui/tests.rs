@@ -5661,7 +5661,8 @@ fn the_footer_names_the_row_actions() {
     let mut a = picker();
     let frame = strip(&a.frame(100, 24));
     assert!(frame.contains("esc"), "{frame}");
-    assert!(frame.contains("new ctrl+n"), "{frame}");
+    assert!(!frame.contains("new ctrl+n"), "new is still in the footer: {frame}");
+    assert!(frame.contains("current directory ctrl+a"), "{frame}");
     assert!(frame.contains("rename ctrl+r"), "{frame}");
     assert!(frame.contains("delete ctrl+x"), "{frame}");
 }
@@ -8711,8 +8712,8 @@ fn the_footer_bar_lists_the_session_actions_left_then_right() {
     let footer = rows.last().expect("no rows");
     let at = |s: &str| footer.find(s).unwrap_or_else(|| panic!("{s} missing from footer {footer:?}"));
     assert!(footer.trim_start().starts_with("current directory ctrl+a"), "{footer:?}");
-    assert!(at("current directory ctrl+a") < at("new ctrl+n"), "{footer:?}");
-    assert!(at("new ctrl+n") < at("delete ctrl+x"), "{footer:?}");
+    assert!(!footer.contains("new ctrl+n"), "new is still in the footer: {footer:?}");
+    assert!(at("current directory ctrl+a") < at("delete ctrl+x"), "{footer:?}");
     assert!(at("delete ctrl+x") < at("rename ctrl+r"), "{footer:?}");
     assert!(footer.trim_end().ends_with("rename ctrl+r"), "{footer:?}");
     let title = &rows[1];
@@ -9167,4 +9168,123 @@ fn the_at_menu_draws_above_the_composer() {
     a.frame(100, 30);
     let (out, _, _, _) = a.overlay(100, 30).expect("the @ menu draws nothing");
     assert!(strip(&out).contains("src/"), "{out:?}");
+}
+
+#[test]
+fn session_footer_leaves_new_out_and_ctrl_n_still_starts_a_session() {
+    let a = picker();
+    let (out, _, _, _) = a.overlay(100, 30).expect("picker overlay");
+    let footer = overlay_rows(&out).last().cloned().expect("no rows");
+    assert!(footer.contains("current directory ctrl+a"), "{footer:?}");
+    assert!(footer.contains("delete ctrl+x"), "{footer:?}");
+    assert!(footer.contains("rename ctrl+r"), "{footer:?}");
+    assert!(!footer.contains("new ctrl+n"), "new is still in the footer: {footer:?}");
+
+    let mut b = picker();
+    let (tx, rx) = channel();
+    b.handle_key(Key::Ctrl('n'), &tx);
+    assert!(matches!(rx.try_recv(), Ok(Cmd::NewSession)), "Ctrl+N did not start a session from the session picker");
+}
+
+#[test]
+fn the_session_title_row_is_a_search_prompt_with_no_count() {
+    let mut a = app();
+    let dir = scratch("title-prompt");
+    a.sessions_dir = dir.clone();
+    let now = now_secs();
+    for i in 0..25 {
+        saved_session(&dir, &format!("s{i:02}"), &format!("title {i}"), "/work/one", now - i * 60);
+    }
+    a.pending = Some(Pending::Pick(a.session_picker()));
+    let (out, _, _, _) = a.overlay(100, 30).expect("picker overlay");
+    let rows = overlay_rows(&out);
+    let title = rows[1].trim().to_string();
+    assert!(title.starts_with("search sessions"), "the title row is not the search prompt: {title:?}");
+    assert!(title.ends_with("esc"), "esc is not at the right of the title row: {title:?}");
+    assert!(!rows.iter().any(|r| r.contains("sessions ·")), "the old count title is still drawn: {rows:?}");
+    assert!(!title.contains(" of ") && !title.contains('/'), "a count shows in the title row: {title:?}");
+}
+
+/// Save a session record that also names its change, as a newer apply will.
+fn saved_session_in_change(dir: &std::path::Path, id: &str, title: &str, cwd: &str, updated: u64, change: &str) {
+    saved_session(dir, id, title, cwd, updated);
+    let path = dir.join(format!("{id}.json"));
+    let mut v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    v["change"] = change.into();
+    std::fs::write(&path, v.to_string()).unwrap();
+}
+
+#[test]
+fn a_session_row_shows_its_change_name_at_the_right_and_a_row_without_one_shows_nothing() {
+    let mut a = app();
+    let dir = scratch("change-label");
+    a.sessions_dir = dir.clone();
+    let now = now_secs();
+    saved_session_in_change(&dir, "one", "alpha work", "/work/alpha", now, "settings-window-usability");
+    saved_session(&dir, "two", "beta work", "/work/beta", now - 60);
+    a.pending = Some(Pending::Pick(a.session_picker()));
+    let (out, _, _, _) = a.overlay(100, 30).expect("picker overlay");
+    let rows = overlay_rows(&out);
+    let alpha = rows.iter().find(|r| r.contains("alpha work")).expect("no alpha row");
+    assert!(alpha.trim_end().ends_with("settings-window-usability"), "the change name is not at the right: {alpha:?}");
+    let beta = rows.iter().find(|r| r.contains("beta work")).expect("no beta row");
+    assert!(beta.trim_end().ends_with("beta work"), "a row without a change name shows something at the right: {beta:?}");
+    assert!(!beta.contains("settings-window-usability"), "{beta:?}");
+}
+
+#[test]
+fn a_narrow_session_row_drops_its_change_name_before_its_title() {
+    let mut a = app();
+    let dir = scratch("change-narrow");
+    a.sessions_dir = dir.clone();
+    let now = now_secs();
+    saved_session_in_change(&dir, "one", "a long session title that does not fit the box", "/work/alpha", now, "settings-window-usability");
+    a.pending = Some(Pending::Pick(a.session_picker()));
+    // On a wide box the name is there, so the narrow case below really drops it.
+    let (wide, _, _, _) = a.overlay(100, 30).expect("picker overlay");
+    assert!(overlay_rows(&wide).iter().any(|r| r.contains("settings-window-usability")), "no change name on a wide row");
+    let (out, _, _, _) = a.overlay(60, 30).expect("picker overlay");
+    let rows = overlay_rows(&out);
+    let row = rows.iter().find(|r| r.contains("a long session")).expect("the title was cut away");
+    assert!(!row.contains("settings-window-usability"), "the change name stayed on a narrow row: {row:?}");
+}
+
+#[test]
+fn ctrl_x_deletes_the_highlighted_session_after_confirmation_and_ctrl_d_does_not() {
+    let mut a = app();
+    let dir = scratch("ctrl-x-delete");
+    a.sessions_dir = dir.clone();
+    let now = now_secs();
+    saved_session(&dir, "one", "alpha work", "/work/alpha", now);
+    saved_session(&dir, "two", "beta work", "/work/beta", now - 60);
+    a.pending = Some(Pending::Pick(a.session_picker()));
+    let (tx, rx) = channel();
+    a.handle_key(Key::Ctrl('d'), &tx);
+    assert!(a.quit, "Ctrl+D did not exit from the session picker");
+    assert!(!matches!(a.pending, Some(Pending::ConfirmDelete { .. })), "Ctrl+D asked to delete");
+    assert!(rx.try_recv().is_err(), "Ctrl+D sent a command");
+
+    let mut b = app();
+    b.sessions_dir = dir.clone();
+    b.pending = Some(Pending::Pick(b.session_picker()));
+    let (tx, rx) = channel();
+    b.handle_key(Key::Ctrl('x'), &tx);
+    assert!(matches!(&b.pending, Some(Pending::ConfirmDelete { id, .. }) if id == "one"), "Ctrl+X did not ask to delete the highlighted session");
+    assert!(rx.try_recv().is_err(), "Ctrl+X deleted before confirmation");
+    b.handle_key(Key::Char('y'), &tx);
+    assert!(matches!(rx.try_recv(), Ok(Cmd::Delete(id)) if id == "one"), "confirming did not delete the session");
+}
+
+#[test]
+fn the_change_name_is_painted_in_the_muted_slot_even_on_the_highlighted_row() {
+    let mut a = app();
+    let dir = scratch("change-muted");
+    a.sessions_dir = dir.clone();
+    let now = now_secs();
+    saved_session_in_change(&dir, "one", "alpha work", "/work/alpha", now, "settings-window-usability");
+    a.pending = Some(Pending::Pick(a.session_picker()));
+    // The first row is highlighted, so its name must still take the muted slot.
+    let (out, _, _, _) = a.overlay(100, 30).expect("picker overlay");
+    let muted = a.palette.paint(Role::Thinking, "settings-window-usability");
+    assert!(out.contains(&muted), "the change name is not in the muted slot: {out:?}");
 }

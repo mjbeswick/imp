@@ -410,6 +410,9 @@ pub struct Meta {
     pub waiting: bool,
     /// A reply finished and the session has not been viewed since.
     pub unread: bool,
+    /// The OpenSpec change this session works on, if it names one. Older
+    /// records have no such field and read as `None`.
+    pub change: Option<String>,
 }
 
 /// A goal as the session file keeps it. The agent restores it as paused.
@@ -447,6 +450,7 @@ impl Log {
             goal: None,
             waiting: false,
             unread: false,
+            change: None,
         });
         log
     }
@@ -484,6 +488,8 @@ impl Log {
                 // Files saved before the marks existed have no such fields: both read as false.
                 waiting: v["waiting"].as_bool().unwrap_or(false),
                 unread: v["unread"].as_bool().unwrap_or(false),
+                // Records saved before the change name existed have no such field.
+                change: v["change"].as_str().map(str::to_string),
             })
             .unwrap_or(Meta {
                 id: self.id.clone(),
@@ -495,6 +501,7 @@ impl Log {
                 goal: None,
                 waiting: false,
                 unread: false,
+                change: None,
             })
     }
 
@@ -552,6 +559,7 @@ impl Log {
             })),
             "waiting": meta.waiting,
             "unread": meta.unread,
+            "change": meta.change,
         });
         let _ = std::fs::write(&self.meta_path, v.to_string());
     }
@@ -1374,7 +1382,28 @@ mod session_tests {
             goal: None,
             waiting: false,
             unread: false,
+            change: None,
         }
+    }
+
+    #[test]
+    fn a_session_record_without_a_change_name_loads_and_keeps_one_it_has() {
+        let dir = std::env::temp_dir().join(format!("imp-change-name-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // An older record has no `change` field; a newer one names its change.
+        std::fs::write(dir.join("old.json"), r#"{"id":"old","title":"t","cwd":"/w","model":"m","messages":1,"updated":5}"#).unwrap();
+        std::fs::write(dir.join("old.jsonl"), "").unwrap();
+        std::fs::write(dir.join("new.json"), r#"{"id":"new","title":"t","cwd":"/w","model":"m","messages":1,"updated":6,"change":"settings-window-usability"}"#).unwrap();
+        std::fs::write(dir.join("new.jsonl"), "").unwrap();
+        let old = Log::open(&dir, "old").unwrap();
+        let new = Log::open(&dir, "new").unwrap();
+        assert_eq!(old.meta().change, None, "an older record should have no change name");
+        assert_eq!(new.meta().change.as_deref(), Some("settings-window-usability"));
+        // Rewriting the record keeps the change name.
+        new.write_meta(&Meta { title: "renamed".into(), ..new.meta() });
+        assert_eq!(new.meta().change.as_deref(), Some("settings-window-usability"), "a rewrite dropped the change name");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
