@@ -716,6 +716,12 @@ impl Palette {
     }
 }
 
+/// The slot a shell draft's bar and footer name take, whichever agent is active.
+/// Success: distinct from the agent accents and from yolo's error red.
+fn shell_slot() -> crate::theme::Slot {
+    crate::theme::Slot::Success
+}
+
 /// The theme slot an agent colour name stands for. A name is one of
 /// `store::COLOURS`; anything else reads as the accent. The theme has no info
 /// slot (`Role::Info` paints the accent), so `info` takes the code slot, the
@@ -8672,19 +8678,27 @@ impl App {
         format!("{bar}{painted}")
     }
 
-    /// The thin bar at the input's left edge, in the active agent's colour;
-    /// in yolo, the error colour (`Yolo shows in colour`).
+    /// The thin bar at the input's left edge, in the colour `accent_slot` gives
+    /// (yolo's error colour, the shell draft's success, or the agent's).
     fn bar(&self) -> String {
         self.bar_paint("▏")
     }
 
-    /// Text in the bar's colour: the error colour in yolo, where the mode shows
-    /// by colour alone, and otherwise the active agent's colour.
+    /// Text in the bar's colour: see `accent_slot`.
     fn bar_paint(&self, text: &str) -> String {
+        self.palette.paint_slot(self.accent_slot(), text)
+    }
+
+    /// The slot of the composer bar, its bottom edge, and the footer's agent
+    /// name. Yolo is the error slot and a shell draft the success slot, whichever
+    /// agent is active; yolo wins over a shell draft. Otherwise the next agent's colour.
+    fn accent_slot(&self) -> crate::theme::Slot {
         if self.yolo() {
-            self.palette.paint(Role::Error, text)
+            crate::theme::Slot::Error
+        } else if self.input.starts_with('!') {
+            shell_slot()
         } else {
-            self.palette.paint_slot(self.agent_slot(), text)
+            self.agent_slot()
         }
     }
 
@@ -8722,7 +8736,7 @@ impl App {
         let sep = self.palette.paint(Role::Thinking, " · ");
         format!(
             "{} {}{sep}{} {}{sep}{}",
-            self.palette.paint_slot(self.agent_slot(), &agent),
+            self.palette.paint_slot(self.accent_slot(), &agent),
             self.palette.paint(Role::Assistant, mode),
             self.palette.paint(Role::Assistant, &model),
             self.palette.paint(Role::Thinking, &provider),

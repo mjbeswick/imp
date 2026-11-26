@@ -8627,6 +8627,66 @@ fn the_agent_picker_names_each_agent_in_its_colour() {
     assert!(row.contains(&format!("{tool}   reviewer")), "reviewer is not in the tool colour: {row:?}");
 }
 
+/// A composer with `build` in the tool colour, so the agent colour differs from every fixed one.
+fn tool_build_app(input: &str) -> App {
+    let mut a = colour_app();
+    a.agent = "build".into();
+    a.agent_colours = vec![("build".into(), "tool".into())];
+    a.input = input.into();
+    a.cursor = input.len();
+    a
+}
+
+#[test]
+fn a_shell_draft_uses_the_success_colour_whichever_agent_is_active() {
+    let mut a = tool_build_app("!ls");
+    let frame = a.frame(60, 14);
+    let rows: Vec<&str> = frame.split("\r\n").collect();
+    let at = rows.iter().position(|r| strip(r).starts_with("▏ ls")).expect("no shell row");
+    // The bar is success, not the agent's tool colour.
+    assert!(rows[at].contains(&a.palette.paint_slot(Slot::Success, "▏ ")), "the shell bar is not success: {:?}", rows[at]);
+    assert!(!rows[at].contains(&a.palette.paint_slot(Slot::Tool, "▏ ")), "the shell bar kept the agent colour: {:?}", rows[at]);
+    // The footer names the shell in success, and the edge bar matches.
+    assert!(rows[at + 2].contains(&a.palette.paint_slot(Slot::Success, "Shell")), "the footer is not success: {:?}", rows[at + 2]);
+    assert!(rows[at + 3].starts_with(&a.palette.paint_slot(Slot::Success, "▏")), "the edge bar is not success: {:?}", rows[at + 3]);
+}
+
+#[test]
+fn yolo_uses_the_error_colour_whichever_agent_is_active() {
+    let mut a = tool_build_app("hello");
+    a.cfg.set_permissions(crate::config::Permissions::Yolo);
+    let frame = a.frame(60, 14);
+    let rows: Vec<&str> = frame.split("\r\n").collect();
+    let at = rows.iter().position(|r| strip(r).starts_with("▏ hello")).expect("no yolo row");
+    assert!(rows[at].contains(&a.palette.paint_slot(Slot::Error, "▏ ")), "the yolo bar is not error: {:?}", rows[at]);
+    assert!(!rows[at].contains(&a.palette.paint_slot(Slot::Tool, "▏ ")), "the yolo bar kept the agent colour: {:?}", rows[at]);
+    // The footer names the agent in the error colour, not its own.
+    assert!(rows[at + 2].contains(&a.palette.paint_slot(Slot::Error, "Build")), "the yolo footer is not error: {:?}", rows[at + 2]);
+    assert!(rows[at + 3].starts_with(&a.palette.paint_slot(Slot::Error, "▏")), "the yolo edge bar is not error: {:?}", rows[at + 3]);
+}
+
+#[test]
+fn yolo_wins_over_a_shell_draft() {
+    let mut a = tool_build_app("!ls");
+    a.cfg.set_permissions(crate::config::Permissions::Yolo);
+    let frame = a.frame(60, 14);
+    let rows: Vec<&str> = frame.split("\r\n").collect();
+    let at = rows.iter().position(|r| strip(r).starts_with("▏ ls")).expect("no shell row");
+    assert!(rows[at].contains(&a.palette.paint_slot(Slot::Error, "▏ ")), "yolo did not win over the shell draft: {:?}", rows[at]);
+    assert!(rows[at + 2].contains(&a.palette.paint_slot(Slot::Error, "Shell")), "the footer is not error: {:?}", rows[at + 2]);
+}
+
+#[test]
+fn normal_mode_keeps_the_agent_colour_on_the_bar_edge_and_footer() {
+    let mut a = tool_build_app("hello");
+    let frame = a.frame(60, 14);
+    let rows: Vec<&str> = frame.split("\r\n").collect();
+    let at = rows.iter().position(|r| strip(r).starts_with("▏ hello")).expect("no text row");
+    assert!(rows[at].contains(&a.palette.paint_slot(Slot::Tool, "▏ ")), "the bar is not the agent colour: {:?}", rows[at]);
+    assert!(rows[at + 2].contains(&a.palette.paint_slot(Slot::Tool, "Build")), "the footer name is not the agent colour: {:?}", rows[at + 2]);
+    assert!(rows[at + 3].starts_with(&a.palette.paint_slot(Slot::Tool, "▏")), "the edge bar is not the agent colour: {:?}", rows[at + 3]);
+}
+
 #[test]
 fn the_footer_names_the_agent_mode_model_provider_and_effort() {
     let mut a = colour_app();
