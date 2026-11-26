@@ -13,7 +13,7 @@
 
 ## 2. Implementation
 
-- [ ] 2.1 Add the `mcp` config section, its `transport` field, and its loader (`src/config.rs`).
+- [x] 2.1 Add the `mcp` config section, its `transport` field, and its loader (`src/config.rs`).
 - [ ] 2.2 Write the JSON-RPC client over stdio with the handshake, `tools/list`, and `tools/call` (new module).
 - [ ] 2.3 Add the remote transport over `src/http.rs`: POST, the event-stream reader, the session id header, and the best-effort `DELETE`. Extend the wrapper with a response header callback.
 - [ ] 2.4 Enforce the HTTPS and loopback rule, no redirects, and the environment-only credentials.
