@@ -2779,8 +2779,18 @@ impl Picker {
             PickKind::Dir => browse_items(&self.current, &self.current, Listing::Dirs),
             PickKind::Image => browse_items(&self.current, &self.root, Listing::Images),
             PickKind::Mention => {
-                let mut items = if self.current == self.root { self.skills.clone() } else { Vec::new() };
-                items.extend(browse_items(&self.current, &self.root, Listing::Paths));
+                let at_root = self.current == self.root;
+                let mut items = if at_root { self.skills.clone() } else { Vec::new() };
+                items.extend(browse_items(&self.current, &self.mention_bound(), Listing::Paths));
+                // The row that climbs one level sits last, so Enter still picks the first skill.
+                if let (true, Some(up)) = (at_root, self.root.parent()) {
+                    items.push(PickItem {
+                        label: "../".into(),
+                        value: up.display().to_string(),
+                        actions: Vec::new(),
+                        desc: String::new(),
+                    });
+                }
                 items
             }
             _ => Vec::new(),
@@ -2807,24 +2817,47 @@ impl Picker {
     }
 
     /// Move one directory up. A directory browser may climb above the session
-    /// root; the image browser stays inside it.
+    /// root; the image browser stays inside it; an `@` menu reaches one level
+    /// above the root and no higher.
     fn parent(&mut self) -> bool {
-        if self.current == self.root && self.kind != PickKind::Dir {
-            return false;
-        }
         let Some(parent) = self.current.parent() else {
             return false;
         };
         let parent = parent
             .canonicalize()
             .unwrap_or_else(|_| parent.to_path_buf());
-        self.current = if self.kind == PickKind::Dir || parent.starts_with(&self.root) {
-            parent
-        } else {
-            self.root.clone()
+        let allowed = match self.kind {
+            PickKind::Dir => true,
+            PickKind::Mention => self.root.parent().is_some_and(|up| parent.starts_with(up)),
+            _ => parent.starts_with(&self.root),
         };
+        if !allowed {
+            return false;
+        }
+        self.current = parent;
         self.reload();
         true
+    }
+
+    /// The folder an `@` listing reads and the root its entries must stay under:
+    /// the session root, or one level above it for a folder outside the root.
+    fn mention_bound(&self) -> std::path::PathBuf {
+        if self.current.starts_with(&self.root) {
+            return self.root.clone();
+        }
+        self.root.parent().map_or_else(|| self.root.clone(), std::path::Path::to_path_buf)
+    }
+
+    /// Point an `@` menu at the folder a typed `..` path names. A path that
+    /// leaves the reach names nothing, so the listing stays where it is.
+    fn go_to(&mut self, typed: &str) {
+        let Some(path) = mention_dir(&self.root, typed) else {
+            return;
+        };
+        if path != self.current {
+            self.current = path;
+            self.reload();
+        }
     }
 
     /// Indices of the items matching the filter, prefix matches first. A day
@@ -2979,11 +3012,55 @@ fn mention_text(picker: &Picker, choice: &PickItem) -> String {
     }
     let path = std::path::Path::new(&choice.value);
     let rel = path.strip_prefix(&picker.root).unwrap_or(path).display().to_string();
+    if rel.is_empty() {
+        // The session root itself, listed one level up.
+        return "./".into();
+    }
     if choice.label.ends_with('/') {
         format!("{rel}/")
     } else {
         rel
     }
+}
+
+/// The directory and the filter a typed `@` path names, when the path climbs
+/// with `..`. Other text filters the listing as it always has.
+fn mention_climb(text: &str) -> Option<(&str, &str)> {
+    if !text.split('/').any(|part| part == "..") {
+        return None;
+    }
+    if text == ".." || text.ends_with("/..") {
+        return Some((text, ""));
+    }
+    let slash = text.rfind('/')?;
+    Some((&text[..slash], &text[slash + 1..]))
+}
+
+/// The folder a typed `..` path names, from the session root. It must exist and
+/// lie under the parent of the root, which is the furthest an `@` menu reaches.
+fn mention_dir(root: &std::path::Path, typed: &str) -> Option<std::path::PathBuf> {
+    let up = root.parent()?;
+    let mut path = root.to_path_buf();
+    for part in typed.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                path.pop();
+            }
+            name => path.push(name),
+        }
+    }
+    let path = path.canonicalize().ok()?;
+    (path.starts_with(up) && path.is_dir()).then_some(path)
+}
+
+/// A path outside the session root, named from the parent of the root.
+fn outside_name(picker: &Picker, choice: &PickItem) -> String {
+    let reach = picker.root.parent().unwrap_or(&picker.root);
+    let path = std::path::Path::new(&choice.value);
+    let rel = path.strip_prefix(reach).unwrap_or(path).display().to_string();
+    let slash = if choice.label.ends_with('/') { "/" } else { "" };
+    format!("../{rel}{slash}")
 }
 
 /// What a browser lists: folders only, folders and images, or folders and
@@ -4912,7 +4989,22 @@ impl App {
                 Some(picker) if picker.at == Some(at) => picker,
                 _ => self.mention_picker(at),
             };
-            picker.filter = filter;
+            let climbed = mention_climb(&filter).map(|(dir, name)| (dir.to_string(), name.to_string()));
+            match climbed {
+                Some((dir, name)) => {
+                    picker.go_to(&dir);
+                    picker.filter = name;
+                }
+                None => {
+                    // Text without a climb is a search of the session root, so a
+                    // listing left above the root goes back to it.
+                    if !picker.current.starts_with(&picker.root) {
+                        picker.current = picker.root.clone();
+                        picker.reload();
+                    }
+                    picker.filter = filter;
+                }
+            }
             picker.reset();
             self.pending = Some(Pending::Pick(picker));
         }
@@ -6589,6 +6681,15 @@ impl App {
                             (Key::Right | Key::Tab, Some(c)) if folder => {
                                 picker.current = std::path::PathBuf::from(&c.value);
                                 picker.reload();
+                            }
+                            // The `../` row climbs to the parent of the root, and inserts nothing.
+                            (Key::Enter, Some(c)) if c.label == "../" => {
+                                picker.current = std::path::PathBuf::from(&c.value);
+                                picker.reload();
+                            }
+                            (Key::Enter | Key::Tab, Some(c)) if !is_mention_skill(&picker, &c) && !std::path::Path::new(&c.value).starts_with(&picker.root) => {
+                                let line = format!("{} is outside the session root {}", outside_name(&picker, &c), self.root.display());
+                                self.push(Role::Error, line);
                             }
                             (Key::Enter | Key::Tab, Some(c)) => {
                                 let text = mention_text(&picker, &c);

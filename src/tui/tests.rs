@@ -9191,6 +9191,106 @@ fn right_opens_a_folder_without_inserting_and_left_goes_up() {
     assert_eq!(a.input, "@", "Left inserted something");
 }
 
+/// A session root one folder down from its parent, which holds a folder, a file,
+/// a hidden file, and a hidden folder. Returns the session root.
+fn parent_fixture(tag: &str) -> std::path::PathBuf {
+    let shop = scratch(tag).join("shop");
+    std::fs::create_dir_all(shop.join("src")).unwrap();
+    std::fs::create_dir_all(shop.join("docs")).unwrap();
+    std::fs::create_dir_all(shop.join(".config")).unwrap();
+    std::fs::write(shop.join("src").join("main.rs"), "fn main() {}").unwrap();
+    std::fs::write(shop.join("README.md"), "readme").unwrap();
+    std::fs::write(shop.join(".env"), "HIDDEN=1").unwrap();
+    shop.join("src")
+}
+
+#[test]
+fn at_slash_dot_dot_lists_the_parent_of_the_root() {
+    let mut a = app_at(parent_fixture("at-parent-list"));
+    let (tx, _rx) = channel();
+    type_keys(&mut a, &tx, "@/..");
+    let labels = shown_labels(&a);
+    assert!(labels.iter().any(|l| l == "README.md"), "the parent's file is not listed: {labels:?}");
+    assert!(labels.iter().any(|l| l == "docs/"), "the parent's folder is not listed: {labels:?}");
+    assert!(labels.iter().any(|l| l == ".config/"), "a hidden folder in the parent was not listed: {labels:?}");
+    assert!(!labels.iter().any(|l| l == ".env"), "a hidden file in the parent was listed: {labels:?}");
+}
+
+#[test]
+fn the_parent_row_at_the_root_lists_the_parent() {
+    let root = parent_fixture("at-parent-row");
+    let mut a = app_at(root.clone());
+    let (tx, _rx) = channel();
+    type_keys(&mut a, &tx, "@");
+    highlight(&mut a, &tx, "../");
+    a.handle_key(Key::Enter, &tx);
+    let parent = root.parent().unwrap().canonicalize().unwrap();
+    assert_eq!(open_picker(&a).current, parent, "the ../ row did not open the parent");
+    assert!(shown_labels(&a).iter().any(|l| l == "README.md"), "the parent's file is not listed");
+    assert_eq!(a.input, "@", "the ../ row inserted something");
+}
+
+#[test]
+fn at_slash_dot_dot_slash_dot_dot_lists_nothing_above_the_parent() {
+    let root = parent_fixture("at-parent-top");
+    let grandparent = root.parent().unwrap().parent().unwrap().canonicalize().unwrap();
+    let mut a = app_at(root);
+    let (tx, _rx) = channel();
+    type_keys(&mut a, &tx, "@/../..");
+    assert_ne!(open_picker(&a).current, grandparent, "the listing went above the parent");
+    assert!(!shown_labels(&a).iter().any(|l| l == "shop/"), "an entry above the parent was listed");
+}
+
+#[test]
+fn choosing_a_path_outside_the_root_inserts_nothing_and_names_the_root() {
+    let root = parent_fixture("at-parent-insert");
+    let mut a = app_at(root.clone());
+    let (tx, _rx) = channel();
+    type_keys(&mut a, &tx, "@/..");
+    highlight(&mut a, &tx, "README.md");
+    a.handle_key(Key::Enter, &tx);
+    assert_eq!(a.input, "@/..", "a path outside the root was inserted");
+    assert!(a.pending.is_some(), "the menu closed");
+    let line = a.entries.last().unwrap().text.clone();
+    assert!(line.contains("outside the session root"), "{line}");
+    assert!(line.contains(&root.display().to_string()), "the line does not name the root: {line}");
+}
+
+#[test]
+fn deleting_the_climb_returns_the_menu_to_the_root() {
+    let mut a = app_at(parent_fixture("at-parent-back"));
+    let (tx, _rx) = channel();
+    type_keys(&mut a, &tx, "@/..");
+    assert!(shown_labels(&a).iter().any(|l| l == "README.md"), "the climb did not list the parent");
+    for _ in 0..3 {
+        a.handle_key(Key::Backspace, &tx);
+    }
+    assert_eq!(a.input, "@");
+    let labels = shown_labels(&a);
+    assert!(labels.iter().any(|l| l == "main.rs"), "the root's listing is not back: {labels:?}");
+    assert!(!labels.iter().any(|l| l == "README.md"), "the menu still lists the parent: {labels:?}");
+}
+
+#[test]
+fn choosing_the_session_root_from_the_parent_inserts_dot_slash() {
+    let mut a = app_at(parent_fixture("at-parent-self"));
+    let (tx, _rx) = channel();
+    type_keys(&mut a, &tx, "@/..");
+    highlight(&mut a, &tx, "src/");
+    a.handle_key(Key::Enter, &tx);
+    assert_eq!(a.input, "@./ ", "the session root inserted a bare slash");
+}
+
+#[test]
+fn choosing_a_path_inside_the_root_still_inserts_it() {
+    let mut a = app_at(parent_fixture("at-parent-inside"));
+    let (tx, _rx) = channel();
+    type_keys(&mut a, &tx, "@");
+    highlight(&mut a, &tx, "main.rs");
+    a.handle_key(Key::Enter, &tx);
+    assert_eq!(a.input, "@main.rs ");
+}
+
 #[test]
 fn a_message_with_a_path_is_sent_as_typed() {
     let mut a = app_at(mention_root("at-send"));
