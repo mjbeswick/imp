@@ -8,9 +8,9 @@
 
 ## 2. Implementation
 
-- [ ] 2.1 Paint picker label, description, title, filter, and marker runs with `Palette::paint` roles in `picker_row`, `boxed`, and the overlay (`src/tui.rs`).
-- [ ] 2.2 Hide the cursor while the filter is empty; show it on the first character (`overlay`).
-- [ ] 2.3 Adjust any theme whose text or muted colour fails the contrast check, one row per theme in `src/theme.rs`, and list each change in the commit message.
+- [x] 2.1 Paint picker label, description, title, filter, and marker runs with `Palette::paint` roles in `picker_row`, `boxed`, and the overlay (`src/tui.rs`).
+- [x] 2.2 Hide the cursor while the filter is empty; show it on the first character (`overlay`).
+- [x] 2.3 Adjust any theme whose text or muted colour fails the contrast check, one row per theme in `src/theme.rs`, and list each change in the commit message.
 
 ## 3. Existing tests and validation
 
