@@ -13,7 +13,7 @@
 
 ## 3. Existing tests and validation
 
-- [ ] 3.1 Update any test that expects `@` to be plain text in the composer.
-- [ ] 3.2 Run `cargo test`, `openspec validate --all --strict`, and `./scripts/size.sh`.
+- [x] 3.1 Update any test that expects `@` to be plain text in the composer.
+- [x] 3.2 Run `cargo test`, `openspec validate --all --strict`, and `./scripts/size.sh`.
 - [ ] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
 - [ ] 3.4 Check `@` in a real terminal with a skill and a folder, and record the result in design.md.
