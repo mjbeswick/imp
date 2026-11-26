@@ -26,6 +26,16 @@ Citations are to `main` at `0511dc47`.
    `▀` strip or edge row is drawn below it, and the status row sits directly under the box. The `fill_strip`
    helper is removed. Judgement call: the box fill replaces the edge, as the screenshot shows. Cost if wrong: a
    visible gap or a missing edge under the box, fixed by restoring one row after `prompt_box`.
+9. **Half row (reverses note 8's no-edge decision).** One row of `▀` (U+2580, upper half block) is drawn
+   directly below the footer and above the status row, across the full width. Its foreground is the panel fill
+   colour and its background is the window background, so the fill occupies the row's top half and the box
+   extends by half a row. The row carries no `┃` bar, so the bar ends at the footer row, and it is not a
+   filled block row. The composer is one row taller, and the input budget is unchanged. Judgement call:
+   `▀` over `▄` (U+2584, lower half block), because `▀` with the fill as its foreground puts the fill in the
+   row's top half, directly under the footer; `▄` would leave a gap of window colour beside the footer. Cost if
+   wrong: the glyph changes in one place, `half_row` in `src/tui.rs`. Judgement call: the fill is the
+   foreground, not the background, so the row's bottom half shows the window colour. Cost if wrong: the row
+   reads as a stripe under the box rather than an extension, and the colours swap.
 2. **Heavy bar.** `┃` (U+2503, heavy vertical) replaces `▏` (U+258F), which replaced `▌`. The user chose the heavy
    vertical over the thin block. Judgement call: `┃` is one cell wide, the same as `▏`, so the bar's gap and the
    input's column do not move. Cost if wrong: a glyph change in one place, `bar_paint` in `src/tui.rs`.

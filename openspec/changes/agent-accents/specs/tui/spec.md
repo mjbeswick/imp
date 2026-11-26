@@ -16,9 +16,9 @@ The system SHALL draw the composer as one full-width block filled with the compo
 - **WHEN** the block holds the input, the blank rows, and the footer row, and neither yolo nor a shell draft is active
 - **THEN** the heavy bar `┃` is drawn on every block row in the active agent's colour, one cell wide, with the input in the same column as before the change
 
-#### Scenario: No separate row below the block
+#### Scenario: Half row below the footer
 - **WHEN** the block is drawn
-- **THEN** no row is drawn between the block's footer row and the status row, so the status row directly follows the block
+- **THEN** the half row of the next requirement sits directly below the footer row, and the status row directly follows the half row
 
 ## ADDED Requirements
 
@@ -41,3 +41,19 @@ The system SHALL paint the composer's thin bar and the footer's agent name in th
 #### Scenario: Normal mode keeps the agent colour
 - **WHEN** the live mode is not `yolo` and the input does not begin with `!`
 - **THEN** the composer bar and the footer agent name are in the active agent's colour
+
+### Requirement: The composer ends in a half row
+
+The system SHALL draw one row directly below the composer's footer row and above the status row, filled across the full width with `▀` (U+2580, upper half block) in the panel fill colour as the foreground, on the window background. The half row SHALL carry no bar, SHALL not count as a filled block row, and SHALL make the composer one row taller than before.
+
+#### Scenario: Half row directly below the footer
+- **WHEN** the composer block is drawn at any width
+- **THEN** the half row sits directly below the footer row, and the status row directly follows the half row
+
+#### Scenario: Half row glyph and colours
+- **WHEN** the half row is drawn
+- **THEN** every column holds `▀`, its foreground is the panel fill colour, and its background is the window background, not the panel fill
+
+#### Scenario: No bar on the half row
+- **WHEN** the half row is drawn in any mode
+- **THEN** no `┃` bar is drawn on it, and the heavy bar still starts every block row above it

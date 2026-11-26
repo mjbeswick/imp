@@ -30,3 +30,8 @@
 
 - [x] 4.1 Test: the composer bar is `┃` (U+2503) on every composer box row, one cell wide, in the active agent's colour, and the input stays in its column. The test asserts `┃` on the bar rows in `src/tui/tests.rs` and fails before the change.
 - [x] 4.2 Implement: `bar_paint` and `bar_row` in `src/tui.rs` draw `┃` in place of `▏`, and the composer rows that start with the bar use `┃`. Verify with `cargo test` and tmux.
+
+## 5. Half row below the box
+
+- [ ] 5.1 Test: directly below the footer and above the status row there is one row of `▀` (U+2580) on every column, its foreground is the panel fill colour and its background is not the panel fill, no `┃` bar is on it, and every box row above it keeps the fill and the heavy bar. Confirm it fails before the change.
+- [ ] 5.2 Implement: `half_row` in `src/tui.rs` is added to the composer after `prompt_box` and before the status row, so the composer grows by one row. Verify with `cargo test` and a tmux capture at 80 by 24.
