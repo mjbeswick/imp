@@ -11,7 +11,7 @@
 ## 2. Implementation
 
 - [x] 2.1 Allow the `@` menu's listing one level above the session root, and add the `../` row at the root (`src/tui.rs`).
-- [ ] 2.2 Refuse insertion outside the session root with the one-line message, using the canonical path check.
+- [x] 2.2 Refuse insertion outside the session root with the one-line message, using the canonical path check.
 
 ## 3. Existing tests and validation
 
