@@ -1,0 +1,38 @@
+## ADDED Requirements
+
+### Requirement: Typing @ opens a menu of skills and paths
+
+The system SHALL open a menu above the composer when `@` is typed at the start of the input or after a space, SHALL list the skills first and then the files and folders under the session root, and SHALL filter the list by the text typed after the `@`.
+
+#### Scenario: Open the menu
+- **WHEN** the user types `@` after a space in the composer
+- **THEN** the menu opens above the composer listing skills, then files and folders
+
+#### Scenario: Filter
+- **WHEN** the user types `@rev` after a space
+- **THEN** only skills and paths whose names contain `rev` remain
+
+
+### Requirement: A menu choice inserts a reference
+
+The system SHALL insert `@<skill-name>` for a skill and `@<path>` for a file when the user presses Tab or Enter, SHALL open a folder in the menu on Right or Tab and go to the parent on Left, and SHALL send the message as typed without attaching any content.
+
+#### Scenario: Insert a skill
+- **WHEN** the user highlights the skill `review` and presses Enter
+- **THEN** the composer holds `@review ` and the menu closes
+
+#### Scenario: Insert a file
+- **WHEN** the user highlights `src/tui.rs` and presses Tab
+- **THEN** the composer holds `@src/tui.rs ` and the menu closes
+
+#### Scenario: Open a folder
+- **WHEN** the user highlights `src/` and presses Right
+- **THEN** the menu lists the contents of `src/` and nothing is inserted
+
+#### Scenario: At inside a word
+- **WHEN** the user types an `@` inside a word, such as in an email address
+- **THEN** no menu opens
+
+#### Scenario: Sent as typed
+- **WHEN** the user sends a message with `@src/tui.rs` in it
+- **THEN** the message text is sent unchanged and no file content is attached

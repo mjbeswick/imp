@@ -1,0 +1,19 @@
+# Tasks
+
+## 1. Tests first
+
+- [ ] 1.1 Test: `@` after a space or at the start opens the menu with skills first, then files and folders; `@` inside a word does not. Confirm it fails before the change.
+- [ ] 1.2 Test: the filter after `@` narrows the list; Enter or Tab inserts `@name` or `@path` with a trailing space and closes the menu. Confirm it fails before the change.
+- [ ] 1.3 Test: Right or Tab opens a folder; Left goes up; a sent message with `@path` is sent unchanged with no attachment. Confirm it fails before the change.
+
+## 2. Implementation
+
+- [ ] 2.1 Open the `@` menu from the composer and build its rows from skills and the directory listing (`src/tui.rs`, `src/store.rs`).
+- [ ] 2.2 Insert the reference on Tab or Enter, and handle folder navigation (`src/tui.rs`).
+
+## 3. Existing tests and validation
+
+- [ ] 3.1 Update any test that expects `@` to be plain text in the composer.
+- [ ] 3.2 Run `cargo test`, `openspec validate --all --strict`, and `./scripts/size.sh`.
+- [ ] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
+- [ ] 3.4 Check `@` in a real terminal with a skill and a folder, and record the result in design.md.
