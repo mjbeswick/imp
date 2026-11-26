@@ -4326,11 +4326,11 @@ fn command_rows_show_aligned_descriptions() {
         desc_col(&help, "show the commands"),
         "descriptions are not aligned:\n{compact}\n{help}"
     );
-    assert!(help.contains("▎  /help"), "no accent bar: {help}");
+    assert!(help.contains("▎/help"), "no accent bar, or a gutter before the name: {help}");
 }
 
 #[test]
-fn the_highlighted_command_description_wraps() {
+fn the_highlighted_command_description_is_cut_on_one_line() {
     let mut picker = Picker::new("commands", command_items(&[]), PickKind::Command);
     let at = picker
         .items
@@ -4339,29 +4339,24 @@ fn the_highlighted_command_description_wraps() {
         .expect("/goal");
     picker.index = at;
     picker.offset = at;
+    // Even with room for a second line, the highlighted row takes one line.
     let lines = picker_lines(&picker, &picker.matches(), 8, 46, true);
     let row: Vec<&String> = lines
         .iter()
         .filter(|(_, i, _)| *i == at)
         .map(|(l, _, _)| l)
         .collect();
-    assert_eq!(row.len(), 2, "{row:?}");
-    assert!(row[1].contains("off to stop"), "description cut: {:?}", row[1]);
-    assert_eq!(
-        row[1].chars().take_while(|c| *c == ' ').count(),
-        17,
-        "no hanging indent: {:?}",
-        row[1]
-    );
-    // The box holds eight lines: the highlighted item's second line takes the
-    // row of the item at the bottom, so seven items show.
+    assert_eq!(row.len(), 1, "{row:?}");
+    assert!(row[0].ends_with('…') && !row[0].contains("off to stop"), "{:?}", row[0]);
+    assert!(row[0].chars().count() <= 46, "{:?}", row[0]);
+    // Every row is one line, so the box shows eight items.
     assert_eq!(lines.len(), 8, "the box height changed: {lines:?}");
     let shown: std::collections::BTreeSet<usize> = lines.iter().map(|l| l.1).collect();
-    assert_eq!(shown.len(), 7, "the wrapped row did not take a row: {lines:?}");
+    assert_eq!(shown.len(), 8, "a row took a second line: {lines:?}");
 }
 
 #[test]
-fn a_description_too_long_for_two_lines_ends_in_an_ellipsis() {
+fn a_description_too_long_for_the_row_is_cut_on_one_line() {
     let mut picker = Picker::new("commands", command_items(&[]), PickKind::Command);
     let at = picker
         .items
@@ -4370,8 +4365,8 @@ fn a_description_too_long_for_two_lines_ends_in_an_ellipsis() {
         .expect("/goal");
     picker.index = at;
     let row = picker_row(&picker, at, at, 38, true);
-    assert_eq!(row.len(), 2, "{row:?}");
-    assert!(row[1].ends_with('…'), "{:?}", row[1]);
+    assert_eq!(row.len(), 1, "{row:?}");
+    assert!(row[0].ends_with('…'), "{:?}", row[0]);
     assert!(
         row.iter().all(|l| l.chars().count() <= 38),
         "a line is wider than the box: {row:?}"
@@ -4379,7 +4374,7 @@ fn a_description_too_long_for_two_lines_ends_in_an_ellipsis() {
 }
 
 #[test]
-fn the_command_picker_shows_the_whole_description() {
+fn the_command_picker_cuts_the_description_on_one_line() {
     let mut a = app();
     let (tx, _cmds) = channel();
     for c in "/goal".chars() {
@@ -4387,8 +4382,9 @@ fn the_command_picker_shows_the_whole_description() {
     }
     let frame = strip(&a.frame(60, 20));
     assert!(frame.contains("/goal"), "no command row: {frame:?}");
-    // The highlighted row wraps its description; every word is drawn.
-    assert!(frame.contains("off to") && frame.contains("stop"), "description cut: {frame:?}");
+    // The highlighted row cuts its description with … and never wraps it.
+    assert!(frame.contains("keep working") && frame.contains('…'), "no cut description: {frame:?}");
+    assert!(!frame.contains("off to stop"), "the description wrapped: {frame:?}");
 }
 
 #[test]
@@ -4411,7 +4407,7 @@ fn a_short_screen_cuts_the_description_on_one_line() {
 }
 
 #[test]
-fn a_wrapped_line_carries_the_same_click_target() {
+fn a_cut_menu_row_has_one_click_target() {
     let mut a = app();
     let (tx, _cmds) = channel();
     for c in "/goal".chars() {
@@ -4426,8 +4422,7 @@ fn a_wrapped_line_carries_the_same_click_target() {
             _ => None,
         })
         .collect();
-    assert_eq!(hits.len(), 2, "the second line has no target: {:?}", a.targets);
-    assert_eq!(hits[1], hits[0] + 1, "{hits:?}");
+    assert_eq!(hits.len(), 1, "the row has more than one target: {:?}", a.targets);
 }
 
 #[test]
@@ -8720,12 +8715,12 @@ fn the_command_menu_draws_rails_no_gap_and_an_accent_highlight() {
     assert!(!out.contains('╭') && !out.contains('╰') && !out.contains('─'), "the menu has a top or bottom edge");
     // The highlighted row's name is in the accent colour.
     let lit = rows.iter().find(|r| r.contains('▎')).expect("no highlighted row");
-    let name: String = lit.split_once('▎').expect("marker").1.chars().skip(2).take_while(|c| !c.is_whitespace()).collect();
+    let name: String = lit.split_once('▎').expect("marker").1.chars().take_while(|c| !c.is_whitespace()).collect();
     assert!(name.starts_with('/'), "{lit:?}");
     let (user, info) = (open_sgr(&a.palette, Role::User), open_sgr(&a.palette, Role::Info));
     assert!(!user.is_empty() && user != info, "the text and accent colours must differ: {user:?} {info:?}");
     assert!(out.contains(&format!("{info}▎")), "the highlight's bar is not in the accent colour: {lit:?}");
-    assert!(out.contains(&format!("{user}  {name}")), "the highlighted name is not in the text colour: {name:?}");
+    assert!(out.contains(&format!("{user}{name}")), "the highlighted name is not in the text colour: {name:?}");
     assert!(!out.contains(&a.palette.paint(Role::Info, &name)), "the highlighted name is still in the accent colour: {name:?}");
 }
 

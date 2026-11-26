@@ -2571,15 +2571,19 @@ fn picker_row_text(picker: &Picker, at: usize, index: usize, inner: usize, more:
         // A day heading is one plain row; the highlight never reaches it.
         return vec![fit(&format!(" {}", item.label), inner)];
     }
-    // A three-column gutter: the accent bar on the highlighted row, then the
-    // `■` on the current entry, then a space before the label.
+    // The command and `@` menus start each name right after the accent bar, with
+    // no gutter. Other pickers keep a three-column gutter: the accent bar on the
+    // highlighted row, then the `■` on the current entry, then a space.
+    let bare = matches!(picker.kind, PickKind::Command | PickKind::Mention);
     let accent = if at == picker.index { "▎" } else { " " };
     let square = if item.desc.starts_with("current") { "■" } else { " " };
-    let marker = format!("{accent}{square} ");
+    let marker = if bare { accent.to_string() } else { format!("{accent}{square} ") };
     let Some(start) = desc_column(picker, inner) else {
         return vec![format!("{marker}{}", shown_label(picker, item))];
     };
-    let left = start - 5;
+    // A bare row gives the two columns it saved to its name, so the description
+    // column stays where it was.
+    let left = if bare { start - 3 } else { start - 5 };
     let whole = is_mention_skill(picker, item);
     let mut label = shown_label(picker, item);
     let mut desc = item.desc.clone();
@@ -2592,7 +2596,8 @@ fn picker_row_text(picker: &Picker, at: usize, index: usize, inner: usize, more:
         label = fit(&label, left);
     }
     let room = inner.saturating_sub(start);
-    if more && room >= 8 && picker.kind != PickKind::Session && desc.chars().count() > room {
+    // The command and `@` menus never wrap: a description that does not fit is cut.
+    if more && room >= 8 && picker.kind != PickKind::Session && !bare && desc.chars().count() > room {
         let mut parts = wrap(&desc, room);
         if parts.len() > 2 {
             // Two lines are all a row may take; the rest is cut.
@@ -8190,9 +8195,9 @@ impl App {
         }
         // The box lines take a column at each edge, so the rows keep the inside.
         // `picker_lines` takes a line budget: the menu may show up to PICK_ROWS
-        // lines, and the highlighted row wraps its description, as the picker's rows do.
+        // lines. Every row is one line, so a long description is cut.
         let inner = cols.saturating_sub(2);
-        let lines = picker_lines(picker, &matches, PICK_ROWS, inner, true);
+        let lines = picker_lines(picker, &matches, PICK_ROWS, inner, false);
         // The last menu row sits on the transcript's last row, above the composer.
         let body = self.body_rows.clamp(1, rows.saturating_sub(1).max(1));
         let height = lines.len().min(body);
