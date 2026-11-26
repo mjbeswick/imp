@@ -8,12 +8,12 @@
 
 ## 2. Implementation
 
-- [ ] 2.1 Route Tab in the composer: empty draft cycles the agent, a `/` draft completes, other drafts unchanged (`src/tui.rs`).
-- [ ] 2.2 Route Shift+Tab to the mode cycle, and keep Ctrl+B on it (`src/tui.rs`).
+- [x] 2.1 Route Tab in the composer: empty draft cycles the agent, a `/` draft completes, other drafts unchanged (`src/tui.rs`).
+- [x] 2.2 Route Shift+Tab to the mode cycle, and keep Ctrl+B on it (`src/tui.rs`).
 
 ## 3. Existing tests and validation
 
-- [ ] 3.1 Update the agent and mode key tests that assumed Shift+Tab cycles the agent.
+- [x] 3.1 Update the agent and mode key tests that assumed Shift+Tab cycles the agent.
 - [ ] 3.2 Run `cargo test`, `openspec validate --all --strict`, and `./scripts/size.sh`.
 - [ ] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
 - [ ] 3.4 Check Tab and Shift+Tab in a real terminal and record the result in design.md.
