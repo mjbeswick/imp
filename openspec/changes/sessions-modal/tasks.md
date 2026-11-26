@@ -4,7 +4,7 @@
 
 - [x] 1.1 Test: the session footer lists `current directory ctrl+a`, `delete ctrl+x`, and `rename ctrl+r`, and does not list `new`. Confirm it fails before the change.
 - [x] 1.2 Test: the title row reads `search sessions` with the cursor at the left and `esc` at the right, and shows no count. Confirm it fails before the change.
-- [ ] 1.3 Test: a row with a change name shows it muted at the right; a row without one shows nothing there; a narrow row drops the name first. Confirm it fails before the change.
+- [x] 1.3 Test: a row with a change name shows it muted at the right; a row without one shows nothing there; a narrow row drops the name first. Confirm it fails before the change.
 - [ ] 1.4 Test: Ctrl+X deletes the highlighted session after confirmation, and Ctrl+D does not delete. Confirm it fails before the change.
 
 ## 2. Implementation
