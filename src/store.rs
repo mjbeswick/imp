@@ -200,6 +200,37 @@ pub fn load_agents(cfg: &Config, root: &Path) -> Vec<Agent> {
     found
 }
 
+/// The OpenSpec change names of a project: the folders under `openspec/changes/`,
+/// sorted, without the `archive` folder. A project without them has none.
+pub fn change_names(root: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(root.join("openspec").join("changes")) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = entries
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|name| name != "archive")
+        .collect();
+    names.sort();
+    names
+}
+
+/// The change a bash command names. The command must start with `openspec`; the
+/// word after its subcommand is the name when it is one of `names`. Any other
+/// word, and a command without `openspec` first, names nothing.
+pub fn change_in_command(cmd: &str, names: &[String]) -> Option<String> {
+    let words: Vec<&str> = cmd.split_whitespace().collect();
+    if words.first() != Some(&"openspec") {
+        return None;
+    }
+    words
+        .iter()
+        .skip(2)
+        .find(|word| names.iter().any(|n| n == *word))
+        .map(|word| word.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -580,6 +611,17 @@ impl Log {
         }
         meta.waiting = waiting;
         meta.unread = unread;
+        self.write_meta(&meta);
+    }
+
+    /// Save the OpenSpec change this session works on, or clear it with `None`.
+    /// Nothing is written when the name is already saved.
+    pub fn set_change(&self, change: Option<String>) {
+        let mut meta = self.meta();
+        if meta.change == change {
+            return;
+        }
+        meta.change = change;
         self.write_meta(&meta);
     }
 
@@ -1404,6 +1446,58 @@ mod session_tests {
         new.write_meta(&Meta { title: "renamed".into(), ..new.meta() });
         assert_eq!(new.meta().change.as_deref(), Some("settings-window-usability"), "a rewrite dropped the change name");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_set_or_cleared_change_name_survives_a_read_and_keeps_the_title() {
+        let dir = std::env::temp_dir().join(format!("imp-set-change-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let log = Log::create(&dir, &dir, "m");
+        std::fs::write(dir.join(format!("{}.jsonl", log.id)), "").unwrap();
+        log.retitle("sessions work").unwrap();
+        log.set_change(Some("sessions-modal".into()));
+        let back = Log::open(&dir, &log.id).expect("open");
+        assert_eq!(back.meta().change.as_deref(), Some("sessions-modal"), "the name did not survive a read");
+        assert_eq!(back.meta().title, "sessions work", "setting the name dropped the title");
+        log.set_change(None);
+        assert_eq!(Log::open(&dir, &log.id).unwrap().meta().change, None, "clearing did not remove the name");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_session_with_only_chat_names_no_change() {
+        let dir = std::env::temp_dir().join(format!("imp-chat-change-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let log = Log::create(&dir, &dir, "m");
+        log.append(&crate::api::Message::user("which change is this? sessions-modal, maybe"));
+        log.retitle("sessions-modal work").unwrap();
+        assert_eq!(log.meta().change, None, "a title or message set a change name");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn change_names_are_the_folders_under_openspec_changes_but_not_archive() {
+        let root = std::env::temp_dir().join(format!("imp-change-names-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for folder in ["openspec/changes/sessions-modal", "openspec/changes/mcp-support", "openspec/changes/archive"] {
+            std::fs::create_dir_all(root.join(folder)).unwrap();
+        }
+        std::fs::write(root.join("openspec/changes/notes.md"), "").unwrap();
+        assert_eq!(change_names(&root), vec!["mcp-support".to_string(), "sessions-modal".to_string()]);
+        let plain = root.join("plain");
+        std::fs::create_dir_all(&plain).unwrap();
+        assert!(change_names(&plain).is_empty(), "a project without openspec named a change");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn an_openspec_command_names_only_a_real_change_folder() {
+        let names = vec!["mcp-support".to_string(), "sessions-modal".to_string()];
+        assert_eq!(change_in_command("openspec validate sessions-modal --strict", &names).as_deref(), Some("sessions-modal"));
+        assert_eq!(change_in_command("openspec list", &names), None, "list named a change");
+        assert_eq!(change_in_command("openspec validate nope --strict", &names), None, "a word that is no folder named a change");
+        assert_eq!(change_in_command("cd x && openspec validate sessions-modal", &names), None, "a command not starting with openspec named a change");
+        assert_eq!(change_in_command("echo sessions-modal", &names), None);
     }
 
     #[test]
