@@ -5,7 +5,7 @@
 - [x] 1.1 Test: the composer draws one strip row below its text, and the strip spans the box width. Confirm it fails before the change.
 - [x] 1.2 Test: the strip is drawn in the default foreground, with no bar colour. Confirm it fails before the change.
 - [x] 1.3 Test: in a narrow box the strip is cut at the edge and does not wrap. Confirm it fails before the change.
-- [ ] 1.4 Test: the bar `▌` appears on text rows only, not on the strip row. Confirm it fails before the change.
+- [x] 1.4 Test: the bar `▌` appears on text rows only, not on the strip row. Confirm it fails before the change.
 
 ## 2. Implementation
 
