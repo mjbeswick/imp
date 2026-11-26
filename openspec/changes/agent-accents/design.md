@@ -21,7 +21,7 @@ Citations are to `main` at `0511dc47`.
 2. **Thin bar.** `▏` replaces `▌`. Judgement call: `▏` is the thin block that the composer spec's examples
    show. Cost if wrong: a glyph change in one place.
 3. **Agent colour.** An agent's `color` setting names a theme slot (`accent`, `user`, `success`, `tool`, `info`).
-   If it is absent, the agent takes the slot at its position modulo five in the agent list. Judgement call: slot
+   If it is absent, the agent takes the slot given by a fixed hash of its name, modulo five. The hash is a plain function of the name bytes (for example FNV-1a), not Rust's randomised default hasher, so the slot is the same in every run and on every machine. Judgement call: slot
    names, not raw hex, so every theme keeps its own colours. Cost if wrong: an agent that wants an exact colour
    needs a theme change.
 4. **Persistence.** An agent keeps its colour for the session. Changing the agent list reassigns only the agents

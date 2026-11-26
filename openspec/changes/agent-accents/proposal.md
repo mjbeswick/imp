@@ -11,7 +11,7 @@ a thin bar on the window's own background, with a colour per agent.
 - The composer draws on the window background. The filled panel behind the input and footer is removed.
 - The composer's left bar becomes a thin `▏` in the active agent's colour, on every row of the composer.
 - Each agent has a colour. An agent profile may set `color` in its frontmatter. Agents without one take the
-  next colour from a fixed order of theme accents, by their position in the agent list.
+  colour from a fixed hash of the agent's name, so the same name always gets the same colour.
 - The footer's agent name uses the same colour as the bar.
 - The agent picker shows each agent's colour on its row.
 

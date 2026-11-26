@@ -8,9 +8,13 @@ The system SHALL give each agent a colour for its composer bar, its footer name,
 - **WHEN** an agent's frontmatter sets `color: tool`
 - **THEN** its composer bar and footer name use the theme's tool colour
 
-#### Scenario: Default colours by position
-- **WHEN** three agents have no `color` setting
-- **THEN** they take the accent, user, and success colours in list order
+#### Scenario: Default colour from the name
+- **WHEN** an agent has no `color` setting
+- **THEN** it takes one of the five colour names chosen by a fixed function of its name, so the same name always gets the same colour in every run, on every machine, and whatever other agents exist
+
+#### Scenario: Default colour does not move with the list
+- **WHEN** another agent is added or the list is reordered
+- **THEN** every agent that has no `color` setting keeps its colour
 
 #### Scenario: Unknown colour name
 - **WHEN** an agent's `color` is not one of the five names
