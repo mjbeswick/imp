@@ -8411,8 +8411,19 @@ impl App {
             start = caret_row;
         }
         let end = (start + budget).min(plain.len());
-        let input: Vec<String> = plain[start..end].iter().map(|row| self.paint_composer_row(row, cols)).collect();
+        let mut input: Vec<String> = plain[start..end].iter().map(|row| self.paint_composer_row(row, cols)).collect();
+        // The fill strip closes the box under the last text row.
+        input.push(self.fill_strip(cols));
         self.block(input, cols)
+    }
+
+    /// The composer's fill strip: the glyph pattern repeated across the full
+    /// width and cut at the edge. Each glyph takes one cell, as every other
+    /// row is measured by `chars().count()`. Unstyled, so it takes the default
+    /// foreground, and it has no bar.
+    fn fill_strip(&self, cols: usize) -> String {
+        const STRIP: &str = "🬄🮄🮄🮄🮄🮄🮄🮄🮄🮄🮄";
+        self.fill(&STRIP.chars().cycle().take(cols).collect::<String>(), cols)
     }
 
     /// The composer block: a blank row, the input rows, a blank row, then the

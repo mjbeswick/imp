@@ -8461,8 +8461,74 @@ fn the_composer_is_a_filled_block_with_an_accent_bar_and_no_glyph() {
     assert!(rows[at].contains(&a.palette.paint(Role::Info, "▌ ")), "{:?}", rows[at]);
     assert!(rows[at].contains(&a.palette.panel_bg()), "no panel fill: {:?}", rows[at]);
     assert_eq!(strip(rows[at - 1]).trim(), "▌", "no blank row above: {frame:?}");
-    assert_eq!(strip(rows[at + 1]).trim(), "▌", "no blank row below: {frame:?}");
+    assert_eq!(strip(rows[at + 1]), fill_strip(60), "no strip row below: {frame:?}");
+    assert_eq!(strip(rows[at + 2]).trim(), "▌", "no blank row below the strip: {frame:?}");
     assert!(!strip(&frame).contains("> "), "a prompt glyph is drawn: {frame:?}");
+}
+
+/// The composer's fill strip, cut to `cols` cells.
+fn fill_strip(cols: usize) -> String {
+    "🬄🮄🮄🮄🮄🮄🮄🮄🮄🮄🮄".chars().cycle().take(cols).collect()
+}
+
+#[test]
+fn the_composer_draws_one_strip_row_below_its_text_spanning_the_width() {
+    let mut a = colour_app();
+    a.input = "hello".into();
+    a.cursor = 5;
+    let frame = a.frame(60, 14);
+    let rows: Vec<&str> = frame.split("\r\n").collect();
+    let at = rows.iter().position(|r| strip(r).starts_with("▌ hello")).expect("no text row");
+    assert_eq!(strip(rows[at + 1]), fill_strip(60), "no full-width strip below the text: {frame:?}");
+    assert_eq!(strip(rows[at + 2]).trim(), "▌", "the strip is not one row: {frame:?}");
+}
+
+#[test]
+fn the_composer_strip_is_drawn_in_the_default_foreground() {
+    for mode in [Role::Info, Role::Error] {
+        let mut a = colour_app();
+        a.input = "hello".into();
+        a.cursor = 5;
+        if mode == Role::Error {
+            a.cfg.set_permissions(crate::config::Permissions::Yolo);
+        }
+        let frame = a.frame(60, 14);
+        let rows: Vec<&str> = frame.split("\r\n").collect();
+        let at = rows.iter().position(|r| strip(r).starts_with("▌ hello")).expect("no text row");
+        let row = rows[at + 1];
+        assert!(!row.contains(&a.palette.paint(Role::Info, "🬄")), "strip in the accent: {row:?}");
+        assert!(!row.contains(&a.palette.paint(Role::Error, "🬄")), "strip in the error colour: {row:?}");
+        assert!(!row.contains(&a.palette.paint(Role::Info, "▌")), "strip has a bar: {row:?}");
+        let glyphs = row.find('🬄').expect("no strip glyph");
+        let before = &row[..glyphs];
+        assert!(!before.contains("\x1b[38"), "a foreground colour is set before the strip: {before:?}");
+    }
+}
+
+#[test]
+fn the_composer_strip_is_cut_at_the_edge_and_does_not_wrap() {
+    let mut a = app();
+    a.input = "hi".into();
+    a.cursor = 2;
+    let frame = a.frame(8, 14);
+    let rows: Vec<&str> = frame.split("\r\n").collect();
+    let at = rows.iter().position(|r| strip(r).starts_with("▌ hi")).expect("no text row");
+    assert_eq!(strip(rows[at + 1]), fill_strip(8), "the strip is not cut at the edge: {frame:?}");
+    assert_eq!(strip(rows[at + 2]).trim(), "▌", "the strip wrapped onto another row: {frame:?}");
+}
+
+#[test]
+fn the_composer_bar_stays_on_text_rows_and_not_on_the_strip() {
+    let mut a = colour_app();
+    a.input = "line one\nline two".into();
+    a.cursor = a.input.len();
+    let frame = a.frame(40, 14);
+    let rows: Vec<&str> = frame.split("\r\n").collect();
+    let two = rows.iter().position(|r| strip(r).starts_with("▌ line two")).expect("no second text row");
+    let strip_row = strip(rows[two + 1]);
+    assert_eq!(strip_row, fill_strip(40), "{frame:?}");
+    assert!(!strip_row.contains('▌'), "the strip row has a bar: {strip_row:?}");
+    assert_eq!(strip(rows[two + 2]).trim(), "▌", "the bar row after the strip is missing: {frame:?}");
 }
 
 #[test]
@@ -8561,13 +8627,15 @@ fn the_composer_block_bars_every_row_and_capitalises_the_agent() {
     let plain: Vec<String> = strip(&frame).split("\r\n").map(str::to_string).collect();
     let raw: Vec<&str> = frame.split("\r\n").collect();
     let at = plain.iter().position(|r| r.starts_with("▌ hello")).expect("no input row");
-    // The block is blank, input, blank, footer: the accent bar sits on every row.
-    for row in [at - 1, at, at + 1, at + 2] {
+    // The block is blank, input, strip, blank, footer: the accent bar sits on
+    // every row but the strip.
+    for row in [at - 1, at, at + 2, at + 3] {
         assert!(plain[row].starts_with("▌ "), "row {row} has no accent bar: {plain:?}");
     }
-    assert_eq!(plain[at + 1].trim_end(), "▌", "the blank row below the input: {plain:?}");
-    assert!(raw[at + 1].contains(&a.palette.paint(Role::Info, "▌ ")), "the bar is not accent: {:?}", raw[at + 1]);
-    assert!(plain[at + 2].starts_with("▌ Build normal · "), "the agent is not capitalised: {plain:?}");
+    assert_eq!(plain[at + 1], fill_strip(60), "the strip row is not below the input: {plain:?}");
+    assert_eq!(plain[at + 2].trim_end(), "▌", "the blank row below the strip: {plain:?}");
+    assert!(raw[at + 2].contains(&a.palette.paint(Role::Info, "▌ ")), "the bar is not accent: {:?}", raw[at + 2]);
+    assert!(plain[at + 3].starts_with("▌ Build normal · "), "the agent is not capitalised: {plain:?}");
 }
 
 #[test]
