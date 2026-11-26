@@ -221,7 +221,8 @@ fn probe(stop: Stop) -> (Termios, Termios, Termios) {
     let during = mode(&slave);
     match stop {
         Stop::Quit | Stop::Panic => {
-            master.write_all(b"\x04").expect("send quit");
+            // Ctrl+D asks once; the second press, within the window, quits.
+            master.write_all(b"\x04\x04").expect("send quit");
             master.flush().ok();
         }
         Stop::Terminate => {
@@ -304,7 +305,8 @@ fn tui_pushes_and_pops_the_keyboard_protocol() {
         .expect("spawn imp");
 
     let pushed = read_until(&mut master, b"\x1b[>1u", Duration::from_secs(5));
-    master.write_all(b"\x04").expect("send quit");
+    // Ctrl+D asks once; the second press, within the window, quits.
+    master.write_all(b"\x04\x04").expect("send quit");
     master.flush().ok();
     let popped = read_until(&mut master, b"\x1b[<u", Duration::from_secs(5));
 

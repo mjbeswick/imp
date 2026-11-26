@@ -2013,6 +2013,8 @@ pub struct App {
     quit: bool,
     /// When an idle Ctrl+C asked for a second one to quit.
     quit_armed: Option<Instant>,
+    /// When the first Ctrl+D asked for a second press to quit.
+    quit_d_armed: Option<Instant>,
     spinner: usize,
     /// Rendered rows per entry, keyed by a hash of what shapes them.
     drawn: Vec<(u64, Vec<(Role, Line)>)>,
@@ -3257,6 +3259,7 @@ impl App {
             dirty: true,
             quit: false,
             quit_armed: None,
+            quit_d_armed: None,
             spinner: 0,
             drawn: Vec::new(),
             targets: Vec::new(),
@@ -4065,6 +4068,10 @@ impl App {
     }
 
     fn handle_key_plain(&mut self, key: Key, tx: &Sender<Cmd>) {
+        // Any key but Ctrl+D cancels a pending Ctrl+D quit.
+        if !matches!(key, Key::Ctrl('d')) {
+            self.quit_d_armed = None;
+        }
         if matches!(key, Key::Ctrl('o')) && !matches!(self.pending, Some(Pending::Pick(_))) {
             self.go_next();
         } else {
@@ -4263,12 +4270,26 @@ impl App {
             }
             return;
         }
-        // Ctrl+D exits at once from anywhere, with or without a draft, a picker,
-        // or a confirmation open. The draft is discarded; there is no second press.
+        // Ctrl+D with a picker or confirmation open exits at once, as it always has.
+        // With a draft it does nothing. On an idle, empty composer the first press
+        // asks, and a second within two seconds quits, as Ctrl+C does.
         if matches!(key, Key::Ctrl('d')) {
-            self.input.clear();
-            self.cursor = 0;
-            self.quit = true;
+            self.dirty = true;
+            if self.pending.is_some() {
+                self.input.clear();
+                self.cursor = 0;
+                self.quit = true;
+            } else if !self.input.is_empty() {
+                // The draft stays; Ctrl+L clears the transcript, Ctrl+C clears the draft.
+            } else if self.status.streaming {
+                // A running turn is not idle, so Ctrl+D keeps its immediate exit.
+                self.quit = true;
+            } else if self.quit_d_armed.is_some_and(|t| t.elapsed() < Duration::from_secs(2)) {
+                self.quit = true;
+            } else {
+                self.quit_d_armed = Some(Instant::now());
+                self.push(Role::Info, "Ctrl+D again to quit");
+            }
             return;
         }
         if let Key::Paste(text) = &key {

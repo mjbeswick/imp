@@ -1372,14 +1372,14 @@ fn a_woken_session_out_of_view_joins_the_queue() {
 }
 
 #[test]
-fn ctrl_d_exits_with_a_draft_and_discards_it() {
+fn ctrl_d_keeps_a_draft_and_does_nothing() {
     let mut a = app();
     let (tx, _cmds) = channel();
     a.input = "half a thought".into();
     a.cursor = a.input.len();
     a.handle_key(Key::Ctrl('d'), &tx);
-    assert!(a.quit, "Ctrl+D did not exit with a draft");
-    assert!(a.input.is_empty(), "the draft was kept");
+    assert!(!a.quit, "Ctrl+D exited with a draft");
+    assert_eq!(a.input, "half a thought", "the draft was not kept");
 }
 
 #[test]
@@ -6421,6 +6421,41 @@ fn an_idle_ctrl_c_asks_and_a_second_quits() {
 }
 
 #[test]
+fn an_idle_ctrl_d_asks_and_does_not_quit() {
+    let mut a = app();
+    let (tx, _cmds) = channel();
+    a.handle_key(Key::Ctrl('d'), &tx);
+    assert!(!a.quit, "one idle Ctrl+D quit");
+    assert_eq!(a.entries.last().unwrap().text, "Ctrl+D again to quit");
+}
+
+#[test]
+fn a_second_ctrl_d_within_two_seconds_quits() {
+    let mut a = app();
+    let (tx, _cmds) = channel();
+    a.handle_key(Key::Ctrl('d'), &tx);
+    a.handle_key(Key::Ctrl('d'), &tx);
+    assert!(a.quit, "the second Ctrl+D did not quit");
+    // Too late for the second: it asks again.
+    let mut b = app();
+    b.quit_d_armed = Some(Instant::now() - Duration::from_secs(3));
+    b.handle_key(Key::Ctrl('d'), &tx);
+    assert!(!b.quit, "a Ctrl+D after the window quit");
+    assert_eq!(b.entries.last().unwrap().text, "Ctrl+D again to quit");
+}
+
+#[test]
+fn any_other_key_cancels_the_pending_ctrl_d_quit() {
+    let mut a = app();
+    let (tx, _cmds) = channel();
+    a.handle_key(Key::Ctrl('d'), &tx);
+    a.handle_key(Key::Left, &tx);
+    assert!(a.quit_d_armed.is_none(), "another key kept the pending Ctrl+D quit");
+    a.handle_key(Key::Ctrl('d'), &tx);
+    assert!(!a.quit, "Ctrl+D quit after another key cancelled the pending quit");
+}
+
+#[test]
 fn a_confirm_asks_with_the_verb_alone() {
     let mut a = app();
     a.apply(Ev::ToolStart {
@@ -8925,7 +8960,9 @@ fn ctrl_d_quits_from_an_open_picker_without_a_row_action() {
 
     let mut b = app();
     b.handle_key(Key::Ctrl('d'), &tx);
-    assert!(b.quit, "ctrl+d with no picker and an empty composer did not quit");
+    assert!(!b.quit, "ctrl+d with no picker and an empty composer quit on one press");
+    b.handle_key(Key::Ctrl('d'), &tx);
+    assert!(b.quit, "ctrl+d with no picker and an empty composer did not quit on the second press");
 }
 
 #[test]
