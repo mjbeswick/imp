@@ -10,6 +10,8 @@
 - [x] 1.6 Test: a remote reply as an event stream returns the event matching the request id and ignores a notification. Confirm it fails before the change.
 - [x] 1.7 Test: a plain `http` URL that is not loopback is refused, a loopback one is accepted, and a redirect is not followed. Confirm it fails before the change.
 - [x] 1.8 Test: a header value comes from its environment variable, the config file never holds it, and a missing variable is named without its value. Confirm it fails before the change.
+- [ ] 1.9 Test: a server name with `__` (or an edge `_`) is rejected by config and the error names it; the wire name `db__query` maps to server `db` and tool `query`, and is shown as `db.query`; a call to an unknown wire name is refused. Confirm it fails before the change.
+- [ ] 1.10 Test: a `tools/call` answered after 2 minutes is not stopped, a silent `tools/list` is stopped at its 30-second limit, and a silent `tools/call` is stopped at 5 minutes with its tools absent for the turn. Limits are injected in tests; the 5-minute value is checked against its constant. Confirm it fails before the change.
 
 ## 2. Implementation
 
@@ -19,6 +21,7 @@
 - [x] 2.4 Enforce the HTTPS and loopback rule, no redirects, and the environment-only credentials.
 - [x] 2.5 Offer MCP tools in `schema()` and dispatch `<server>.<tool>` calls through the permission gate (`src/agent.rs`, `src/perm.rs`).
 - [x] 2.6 Stop stdio servers at session end and on timeout, and end remote sessions.
+- [ ] 2.7 Use `<server>__<tool>` as the wire name and `<server>.<tool>` for display, reject server names with `__` or an edge `_` in config, map wire names back to their server and tool and refuse unknown ones, and give `tools/call` a 5-minute limit while `initialize` and `tools/list` keep 30 seconds (`src/mcp.rs`, `src/agent.rs`, `src/config.rs`).
 
 ## 3. Existing tests and validation
 

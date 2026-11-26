@@ -2,12 +2,12 @@
 
 ### Requirement: Configured stdio MCP servers add tools
 
-The system SHALL start each configured stdio MCP server the first time a turn needs its tools, SHALL list the server's tools with `tools/list`, SHALL offer each tool to the model under the name `<server>.<tool>`, SHALL cap a server at 50 tools and report any tools dropped beyond the cap, and SHALL stop every started stdio server when the session ends.
+The system SHALL start each configured stdio MCP server the first time a turn needs its tools, SHALL list the server's tools with `tools/list`, SHALL offer each tool to the model under the wire name `<server>__<tool>`, shown to the user as `<server>.<tool>`, SHALL cap a server at 50 tools and report any tools dropped beyond the cap, and SHALL stop every started stdio server when the session ends.
 
 #### Scenario: Tool offered
 
 - **WHEN** a stdio server named `db` exposes a tool named `query`
-- **THEN** the model can call `db.query`
+- **THEN** the model can call `db__query`, and the user sees the call as `db.query`
 
 #### Scenario: Cap
 
@@ -21,12 +21,12 @@ The system SHALL start each configured stdio MCP server the first time a turn ne
 
 ### Requirement: Configured remote MCP servers add tools
 
-The system SHALL call each configured `http` MCP server with JSON-RPC POST requests to its `url`, SHALL offer its tools under the name `<server>.<tool>`, SHALL echo the `Mcp-Session-Id` returned by `initialize` on every later request, and SHALL send a best-effort `DELETE` for that session when the session ends.
+The system SHALL call each configured `http` MCP server with JSON-RPC POST requests to its `url`, SHALL offer its tools under the wire name `<server>__<tool>`, SHALL echo the `Mcp-Session-Id` returned by `initialize` on every later request, and SHALL send a best-effort `DELETE` for that session when the session ends.
 
 #### Scenario: Remote tool offered
 
 - **WHEN** an `http` server named `tracker` exposes a tool named `search`
-- **THEN** the model can call `tracker.search`
+- **THEN** the model can call `tracker__search`, and the user sees `tracker.search`
 
 #### Scenario: Session id echoed
 
@@ -96,12 +96,36 @@ The system SHALL decide every MCP tool call with the permission gate, SHALL ask 
 
 ### Requirement: A silent server does not stall a turn
 
-The system SHALL stop a server, stdio or remote, that does not answer a request within 30 seconds, SHALL remove its tools for the rest of the turn, and SHALL write one transcript line naming the server.
+The system SHALL stop a server, stdio or remote, that does not answer `initialize` or `tools/list` within 30 seconds, or does not answer `tools/call` within 5 minutes. It SHALL remove that server's tools for the rest of the turn and SHALL write one transcript line naming the server.
 
 #### Scenario: Timeout
 
 - **WHEN** a server does not answer `tools/list` within 30 seconds
 - **THEN** the server is stopped, its tools are absent for the turn, and one line names `db`
+
+#### Scenario: Call timeout
+
+- **WHEN** a server does not answer a `tools/call` within 5 minutes
+- **THEN** the server is stopped, its tools are absent for the turn, and one line names `db`
+
+#### Scenario: Slow call
+
+- **WHEN** a server answers a `tools/call` after 2 minutes, before the 5-minute limit
+- **THEN** the call completes and the server is not stopped
+
+### Requirement: Server and wire names are safe
+
+The system SHALL refuse a server name that contains `__` or begins or ends with `_`, with an error that names the server. It SHALL map each wire name `<server>__<tool>` back to its server and tool, and SHALL refuse a call to any wire name it does not offer.
+
+#### Scenario: Double underscore refused
+
+- **WHEN** the config names a server `my__db`
+- **THEN** the config is rejected and the error names `my__db`
+
+#### Scenario: Unknown wire name refused
+
+- **WHEN** the model calls `db__drop_all`, and no running server offers that tool
+- **THEN** the call is refused with a reason and no server receives it
 
 ### Requirement: Stdout noise is not protocol
 
