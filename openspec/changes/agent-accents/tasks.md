@@ -2,11 +2,11 @@
 
 ## 1. Tests first
 
-- [ ] 1.1 Test: every composer box row (blank top, input, footer) carries the panel background across the full width, and the window background does not show through any box row. Confirm it fails before the change.
+- [x] 1.1 Test: every composer box row (blank top, input, footer) carries the panel background across the full width, and the window background does not show through any box row. Confirm it fails before the change.
 - [x] 1.2 Test: the composer bar is `▏` on every composer row, in the active agent's colour. Confirm it fails before the change.
 - [x] 1.3 Test: an agent with `color: tool` uses the tool colour; agents without a setting take the slot from a fixed hash of their name, the same in every run, and keep it when the list changes; an unknown name takes the positional colour and reports it. Confirm it fails before the change.
 - [x] 1.4 Test: switching agents changes the bar and footer name to the new agent's colour, and each agent keeps its colour.
-- [ ] 1.5 Test: the status row directly follows the box with no separate edge row between them, and the thin `▏` bar sits on the box's left edge on every box row. Confirm it fails before the change.
+- [x] 1.5 Test: the status row directly follows the box with no separate edge row between them, and the thin `▏` bar sits on the box's left edge on every box row. Confirm it fails before the change.
 - [x] 1.6 Test: in yolo the composer bar on every box row and the footer agent name use the error colour, whichever agent is active. Confirm it fails before the change.
 - [x] 1.7 Test: a shell draft (input begins with `!`) uses the success colour for the bar on every box row and for the footer name `Shell`, whichever agent is active, and yolo wins over a shell draft. Confirm it fails before the change.
 - [x] 1.8 Test: in normal mode the bar and footer agent name keep the active agent's colour. This is a guard: it passes before the change and must still pass after.
