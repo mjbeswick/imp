@@ -2072,9 +2072,7 @@ pub struct App {
     last_size: (usize, usize),
     dirty: bool,
     quit: bool,
-    /// When an idle Ctrl+C asked for a second one to quit.
-    quit_armed: Option<Instant>,
-    /// When the first Ctrl+D asked for a second press to quit.
+    /// When the first Ctrl+D asked for a second press to quit a running turn.
     quit_d_armed: Option<Instant>,
     spinner: usize,
     /// Rendered rows per entry, keyed by a hash of what shapes them.
@@ -3348,7 +3346,6 @@ impl App {
             last_size: (0, 0),
             dirty: true,
             quit: false,
-            quit_armed: None,
             quit_d_armed: None,
             spinner: 0,
             drawn: Vec::new(),
@@ -4376,13 +4373,10 @@ impl App {
             }
             return;
         }
-        // Ctrl+C protects a draft first. Prompts do not use the composer, so
-        // they keep the exit; a picker is part of composing, so it closes with
-        // the text.
+        // Ctrl+C never quits. It declines an open prompt, closes a picker with
+        // its draft, clears a draft, or stops a running turn. Idle with an empty
+        // composer it shows the hint for Ctrl+D.
         if matches!(key, Key::Ctrl('c')) {
-            // Stop before quitting: an open prompt is declined as Esc would,
-            // a draft is cleared, a running turn is stopped. Only an idle,
-            // empty Ctrl+C asks, and a second within two seconds quits.
             self.dirty = true;
             if self.queue_at.is_some() {
                 // The editor closes; the message stays queued as it was.
@@ -4398,23 +4392,21 @@ impl App {
                     self.input.clear();
                     self.cursor = 0;
                 }
-            } else if self.status.streaming {
-                // A running turn stops, and the draft stays for the next message.
-                self.cancel.store(true, Ordering::Relaxed);
             } else if !self.input.is_empty() {
-                // Idle with a draft: nothing to stop and no quit. Ctrl+L clears
-                // the transcript; the draft is left as it is.
-            } else if self.quit_armed.is_some_and(|t| t.elapsed() < Duration::from_secs(2)) {
-                self.quit = true;
+                // A draft goes first, idle or mid-turn; a running turn goes on.
+                self.input.clear();
+                self.cursor = 0;
+            } else if self.status.streaming {
+                self.cancel.store(true, Ordering::Relaxed);
             } else {
-                self.quit_armed = Some(Instant::now());
-                self.push(Role::Info, "Ctrl+C again to quit");
+                self.push(Role::Info, "Ctrl+D to quit");
             }
             return;
         }
-        // Ctrl+D with a picker or confirmation open exits at once, as it always has.
-        // With a draft it does nothing. On an idle, empty composer the first press
-        // asks, and a second within two seconds quits, as Ctrl+C does.
+        // Ctrl+D is the only quit key. With a picker or confirmation open it
+        // exits at once, as it always has. With a draft it does nothing. On an
+        // empty composer it exits at once when idle; while a turn runs, the first
+        // press asks and a second within two seconds exits.
         if matches!(key, Key::Ctrl('d')) {
             self.dirty = true;
             if self.pending.is_some() {
@@ -4423,10 +4415,10 @@ impl App {
                 self.quit = true;
             } else if !self.input.is_empty() {
                 // The draft stays; Ctrl+L clears the transcript, Ctrl+C clears the draft.
-            } else if self.status.streaming {
-                // A running turn is not idle, so Ctrl+D keeps its immediate exit.
-                self.quit = true;
-            } else if self.quit_d_armed.is_some_and(|t| t.elapsed() < Duration::from_secs(2)) {
+            } else if !self.status.streaming
+                || self.quit_d_armed.is_some_and(|t| t.elapsed() < Duration::from_secs(2))
+            {
+                // Idle exits at once; a running turn exits on a second press in the window.
                 self.quit = true;
             } else {
                 self.quit_d_armed = Some(Instant::now());
@@ -4514,7 +4506,6 @@ impl App {
                 }
                 self.dirty = true;
             }
-            Key::Ctrl('c') => self.quit = true,
             Key::Ctrl('n') if self.panes.len() > 1 => {
                 let n = self.panes.len();
                 self.show((self.at + 1) % n);

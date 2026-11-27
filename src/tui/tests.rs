@@ -6399,19 +6399,19 @@ fn a_normal_draft_keeps_the_bar() {
 }
 
 #[test]
-fn ctrl_c_keeps_a_draft_and_never_quits_over_it() {
+fn ctrl_c_clears_an_idle_draft_and_never_quits() {
     let mut a = app();
     a.input = "half written".into();
     a.cursor = 4;
     let (tx, _cmds) = channel();
     a.handle_key(Key::Ctrl('c'), &tx);
     assert!(!a.quit, "a draft quit the session");
-    assert_eq!(a.input, "half written", "Ctrl+C cleared the draft");
-    assert_eq!(a.cursor, 4);
+    assert!(a.input.is_empty(), "Ctrl+C did not clear the draft: {:?}", a.input);
+    assert_eq!(a.cursor, 0);
 }
 
 #[test]
-fn ctrl_c_stops_the_turn_and_keeps_the_draft() {
+fn ctrl_c_clears_the_draft_and_the_turn_goes_on() {
     let mut a = app();
     a.status.streaming = true;
     a.input = "draft".into();
@@ -6419,11 +6419,21 @@ fn ctrl_c_stops_the_turn_and_keeps_the_draft() {
     let (tx, _cmds) = channel();
     a.handle_key(Key::Ctrl('c'), &tx);
     assert!(!a.quit, "a draft quit the session");
-    assert_eq!(a.input, "draft", "Ctrl+C cleared the draft");
+    assert!(a.input.is_empty(), "Ctrl+C did not clear the draft: {:?}", a.input);
     assert!(
-        a.cancel.load(std::sync::atomic::Ordering::Relaxed),
-        "Ctrl+C during a turn did not stop it"
+        !a.cancel.load(std::sync::atomic::Ordering::Relaxed),
+        "Ctrl+C stopped the turn over a draft"
     );
+}
+
+#[test]
+fn esc_stops_a_running_turn_and_stays_open() {
+    let mut a = app();
+    a.status.streaming = true;
+    let (tx, _cmds) = channel();
+    a.handle_key(Key::Esc, &tx);
+    assert!(!a.quit, "Esc quit the session");
+    assert!(a.cancel.load(std::sync::atomic::Ordering::Relaxed), "Esc did not stop the turn");
 }
 
 #[test]
@@ -6469,48 +6479,53 @@ fn the_loop_sleeps_when_nothing_moves() {
 }
 
 #[test]
-fn an_idle_ctrl_c_asks_and_a_second_quits() {
+fn an_idle_ctrl_c_shows_the_quit_hint_and_never_quits() {
     let mut a = app();
     let (tx, _cmds) = channel();
     a.handle_key(Key::Ctrl('c'), &tx);
     assert!(!a.quit, "one idle Ctrl+C quit");
-    assert_eq!(a.entries.last().unwrap().text, "Ctrl+C again to quit");
+    assert_eq!(a.entries.last().unwrap().text, "Ctrl+D to quit");
     a.handle_key(Key::Ctrl('c'), &tx);
-    assert!(a.quit, "the second Ctrl+C did not quit");
-    // Too late for the second: it asks again.
-    let mut b = app();
-    b.quit_armed = Some(Instant::now() - Duration::from_secs(3));
-    b.handle_key(Key::Ctrl('c'), &tx);
-    assert!(!b.quit);
+    assert!(!a.quit, "the second idle Ctrl+C quit");
+    assert_eq!(a.entries.last().unwrap().text, "Ctrl+D to quit", "the hint did not repeat");
 }
 
 #[test]
-fn an_idle_ctrl_d_asks_and_does_not_quit() {
+fn an_idle_ctrl_d_quits_at_once() {
     let mut a = app();
     let (tx, _cmds) = channel();
     a.handle_key(Key::Ctrl('d'), &tx);
-    assert!(!a.quit, "one idle Ctrl+D quit");
+    assert!(a.quit, "idle Ctrl+D did not exit on one press");
+}
+
+#[test]
+fn a_running_ctrl_d_asks_once_and_a_second_within_two_seconds_quits() {
+    let mut a = app();
+    a.status.streaming = true;
+    let (tx, _cmds) = channel();
+    a.handle_key(Key::Ctrl('d'), &tx);
+    assert!(!a.quit, "one running Ctrl+D quit");
     assert_eq!(a.entries.last().unwrap().text, "Ctrl+D again to quit");
-}
-
-#[test]
-fn a_second_ctrl_d_within_two_seconds_quits() {
-    let mut a = app();
-    let (tx, _cmds) = channel();
-    a.handle_key(Key::Ctrl('d'), &tx);
+    assert!(!a.cancel.load(Ordering::Relaxed), "the first Ctrl+D stopped the turn");
     a.handle_key(Key::Ctrl('d'), &tx);
     assert!(a.quit, "the second Ctrl+D did not quit");
-    // Too late for the second: it asks again.
+}
+
+#[test]
+fn a_running_ctrl_d_asks_again_after_the_window() {
     let mut b = app();
+    b.status.streaming = true;
     b.quit_d_armed = Some(Instant::now() - Duration::from_secs(3));
+    let (tx, _cmds) = channel();
     b.handle_key(Key::Ctrl('d'), &tx);
     assert!(!b.quit, "a Ctrl+D after the window quit");
     assert_eq!(b.entries.last().unwrap().text, "Ctrl+D again to quit");
 }
 
 #[test]
-fn any_other_key_cancels_the_pending_ctrl_d_quit() {
+fn any_other_key_cancels_the_pending_running_ctrl_d_quit() {
     let mut a = app();
+    a.status.streaming = true;
     let (tx, _cmds) = channel();
     a.handle_key(Key::Ctrl('d'), &tx);
     a.handle_key(Key::Left, &tx);
@@ -9558,9 +9573,7 @@ fn ctrl_d_quits_from_an_open_picker_without_a_row_action() {
 
     let mut b = app();
     b.handle_key(Key::Ctrl('d'), &tx);
-    assert!(!b.quit, "ctrl+d with no picker and an empty composer quit on one press");
-    b.handle_key(Key::Ctrl('d'), &tx);
-    assert!(b.quit, "ctrl+d with no picker and an empty composer did not quit on the second press");
+    assert!(b.quit, "ctrl+d with no picker and an empty composer did not quit on one press");
 }
 
 #[test]
