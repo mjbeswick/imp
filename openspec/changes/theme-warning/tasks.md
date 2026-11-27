@@ -13,6 +13,6 @@
 ## 3. Validation and install
 
 - [x] 3.1 Run `cargo test` in full and record the counts.
-- [ ] 3.2 Run `openspec validate --all --strict` and read the full output.
-- [ ] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
+- [x] 3.2 Run `openspec validate --all --strict` and read the full output.
+- [x] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
 - [ ] 3.4 Check the warning colour in a real terminal, in `default-light` and one dark theme, and record the result in design.md.
