@@ -20,26 +20,20 @@ pub enum Slot {
     /// The window's background: dark for dark themes, white for light ones.
     /// The panel fill is a shade of it, so it is not drawn itself.
     Background,
-    /// Caution, such as the reasoning effort. Shared by every theme, so it
-    /// reads as amber whichever palette is chosen.
+    /// Caution, such as the reasoning effort. Each theme has its own amber,
+    /// darker on a light window so that it reads on the window and the highlight.
     Warning,
 }
-
-/// The amber drawn for `Slot::Warning`.
-pub const WARNING: [u8; 3] = [0xe0, 0xaf, 0x68];
 
 pub struct Theme {
     pub name: &'static str,
     /// RGB per `Slot`. The 256-colour fallback is computed from it.
-    pub rgb: [[u8; 3]; 12],
+    pub rgb: [[u8; 3]; 13],
 }
 
 impl Theme {
     pub fn rgb(&self, slot: Slot) -> [u8; 3] {
-        match slot {
-            Slot::Warning => WARNING,
-            _ => self.rgb[slot as usize],
-        }
+        self.rgb[slot as usize]
     }
 
     /// Light themes have a white window; their text is dark.
@@ -74,6 +68,7 @@ pub const THEMES: &[Theme] = &[
             [0x6f, 0xc3, 0xff],
             [0x24, 0x32, 0x4a],
             [0x1a, 0x1c, 0x22],
+            [0xe0, 0xaf, 0x68],
         ],
     },
     Theme {
@@ -91,6 +86,7 @@ pub const THEMES: &[Theme] = &[
             [0x09, 0x69, 0xda],
             [0xdd, 0xf4, 0xff],
             [0xff, 0xff, 0xff],
+            [0x99, 0x5b, 0x00],
         ],
     },
     Theme {
@@ -108,6 +104,7 @@ pub const THEMES: &[Theme] = &[
             [0x8f, 0x93, 0xd2],
             [0x07, 0x36, 0x42],
             [0x00, 0x2b, 0x36],
+            [0xe0, 0xaf, 0x68],
         ],
     },
     Theme {
@@ -125,6 +122,7 @@ pub const THEMES: &[Theme] = &[
             [0x55, 0x59, 0x9b],
             [0xee, 0xe8, 0xd5],
             [0xff, 0xff, 0xff],
+            [0x96, 0x59, 0x00],
         ],
     },
     Theme {
@@ -142,6 +140,7 @@ pub const THEMES: &[Theme] = &[
             [0x88, 0xa9, 0x9c],
             [0x3c, 0x38, 0x36],
             [0x28, 0x28, 0x28],
+            [0xe0, 0xaf, 0x68],
         ],
     },
     Theme {
@@ -159,6 +158,7 @@ pub const THEMES: &[Theme] = &[
             [0x07, 0x66, 0x78],
             [0xeb, 0xdb, 0xb2],
             [0xff, 0xff, 0xff],
+            [0x73, 0x44, 0x00],
         ],
     },
     Theme {
@@ -176,6 +176,7 @@ pub const THEMES: &[Theme] = &[
             [0x89, 0xdc, 0xeb],
             [0x31, 0x32, 0x44],
             [0x1e, 0x1e, 0x2e],
+            [0xe0, 0xaf, 0x68],
         ],
     },
     Theme {
@@ -193,6 +194,7 @@ pub const THEMES: &[Theme] = &[
             [0x02, 0x60, 0x85],
             [0xcc, 0xd0, 0xda],
             [0xff, 0xff, 0xff],
+            [0x4f, 0x2f, 0x00],
         ],
     },
     Theme {
@@ -210,6 +212,7 @@ pub const THEMES: &[Theme] = &[
             [0x2c, 0xc4, 0xde],
             [0x28, 0x34, 0x57],
             [0x1a, 0x1b, 0x26],
+            [0xe0, 0xaf, 0x68],
         ],
     },
     Theme {
@@ -227,12 +230,13 @@ pub const THEMES: &[Theme] = &[
             [0x9d, 0xb6, 0xcf],
             [0x3b, 0x42, 0x52],
             [0x2e, 0x34, 0x40],
+            [0xe0, 0xaf, 0x68],
         ],
     },
     // Colour off; the slots are never read.
     Theme {
         name: "mono",
-        rgb: [[0, 0, 0]; 12],
+        rgb: [[0, 0, 0]; 13],
     },
 ];
 
@@ -480,6 +484,31 @@ mod tests {
             }
         }
         assert!(failures.is_empty(), "below 4.5:1:\n{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn every_warning_colour_reads_on_the_window_and_the_highlight() {
+        let mut failures = Vec::new();
+        for t in THEMES.iter().filter(|t| t.name != "mono") {
+            let warn = t.rgb(Slot::Warning);
+            for (on, bg) in [("window", t.rgb(Slot::Background)), ("select", t.rgb(Slot::Select))] {
+                let c = contrast(warn, bg);
+                if c < 4.5 {
+                    failures.push(format!("{} warning on {on}: {c:.2}", t.name));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "below 4.5:1:\n{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn every_warning_colour_is_amber() {
+        for t in THEMES.iter().filter(|t| t.name != "mono") {
+            let [r, g, b] = t.rgb(Slot::Warning).map(|v| v as f64);
+            assert!(r > g && g > b, "{}: warning {r} {g} {b} is not amber", t.name);
+            let hue = 60.0 * (g - b) / (r - b);
+            assert!((30.0..=42.0).contains(&hue), "{}: warning hue {hue:.1} is not amber", t.name);
+        }
     }
 
     #[test]
