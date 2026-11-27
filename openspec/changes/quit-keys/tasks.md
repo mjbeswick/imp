@@ -18,7 +18,7 @@
 
 ## 3. Existing tests and validation
 
-- [ ] 3.1 Update the Ctrl+C quit tests in `src/tui/tests.rs` and `tests/tty.rs` to the new rule, and the Ctrl+D tests to the running-turn rule.
-- [ ] 3.2 Run `cargo test`, `openspec validate --all --strict`, and `./scripts/size.sh`.
-- [ ] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
+- [x] 3.1 Update the Ctrl+C quit tests in `src/tui/tests.rs` and `tests/tty.rs` to the new rule, and the Ctrl+D tests to the running-turn rule.
+- [x] 3.2 Run `cargo test`, `openspec validate --all --strict`, and `./scripts/size.sh`.
+- [x] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
 - [ ] 3.4 In a real terminal, press Ctrl+C on an idle empty composer (it shows the hint and stays open), Ctrl+D while a turn runs (it asks once), and Ctrl+D again within two seconds (it exits). Record the result in design.md.
