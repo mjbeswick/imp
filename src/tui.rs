@@ -8231,9 +8231,10 @@ impl App {
         // drawn over the left line on its rows, and the right line stays `│`.
         let edge = self.palette.paint(Role::Border, "│");
         // The highlight bar and the scroll thumb share the accent colour and take
-        // the rail column over the grey line.
-        let thumb_glyph = self.palette.paint(Role::Info, "┃");
-        let bar = self.palette.paint(Role::Info, "▎");
+        // the rail column over the grey line, as the same light vertical so they
+        // sit on its centre line.
+        let thumb_glyph = self.palette.paint(Role::Info, "│");
+        let bar = self.palette.paint(Role::Info, "│");
         let total = matches.len();
         let drawn = lines.iter().take(height).fold((0, None), |(n, last), (_, at, _)| if last == Some(*at) { (n, last) } else { (n + 1, Some(*at)) }).0;
         // The thumb shows only once the window has scrolled off the top of the list.

@@ -8746,19 +8746,21 @@ fn the_command_menu_draws_rails_no_gap_and_an_accent_highlight() {
     let menu_last = targets.iter().map(|t| t.0).max().expect("menu rows");
     assert_eq!(menu_last + 1, block_top, "a blank row sits between the menu and the composer block");
     let rows = overlay_rows(&out);
-    // The highlighted row's rail cell is the accent bar; every other row keeps the grey rail.
-    let boxed = rows.iter().filter(|r| (r.starts_with('│') || r.starts_with('▎')) && r.trim_end().ends_with('│')).count();
+    // Every menu row keeps a rail cell at the left and a box line at the right: a
+    // light vertical in the grey border colour, or in the accent for the highlight.
+    let boxed = rows.iter().filter(|r| r.starts_with('│') && r.trim_end().ends_with('│')).count();
     assert_eq!(boxed, rows.len(), "every menu row needs a box line at each edge: {rows:?}");
     assert!(boxed >= 2, "{rows:?}");
     assert!(out.contains(&a.palette.paint(Role::Border, "│")), "the box line is not in the border colour");
     assert!(!out.contains('╭') && !out.contains('╰') && !out.contains('─'), "the menu has a top or bottom edge");
     // The highlighted row's name is in the accent colour.
-    let lit = rows.iter().find(|r| r.contains('▎')).expect("no highlighted row");
-    let name: String = lit.split_once('▎').expect("marker").1.trim_start().chars().take_while(|c| !c.is_whitespace()).collect();
+    let accent = a.palette.paint(Role::Info, "│");
+    let (lit, _) = menu_rows(&out, &accent).into_iter().find(|(_, acc)| *acc).expect("no highlighted row");
+    let name: String = lit.chars().skip(2).take_while(|c| !c.is_whitespace()).collect();
     assert!(name.starts_with('/'), "{lit:?}");
     let (user, info) = (open_sgr(&a.palette, Role::User), open_sgr(&a.palette, Role::Info));
     assert!(!user.is_empty() && user != info, "the text and accent colours must differ: {user:?} {info:?}");
-    assert!(out.contains(&format!("{info}▎")), "the highlight's bar is not in the accent colour: {lit:?}");
+    assert!(out.contains(&format!("{info}│")), "the highlight's bar is not in the accent colour: {lit:?}");
     assert!(out.contains(&format!("{user} {name}")), "the highlighted name is not in the text colour: {name:?}");
     assert!(!out.contains(&a.palette.paint(Role::Info, &name)), "the highlighted name is still in the accent colour: {name:?}");
 }
@@ -8773,14 +8775,15 @@ fn the_command_menu_scroll_indicator_sits_on_the_left_box_line() {
     }
     a.frame(80, 20);
     let (out, _, _, _) = a.overlay(80, 20).expect("command menu");
-    let rows = overlay_rows(&out);
-    let thumb: Vec<usize> = rows.iter().enumerate().filter(|(_, r)| r.starts_with('┃')).map(|(i, _)| i).collect();
-    assert!(!thumb.is_empty() && thumb.len() < rows.len(), "no thumb on a scrolled list: {rows:?}");
+    let accent = a.palette.paint(Role::Info, "│");
+    let rows = menu_rows(&out, &accent);
+    // The accent rail cells are the highlight's bar and the thumb on the rail.
+    let thumb: Vec<usize> = rows.iter().enumerate().filter(|(_, (_, acc))| *acc).map(|(i, _)| i).collect();
+    assert!(thumb.len() >= 2 && thumb.len() < rows.len(), "no thumb on a scrolled list: {rows:?}");
     // The thumb is on the left edge only: every row keeps its right box line.
-    for r in &rows {
+    for (r, _) in &rows {
         assert!(r.trim_end().ends_with('│'), "the right box line changed: {r:?}");
     }
-    assert!(!rows.iter().any(|r| r.trim_end().ends_with('┃')), "an indicator on the right edge: {rows:?}");
     assert!(out.contains(&a.palette.paint(Role::Border, "│")), "the box line is not in the border colour");
     // The window has moved off the top, so the thumb is no longer at the top row.
     assert!(thumb[0] > 0, "the thumb is still at the top after scrolling: {thumb:?}");
@@ -8794,8 +8797,8 @@ fn the_menu_items_start_right_after_the_rail() {
     a.frame(80, 20);
     let (out, _, _, _) = a.overlay(80, 20).expect("command menu");
     let rows = overlay_rows(&out);
-    // Column 0 is the rail, column 1 the accent bar or a space, and the name
-    // starts at column 2 with no two-space gutter in front of it.
+    // Column 0 is the rail, column 1 a space, and the name starts at column 2
+    // with no two-space gutter in front of it.
     assert!(rows.len() >= 2, "{rows:?}");
     for row in &rows {
         let chars: Vec<char> = row.chars().collect();
@@ -8803,9 +8806,11 @@ fn the_menu_items_start_right_after_the_rail() {
     }
     // The highlighted row's bar is drawn over the rail, in the rail column; the
     // other rows keep the grey rail there. The name stays in column 2.
-    let lit = rows.iter().find(|r| r.contains('▎')).expect("no highlighted row");
-    assert!(lit.starts_with("▎ /"), "the bar is not on the rail column: {lit:?}");
-    for row in rows.iter().filter(|r| !r.contains('▎')) {
+    let accent = a.palette.paint(Role::Info, "│");
+    let marked = menu_rows(&out, &accent);
+    let (lit, _) = marked.iter().find(|(_, acc)| *acc).expect("no highlighted row");
+    assert!(lit.starts_with("│ /"), "the bar is not on the rail column: {lit:?}");
+    for (row, _) in marked.iter().filter(|(_, acc)| !acc) {
         assert!(row.starts_with("│ /"), "a plain row lost its rail: {row:?}");
     }
 
@@ -8818,9 +8823,11 @@ fn the_menu_items_start_right_after_the_rail() {
     let at_rows = overlay_rows(&out);
     let src = at_rows.iter().find(|r| r.contains("src/")).expect("no src/ row");
     assert_eq!(src.chars().nth(2), Some('s'), "the @ name has a gutter: {src:?}");
-    let lit = at_rows.iter().find(|r| r.contains('▎')).expect("no highlighted @ row");
-    assert!(lit.starts_with('▎'), "the @ highlight bar is not on the rail column: {lit:?}");
+    let accent = b.palette.paint(Role::Info, "│");
+    let (lit, _) = menu_rows(&out, &accent).into_iter().find(|(_, acc)| *acc).expect("no highlighted @ row");
+    assert!(lit.starts_with('│'), "the @ highlight bar is not on the rail column: {lit:?}");
     assert!(lit.chars().nth(2).is_some_and(|c| c != ' '), "the @ name does not follow the bar: {lit:?}");
+    assert!(at_rows.iter().all(|r| r.starts_with('│')), "an @ row lost its rail: {at_rows:?}");
 }
 
 #[test]
@@ -8831,7 +8838,7 @@ fn the_highlight_background_stops_before_the_right_rail() {
     a.frame(80, 20);
     let (out, _, _, _) = a.overlay(80, 20).expect("command menu");
     // The highlighted row's raw bytes, from its bar to the next row's move.
-    let bar = a.palette.paint(Role::Info, "▎");
+    let bar = a.palette.paint(Role::Info, "│");
     let tail = &out[out.find(&bar).expect("no highlighted row")..];
     let end = tail.find(";1H").map_or(tail.len(), |e| tail[..e].rfind("\x1b[").unwrap_or(e));
     let row = &tail[..end];
@@ -8844,6 +8851,27 @@ fn the_highlight_background_stops_before_the_right_rail() {
 }
 
 #[test]
+fn the_bar_and_the_thumb_are_light_verticals_on_the_rail_centre() {
+    let (tx, _rx) = channel();
+    let mut a = colour_app();
+    a.handle_key(Key::Char('/'), &tx);
+    for _ in 0..20 {
+        a.handle_key(Key::Down, &tx);
+    }
+    a.frame(80, 20);
+    let (out, _, _, _) = a.overlay(80, 20).expect("command menu");
+    // The bar and the thumb are the light vertical `│` in the accent colour, the
+    // same centre line as the grey rail; no left-edge `▎` or heavy `┃` is drawn.
+    let accent = a.palette.paint(Role::Info, "│");
+    let marked = menu_rows(&out, &accent);
+    assert!(marked.iter().filter(|(_, acc)| *acc).count() >= 2, "no bar and thumb on a scrolled list: {marked:?}");
+    for (row, _) in &marked {
+        assert!(row.starts_with('│'), "a rail cell is not the light vertical: {row:?}");
+    }
+    assert!(!out.contains('▎') && !out.contains('┃'), "a left-edge or heavy glyph is still drawn in the menu");
+}
+
+#[test]
 fn the_menu_track_sits_on_the_rail_and_covers_no_item_text() {
     let (tx, _rx) = channel();
     let mut a = colour_app();
@@ -8853,37 +8881,39 @@ fn the_menu_track_sits_on_the_rail_and_covers_no_item_text() {
     }
     a.frame(80, 20);
     let (out, _, _, _) = a.overlay(80, 20).expect("command menu");
-    let rows = overlay_rows(&out);
-    let thumb: Vec<&String> = rows.iter().filter(|r| r.contains('┃')).collect();
-    assert!(!thumb.is_empty(), "no track on a scrolled list: {rows:?}");
-    for row in &rows {
+    let accent = a.palette.paint(Role::Info, "│");
+    let marked = menu_rows(&out, &accent);
+    let thumb: Vec<&String> = marked.iter().filter(|(_, acc)| *acc).map(|(r, _)| r).collect();
+    assert!(thumb.len() >= 2, "no track on a scrolled list: {marked:?}");
+    for (row, acc) in &marked {
         // The track is only ever the rail character, so it never sits over a name.
-        assert!(row.chars().skip(1).all(|c| c != '┃'), "the track is drawn over item text: {row:?}");
-    }
-    for row in &thumb {
-        assert!(row.starts_with('┃'), "the track is not on the rail: {row:?}");
-        assert_eq!(row.chars().nth(2), Some('/'), "the item text under the track is not whole: {row:?}");
+        let text: String = row.chars().skip(2).collect();
+        assert!(!text.trim_end_matches('│').contains('│'), "the track is drawn over item text: {row:?}");
+        if *acc {
+            assert!(row.starts_with('│'), "the track is not on the rail: {row:?}");
+            assert_eq!(row.chars().nth(2), Some('/'), "the item text under the track is not whole: {row:?}");
+        }
     }
 
     // The thumb is the accent colour, the same as the highlight bar, and the
     // rail elsewhere stays the grey line.
-    let info = a.palette.paint(Role::Info, "┃");
-    assert!(out.contains(&info), "the scroll thumb is not in the accent colour: {thumb:?}");
-    assert!(!out.contains(&a.palette.paint(Role::Thinking, "┃")), "the thumb is still grey");
+    assert!(out.contains(&accent), "the scroll thumb is not in the accent colour: {thumb:?}");
+    assert!(!out.contains(&a.palette.paint(Role::Thinking, "│")), "the thumb is still grey");
     let grey = a.palette.paint(Role::Border, "│");
-    for row in rows.iter().filter(|r| !r.contains('┃') && !r.contains('▎')) {
+    for (row, _) in marked.iter().filter(|(_, acc)| !acc) {
         assert!(row.starts_with('│'), "a plain row lost its grey rail: {row:?}");
     }
     assert!(out.contains(&grey), "the rail is not grey");
 
-    // Everything fits: no track.
+    // Everything fits: no track, only the highlight's bar on the accent rail.
     let (tx, _rx) = channel();
     let mut b = colour_app();
     b.handle_key(Key::Char('/'), &tx);
     type_keys(&mut b, &tx, "he");
     b.frame(80, 20);
     let (out, _, _, _) = b.overlay(80, 20).expect("command menu");
-    assert!(!overlay_rows(&out).iter().any(|r| r.contains('┃')), "a track on a menu that fits");
+    let fits = menu_rows(&out, &b.palette.paint(Role::Info, "│"));
+    assert_eq!(fits.iter().filter(|(_, acc)| *acc).count(), 1, "a track on a menu that fits: {fits:?}");
 }
 
 #[test]
@@ -8897,7 +8927,8 @@ fn a_menu_description_is_cut_on_one_line_and_never_wraps() {
     let (out, _, _, _) = a.overlay(60, 20).expect("command menu");
     let rows = overlay_rows(&out);
     assert_eq!(rows.len(), 1, "the description took a second row: {rows:?}");
-    let lit = rows.iter().find(|r| r.contains('▎')).expect("no highlighted row");
+    let accent = a.palette.paint(Role::Info, "│");
+    let (lit, _) = menu_rows(&out, &accent).into_iter().find(|(_, acc)| *acc).expect("no highlighted row");
     assert!(lit.contains("/goal"), "{lit:?}");
     assert!(lit.trim_end_matches('│').ends_with('…'), "the highlighted description is not cut with …: {lit:?}");
     assert!(lit.chars().count() <= 60, "{lit:?}");
@@ -8912,6 +8943,22 @@ fn positioned_rows(out: &str) -> usize {
 }
 
 /// The text of each row a picker overlay draws, top to bottom, with styling removed.
+/// Each command-menu row as its plain text and whether its rail cell is the
+/// accent colour (`accent` is the accent-coloured rail cell's SGR and glyph).
+fn menu_rows(out: &str, accent: &str) -> Vec<(String, bool)> {
+    let pieces: Vec<&str> = out.split(";1H").skip(1).collect();
+    let last = pieces.len().saturating_sub(1);
+    pieces
+        .iter()
+        .enumerate()
+        .map(|(i, piece)| {
+            // Every row but the last ends with the next row's cursor move.
+            let body = if i < last { piece.rsplit_once("\x1b[").map_or(*piece, |(head, _)| head) } else { *piece };
+            (strip(body), body.contains(accent))
+        })
+        .collect()
+}
+
 fn overlay_rows(out: &str) -> Vec<String> {
     let mut text = String::new();
     for (i, seg) in out.split("\x1b[").enumerate() {
