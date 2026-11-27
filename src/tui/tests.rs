@@ -8059,7 +8059,7 @@ fn the_model_field_still_takes_typed_names() {
 }
 
 #[test]
-fn the_provider_form_shows_every_field_in_a_box() {
+fn the_provider_form_shows_every_field_in_the_modal() {
     let (mut a, _config) = provider_app();
     let (tx, _rx) = channel();
     a.run_command("provider add work", &tx);
@@ -8067,8 +8067,94 @@ fn the_provider_form_shows_every_field_in_a_box() {
     for label in ["base", "model", "dialect", "key_env"] {
         assert!(shown.split("\r\n").any(|row| row.contains(label)), "no {label} row on screen: {shown:?}");
     }
-    assert!(shown.contains("╭─ provider work"), "the form has no box: {shown:?}");
+    assert_form_in_shared_modal(&a.frame(80, 24), "provider work");
     assert!(shown.contains("Esc cancel"), "the form has no keys line: {shown:?}");
+}
+
+/// The screen as one line per drawn row. Each cursor move starts a new line, so
+/// a modal row is not joined to the row before it; colour and style escapes go.
+fn screen_lines(raw: &str) -> Vec<String> {
+    let mut marked = String::new();
+    let mut rest = raw;
+    while let Some(i) = rest.find("\x1b[") {
+        marked.push_str(&rest[..i]);
+        let after = &rest[i + 2..];
+        let digits = after.find(|c: char| !(c.is_ascii_digit() || c == ';')).unwrap_or(after.len());
+        if digits > 0 && after[digits..].starts_with('H') {
+            marked.push('\n');
+            rest = &after[digits + 1..];
+        } else {
+            // A colour or style escape: keep it whole for strip to remove.
+            let end = after.find(|c: char| c.is_ascii_alphabetic()).map_or(after.len(), |e| e + 1);
+            marked.push_str(&rest[i..i + 2 + end]);
+            rest = &rest[i + 2 + end..];
+        }
+    }
+    marked.push_str(rest);
+    strip(&marked).split('\n').map(|line| line.trim_end_matches('\r').to_string()).collect()
+}
+
+/// The form drawn in the shared modal frame: no box of its own, a title row with
+/// the form's name at the left and `esc` at the right, a blank row above it, the
+/// fields under it, and the keys line as the footer at the bottom.
+fn assert_form_in_shared_modal(raw: &str, title: &str) {
+    let shown = strip(raw);
+    assert!(!shown.contains('╭') && !shown.contains('╰'), "the form still has its own box: {shown:?}");
+    let rows = screen_lines(raw);
+    let at = rows
+        .iter()
+        .position(|r| r.contains(title) && r.trim_end().ends_with("esc"))
+        .unwrap_or_else(|| panic!("no title row for {title} with esc at its right: {rows:?}"));
+    assert!(rows[at - 1].trim().is_empty(), "no blank row above the title row: {rows:?}");
+    let base = rows.iter().position(|r| r.contains("base")).expect("no base row");
+    assert!(base > at, "the fields are not under the title row: {rows:?}");
+    let keys = rows.iter().position(|r| r.contains("Esc cancel")).expect("no keys line");
+    assert!(keys > base, "the keys line is not the footer: {rows:?}");
+}
+
+#[test]
+fn editing_a_provider_draws_the_form_in_the_shared_modal() {
+    let (mut a, _config) = provider_app();
+    a.cfg.named.push(crate::config::NamedProvider {
+        name: "work".into(),
+        base: "http://box/v1".into(),
+        model: "m1".into(),
+        key_env: String::new(),
+        dialect: "openai".into(),
+        models: Vec::new(),
+        api_key: String::new(),
+    });
+    let (tx, _rx) = channel();
+    a.run_command("provider", &tx);
+    let picker = screen_lines(&a.frame(80, 24));
+    assert!(picker.iter().any(|r| r.trim_end().ends_with("esc")), "the picker has no esc title row: {picker:?}");
+    provider_row(&mut a, "work");
+    a.handle_key(Key::Ctrl('e'), &tx);
+    assert!(matches!(a.pending, Some(Pending::ProviderForm { .. })), "e did not open the form");
+    assert_form_in_shared_modal(&a.frame(80, 24), "provider work");
+}
+
+#[test]
+fn adding_a_provider_draws_the_form_in_the_shared_modal() {
+    let (mut a, _config) = provider_app();
+    let (tx, _rx) = channel();
+    open_add_form(&mut a, &tx);
+    assert_form_in_shared_modal(&a.frame(80, 24), "provider work");
+}
+
+#[test]
+fn the_provider_form_keys_work_inside_the_modal() {
+    let (mut a, _config) = provider_app();
+    let (tx, _rx) = channel();
+    open_add_form(&mut a, &tx);
+    type_text(&mut a, &tx, "http://keys/v1");
+    assert_eq!(form_field(&a, "base"), "http://keys/v1", "typing did not edit base");
+    a.handle_key(Key::Down, &tx);
+    assert_eq!(provider_form(&a).1, 1, "Down did not move to model");
+    a.handle_key(Key::Up, &tx);
+    assert_eq!(provider_form(&a).1, 0, "Up did not move back to base");
+    a.handle_key(Key::Esc, &tx);
+    assert!(a.pending.is_none(), "Esc did not cancel the form inside the modal");
 }
 
 

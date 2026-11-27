@@ -8022,8 +8022,10 @@ impl App {
     /// Absolute cursor addressing paints the rectangle without disturbing the
     /// transcript, and the next full frame replaces it, leaving no residue.
     #[allow(clippy::type_complexity)]
-    /// The provider form as a box. A text field shows its caret; the dialect
-    /// shows arrows; the key row shows dots, never the key.
+    /// The provider form in the shared modal frame: the title row carries the
+    /// form's name and `esc`, each field is a row, and the keys line is the footer.
+    /// A text field shows its caret; the dialect shows arrows; the key row shows
+    /// dots, never the key.
     fn provider_form_overlay(
         &self,
         name: &str,
@@ -8037,19 +8039,14 @@ impl App {
         if width < 4 || rows < 8 {
             return None;
         }
-        let inner = width.saturating_sub(2);
-        let wall = self.palette.paint(Role::Border, "│");
-        let line = |t: &str| self.palette.paint(Role::Border, t);
-        let edge = |l: char, r: char, text: &str| {
-            let label = fit(text, inner.saturating_sub(4));
-            let fill = inner.saturating_sub(label.chars().count() + 3);
-            line(&format!("{l}─ {label} {}{r}", "─".repeat(fill)))
-        };
+        // No margins: the content fills the box to its right edge, as the picker does.
+        let inner = width;
         let key_env = fields.get(3).map(|f| f.1.clone()).unwrap_or_default();
         let stored = !key_env.is_empty() && crate::config::load_keys().iter().any(|(n, _)| *n == key_env);
-        let mut block: Vec<String> = vec![edge('╭', '╮', &format!("provider {name}"))];
-        // Where the caret is drawn, as (row in the block, column in the box).
-        let mut at_caret = (1usize, 0usize);
+        // A blank row, the title row, and a blank row, as the picker draws them.
+        let mut block: Vec<String> = vec![" ".repeat(width), self.modal_title_row(&format!("   provider {name}"), true, "esc", inner), " ".repeat(width)];
+        // Where the caret is drawn, as (row in the block, column in the row).
+        let mut at_caret = (block.len(), 0usize);
         for (i, (label, text)) in fields.iter().enumerate() {
             let active = i == at;
             let marker = if active { "▸" } else { " " };
@@ -8071,24 +8068,23 @@ impl App {
                 }
                 row
             };
-            block.push(format!("{wall}{}{wall}", self.boxed(&row, inner, active)));
+            block.push(self.boxed(&row, inner, active));
         }
         let keys = match fields.get(at).map(|f| f.0.as_str()) {
             Some("dialect") => "↑↓ field · ←→ choose · Enter next · Esc cancel",
             Some("model") => "↑↓ field · Tab models · Enter next · Esc cancel",
             _ => "↑↓ field · ←→ caret · Enter next · Esc cancel",
         };
-        block.push(edge('╰', '╯', keys));
+        // A blank row, then the keys line as the footer, as the picker's footer sits.
+        block.push(" ".repeat(width));
+        block.push(self.modal_hint(keys, inner));
         let height = block.len();
         let body = self.body_rows.clamp(1, rows.saturating_sub(1).max(1));
         let x = (cols.saturating_sub(width)) / 2 + 1;
         let y = (body.saturating_sub(height)) / 2 + 1;
-        let mut out = String::new();
-        for (i, row) in block.iter().enumerate() {
-            out.push_str(&format!("\x1b[{};{}H{row}", y + i, x));
-        }
+        let out = self.place_modal(&block, x, y);
         let (row, col) = at_caret;
-        Some((out, x + 1 + col, y + row, Vec::new()))
+        Some((out, x + col, y + row, Vec::new()))
     }
 
     /// Give the open picker the window for this terminal, before it is drawn.
@@ -8188,15 +8184,11 @@ impl App {
         let indent = "   ";
         let right_w = right.chars().count();
         let (left, placeholder) = if picker.filter.is_empty() {
-            (fit(&format!("{indent}{title}"), inner.saturating_sub(right_w + 1)), true)
+            (format!("{indent}{title}"), true)
         } else {
-            (fit(&format!("{indent}{}", picker.filter), inner.saturating_sub(right_w + 1)), false)
+            (format!("{indent}{}", picker.filter), false)
         };
-        // One blank column stays to the right of `esc`; the item rows do not leave it.
-        let gap = " ".repeat(inner.saturating_sub(left.chars().count() + right_w + 1));
-        // The placeholder is muted; typed filter text is in the text colour.
-        let left = self.palette.paint(if placeholder { Role::Thinking } else { Role::User }, &left);
-        let title_row = format!("{left}{gap}{}{}", self.palette.paint(Role::Thinking, &right), " ");
+        let title_row = self.modal_title_row(&left, placeholder, &right, inner);
         // Padding above the title row, a blank gap under it, painted with the panel.
         let mut block: Vec<String> = vec![" ".repeat(width), title_row, " ".repeat(width)];
 
@@ -8230,10 +8222,7 @@ impl App {
             Some((bar, _)) => bar.clone(),
             None => " ".repeat(width),
         });
-        let mut out = String::new();
-        for (i, line) in block.iter().enumerate() {
-            out.push_str(&format!("\x1b[{};{}H{}", y + i, x, self.palette.panel(line)));
-        }
+        let out = self.place_modal(&block, x, y);
         // The filter text follows the indent and the one-column margin.
         let cursor = (x + indent.len() + picker.filter.chars().count()).min(x + width - 2);
         // Only an open picker takes clicks; a delete confirmation keeps to keys.
@@ -8376,6 +8365,36 @@ impl App {
         let gap = inner.saturating_sub(indent + left_w + right_w + 1);
         let line = format!("{}{}{}{} ", " ".repeat(indent), paint(first), " ".repeat(gap), right.join(" · "));
         Some((line, spans))
+    }
+
+    /// The title row of a modal: `left` at the left, muted when it is a placeholder,
+    /// and `right` at the right in the muted role, with one blank column after it.
+    /// The left text is cut so `right` keeps its room.
+    fn modal_title_row(&self, left: &str, placeholder: bool, right: &str, inner: usize) -> String {
+        let right_w = right.chars().count();
+        let left = fit(left, inner.saturating_sub(right_w + 1));
+        // One blank column stays to the right of `esc`; the item rows do not leave it.
+        let gap = " ".repeat(inner.saturating_sub(left.chars().count() + right_w + 1));
+        // The placeholder is muted; typed text is in the text colour.
+        let left = self.palette.paint(if placeholder { Role::Thinking } else { Role::User }, &left);
+        format!("{left}{gap}{}{}", self.palette.paint(Role::Thinking, right), " ")
+    }
+
+    /// A modal's footer line of keys: muted, in the title's column, cut to the inner width.
+    fn modal_hint(&self, keys: &str, inner: usize) -> String {
+        let text = fit(&format!("   {keys}"), inner);
+        let pad = " ".repeat(inner.saturating_sub(text.chars().count()));
+        self.palette.paint(Role::Thinking, &format!("{text}{pad}"))
+    }
+
+    /// Place a modal's rows from `(x, y)` down, each on the panel. Each row is an
+    /// absolute cursor move, so the transcript beneath is left alone.
+    fn place_modal(&self, block: &[String], x: usize, y: usize) -> String {
+        let mut out = String::new();
+        for (i, line) in block.iter().enumerate() {
+            out.push_str(&format!("\x1b[{};{}H{}", y + i, x, self.palette.panel(line)));
+        }
+        out
     }
 
     /// Fit one row of text to the interior width and pad it with spaces.
