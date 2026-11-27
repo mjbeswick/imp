@@ -1082,7 +1082,15 @@ fn disambiguated(params: &[u8]) -> Key {
         9 => Key::Tab,
         27 => Key::Esc,
         127 => Key::Backspace,
-        _ => Key::Unknown,
+        // A printable codepoint with no Ctrl (bit 4) or Alt (bit 2) is typed text;
+        // Shift (bit 1) selects its capital.
+        _ => match char::from_u32(code) {
+            Some(c) if !c.is_control() && bits & 6 == 0 => {
+                let c = if shift { c.to_uppercase().next().unwrap_or(c) } else { c };
+                Key::Char(c)
+            }
+            _ => Key::Unknown,
+        },
     }
 }
 

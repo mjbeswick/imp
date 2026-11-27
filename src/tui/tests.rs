@@ -114,6 +114,58 @@ fn disambiguated_enter_and_escape() {
 }
 
 #[test]
+fn disambiguated_letters_keep_their_case_and_ctrl() {
+    // Shift+a and Shift+b arrive as the codepoint plus the shift modifier.
+    let mut buf = b"\x1b[97;2u\x1b[98;2u\x1b[97u\x1b[97;5u".to_vec();
+    let keys = decode(&mut buf);
+    assert_eq!(keys.len(), 4);
+    assert!(matches!(keys[0], Key::Char('A')), "{:?}", keys[0]);
+    assert!(matches!(keys[1], Key::Char('B')), "{:?}", keys[1]);
+    assert!(matches!(keys[2], Key::Char('a')), "{:?}", keys[2]);
+    assert!(matches!(keys[3], Key::Ctrl('a')), "{:?}", keys[3]);
+    assert!(buf.is_empty());
+}
+
+#[test]
+fn disambiguated_control_keys_are_unchanged_by_the_letter_fix() {
+    let mut buf = b"\x1b[13u\x1b[9u\x1b[27u\x1b[127u\x1b[13;2u".to_vec();
+    let keys = decode(&mut buf);
+    assert_eq!(keys.len(), 5);
+    assert!(matches!(keys[0], Key::Enter));
+    assert!(matches!(keys[1], Key::Tab));
+    assert!(matches!(keys[2], Key::Esc));
+    assert!(matches!(keys[3], Key::Backspace));
+    assert!(matches!(keys[4], Key::Newline));
+}
+
+#[test]
+fn shifted_letters_in_the_provider_form_type_capitals() {
+    let (mut a, _config) = provider_app();
+    let (tx, _rx) = channel();
+    a.run_command("provider add work", &tx);
+    // Shift+a in the kitty form, then a plain b typed as text.
+    let mut buf = b"\x1b[97;2ub".to_vec();
+    for key in decode(&mut buf) {
+        a.handle_key(key, &tx);
+    }
+    let (fields, at) = provider_form(&a);
+    assert_eq!(at, 0);
+    assert_eq!(fields[0].1, "Ab", "the base field lost a typed letter");
+}
+
+#[test]
+fn a_shifted_letter_in_the_picker_filter_types_its_capital() {
+    let (mut a, _path) = fav_app("shift-filter");
+    let (tx, _rx) = channel();
+    a.run_command("model", &tx);
+    let mut buf = b"\x1b[97;2u".to_vec();
+    for key in decode(&mut buf) {
+        a.handle_key(key, &tx);
+    }
+    assert_eq!(open_picker(&a).filter, "A", "the filter did not take Shift+a");
+}
+
+#[test]
 fn modified_arrow_takes_no_parameters_as_text() {
     // Shift selects; any other modifier keeps the plain arrow.
     let mut buf = b"\x1b[1;5A".to_vec();
