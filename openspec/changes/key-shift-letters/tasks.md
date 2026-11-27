@@ -19,5 +19,5 @@
 
 ## 4. Install
 
-- [ ] 4.1 Run `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`, then confirm `cmp target/release/imp ~/.local/bin/imp` reports no difference.
-- [ ] 4.2 In tmux, open `/provider`, press Ctrl+E, send `ESC [ 97 ; 2 u`, and confirm the base field shows `A`.
+- [x] 4.1 Run `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`, then confirm `cmp target/release/imp ~/.local/bin/imp` reports no difference.
+- [x] 4.2 In tmux, open `/provider`, press Ctrl+E, send `ESC [ 97 ; 2 u`, and confirm the base field shows `A`.
