@@ -3,6 +3,14 @@
 This repository uses OpenSpec. The specs are a contract, not a record of what
 happened.
 
+## Aim
+
+imp is a lightweight, efficient clone of OpenCode for low-power devices. Use
+OpenCode for inspiration only: study its behaviour and layout, then write our own
+code, prompts, and specs. Do not copy its code or text. Judge every change by its
+cost as well as its behaviour: binary size, idle CPU, and memory. Keep the binary
+as small as possible, as the rule below says.
+
 ## Workflow
 
 1. Discuss before building. Reply with the change name, a 3–5 bullet scope, and
