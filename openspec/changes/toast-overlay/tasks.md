@@ -16,5 +16,5 @@
 
 - [x] 3.1 Update toast tests that expected the status-line toast or the three-second time.
 - [x] 3.2 Run `cargo test` and `openspec validate --all --strict`.
-- [ ] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
+- [x] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
 - [ ] 3.4 Raise two toasts in a real terminal and check the overlay, the queue, and the pause. Record the result in design.md.
