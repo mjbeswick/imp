@@ -2,10 +2,10 @@
 
 ## 1. Tests first
 
-- [ ] 1.1 Test: a toast draws at the top right with its variant colour on the left border. Confirm it fails before the change.
-- [ ] 1.2 Test: a second toast waits and shows after the first leaves. Confirm it fails before the change.
+- [x] 1.1 Test: a toast draws at the top right with its variant colour on the left border. Confirm it fails before the change.
+- [x] 1.2 Test: a second toast waits and shows after the first leaves. Confirm it fails before the change.
 - [ ] 1.3 Test: a toast leaves after five seconds, pauses while the pointer is over it, and leaves at once on a click. Confirm it fails before the change.
-- [ ] 1.4 Test: a failed action shows an error toast with the error text. Confirm it fails before the change.
+- [x] 1.4 Test: a failed action shows an error toast with the error text. Confirm it fails before the change.
 
 ## 2. Implementation
 
