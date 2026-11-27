@@ -705,20 +705,6 @@ impl Palette {
         }
     }
 
-    /// Glyphs in the panel fill colour as their foreground, on the window
-    /// background. Plain with colour off.
-    pub(crate) fn paint_panel_glyphs(&self, text: &str) -> String {
-        if !self.on {
-            return text.to_string();
-        }
-        let [r, g, b] = self.panel_rgb();
-        if self.truecolor {
-            format!("\x1b[38;2;{r};{g};{b}m{text}\x1b[0m")
-        } else {
-            format!("\x1b[38;5;{}m{text}\x1b[0m", crate::theme::to_256([r, g, b]))
-        }
-    }
-
     /// Text in a theme slot, as an agent's colour names it. Plain with colour off.
     pub(crate) fn paint_slot(&self, slot: crate::theme::Slot, text: &str) -> String {
         if !self.on {
@@ -8663,7 +8649,7 @@ impl App {
         }
         if let (Some(s), true, None) = (&self.status.suggestion, self.input.is_empty(), &self.pending) {
             let hint = fit(s, cols.saturating_sub(self.prompt_width() + 1));
-            let row = format!("{} \x1b[7m \x1b[0m{}", self.bar(), self.palette.paint(Role::Thinking, &hint));
+            let row = format!("{}\x1b[7m \x1b[0m{}", boxes::INDENT, self.palette.paint(Role::Thinking, &hint));
             let footer = self.footer(cols.saturating_sub(self.prompt_width()));
             return self.prompt_box(vec![row], footer, cols);
         }
@@ -8673,9 +8659,9 @@ impl App {
         if let Some(row) = self.pending_row(cols) {
             return vec![row];
         }
-        // The block's blank rows and footer sit outside the input budget; the
+        // The box's two edges, blank rows, and footer sit outside the input budget; the
         // transcript keeps at least one row.
-        let budget = (space / 2).clamp(1, 8).min(space.saturating_sub(4).max(1));
+        let budget = (space / 2).clamp(1, 8).min(space.saturating_sub(5).max(1));
         // A shell draft hides the `!`; the footer names the shell instead.
         let shell = self.input.starts_with('!');
         let (text, cursor) = if shell {
@@ -8728,65 +8714,35 @@ impl App {
                 body.push(ch);
             }
             marks(&mut body, line.len());
-            // Every row of the block starts with the heavy bar and its gap.
-            plain.push(format!("┃ {body}"));
+            // Every row of the box starts with the indent that keeps the input's column.
+            plain.push(format!("{}{body}", boxes::INDENT));
         }
         let mut start = plain.len().saturating_sub(budget);
         if caret_row < start {
             start = caret_row;
         }
         let end = (start + budget).min(plain.len());
-        let input: Vec<String> = plain[start..end].iter().map(|row| self.paint_composer_row(row, cols)).collect();
+        let input: Vec<String> = plain[start..end].iter().map(|row| self.paint_composer_row(row)).collect();
         // The footer is inside the box, so the box is the last thing the composer draws.
         let footer = self.footer(cols.saturating_sub(self.prompt_width()));
         self.prompt_box(input, footer, cols)
     }
 
-    /// The prompt box: a blank row, the input rows, a blank row, the footer,
-    /// then the half row under it. Every box row is filled across the full width with the panel
-    /// background, and the heavy bar sits on its left edge on every row, the
-    /// blank ones and the footer too. The footer starts in the input's column.
-    /// The caller passes the footer, built for the box's width.
+    /// The prompt box: a blank row, the input rows, a blank row, and the footer,
+    /// drawn by `boxes::draw_box`, which adds the top and bottom edges and fills
+    /// every row with the panel. The footer starts in the input's column. The
+    /// caller passes the footer, built for the box's width.
     fn prompt_box(&self, input: Vec<String>, footer: String, cols: usize) -> Vec<String> {
-        let mut rows = vec![self.bar_row("", cols)];
-        rows.extend(input);
-        rows.push(self.bar_row("", cols));
-        rows.push(self.bar_row(&footer, cols));
-        rows.push(self.half_row(cols));
-        rows
+        let mut body = vec![String::new()];
+        body.extend(input);
+        body.push(String::new());
+        body.push(format!("{}{footer}", boxes::INDENT));
+        boxes::draw_box(&self.palette, &body, cols)
     }
 
-    /// The half row under the footer: a heavy up corner in the bar colour at the
-    /// bar's column, then upper half blocks in the panel fill colour on the
-    /// window background, so the box reads as extended by half a row. It
-    /// carries no bar, and the status row follows it.
-    fn half_row(&self, cols: usize) -> String {
-        let corner = self.bar_paint("╹");
-        let blocks = self.palette.paint_panel_glyphs(&"▀".repeat(cols.saturating_sub(1)));
-        format!("{corner}{blocks}")
-    }
-
-    /// One row of the box: the heavy bar and its gap, then the painted text, on
-    /// the panel fill across the full width.
-    fn bar_row(&self, painted: &str, cols: usize) -> String {
-        let bar = self.bar_paint("┃ ");
-        self.fill(&format!("{bar}{painted}"), cols)
-    }
-
-    /// The heavy bar at the input's left edge, in the colour `accent_slot` gives
-    /// (yolo's error colour, the shell draft's success, or the agent's).
-    fn bar(&self) -> String {
-        self.bar_paint("┃")
-    }
-
-    /// Text in the bar's colour: see `accent_slot`.
-    fn bar_paint(&self, text: &str) -> String {
-        self.palette.paint_slot(self.accent_slot(), text)
-    }
-
-    /// The slot of the composer bar on every box row, and the footer's agent
-    /// name. Yolo is the error slot and a shell draft the success slot, whichever
-    /// agent is active; yolo wins over a shell draft. Otherwise the next agent's colour.
+    /// The slot of the agent name in the footer. Yolo is the error slot and a shell
+    /// draft the success slot, whichever agent is active; yolo wins over a shell
+    /// draft. Otherwise the next agent's colour.
     fn accent_slot(&self) -> crate::theme::Slot {
         if self.yolo() {
             crate::theme::Slot::Error
@@ -8797,7 +8753,7 @@ impl App {
         }
     }
 
-    /// Yolo is shown by colour alone: the bar and the mode in the footer.
+    /// Yolo is shown by colour alone: the mode in the footer and the agent name in the error colour.
     fn yolo(&self) -> bool {
         self.cfg.live_permissions() == crate::config::Permissions::Yolo
     }
@@ -8805,14 +8761,7 @@ impl App {
     /// A painted row across the full width on the panel fill. Plain with
     /// colour off, where there is no fill.
     fn fill(&self, painted: &str, cols: usize) -> String {
-        let bg = self.palette.panel_bg();
-        if bg.is_empty() {
-            return painted.to_string();
-        }
-        let used = unpaint(painted).chars().count();
-        // Every reset in the row also clears the fill, so the fill comes back after it.
-        let kept = painted.replace("\x1b[0m", &format!("\x1b[0m{bg}"));
-        format!("{bg}{kept}{}\x1b[0m", " ".repeat(cols.saturating_sub(used)))
+        boxes::fill_row(&self.palette, painted, cols)
     }
 
     /// The footer under the input: the agent, the mode, the model and its
@@ -8854,10 +8803,10 @@ impl App {
         }
     }
 
-    /// Paint one composer row: the heavy bar, then the text with its marks, on
-    /// the panel fill across the full width. Rows are already cut to the width.
-    fn paint_composer_row(&self, row: &str, cols: usize) -> String {
-        // The bar and its gap; the bar is one column and three bytes.
+    /// Paint one composer row: the indent, then the text with its marks. The
+    /// box fills the row across the full width. Rows are already cut to the width.
+    fn paint_composer_row(&self, row: &str) -> String {
+        // The indent, which is plain: the box draws no bar.
         let cut = row.char_indices().nth(self.prompt_width()).map_or(row.len(), |(i, _)| i);
         let (prefix, fitted) = row.split_at(cut);
         let fitted = fitted.to_string();
@@ -8874,7 +8823,7 @@ impl App {
         } else {
             fitted
         };
-        self.fill(&(self.bar_paint(prefix) + &fitted), cols)
+        format!("{prefix}{fitted}")
     }
 
     /// The agent the next message goes to; the footer names it.
@@ -8891,13 +8840,12 @@ impl App {
         }
     }
 
-    /// The slot of the agent the next message goes to: its composer bar, and
-    /// its footer name.
+    /// The slot of the agent the next message goes to: its footer name.
     fn agent_slot(&self) -> crate::theme::Slot {
         colour_slot(self.agent_colour(self.next_agent()))
     }
 
-    /// Columns the heavy bar and its gap take at the input's left edge.
+    /// Columns the box indent takes at the input's left edge.
     fn prompt_width(&self) -> usize {
         2
     }
@@ -10286,6 +10234,8 @@ pub fn run(session: Session, cfg: Config, fresh: Fresh, missing_key: Option<Stri
     }
     Ok(id)
 }
+
+mod boxes;
 
 #[cfg(test)]
 mod tests;
