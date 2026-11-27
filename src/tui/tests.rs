@@ -6739,6 +6739,95 @@ fn a_retry_counts_down_and_a_failure_offers_ctrl_r() {
 }
 
 #[test]
+fn a_toast_draws_at_the_top_right_with_its_variant_border() {
+    let mut a = colour_app();
+    a.toast_as("copied 11 characters", ToastVariant::Success);
+    let out = a.frame(60, 10);
+    let border = a.palette.paint(Role::Success, "▌");
+    let at = out.find(&border).expect("the success border is not drawn");
+    let head = &out[..at];
+    let cup = head.rfind("\x1b[1;").expect("the toast is not on the first row");
+    let col: usize = head[cup + 4..].split('H').next().unwrap().parse().unwrap();
+    assert!(col > 30, "the toast starts at column {col}, not at the top right");
+    assert!(strip(&out).contains("copied 11 characters"), "the toast text is not drawn");
+}
+
+#[test]
+fn a_toast_is_at_most_sixty_columns_and_six_short_of_the_screen() {
+    let mut a = app();
+    a.toast("x".repeat(200));
+    a.frame(40, 10);
+    let (_, first, last) = a.toast_rect.expect("the toast is not drawn");
+    assert!(last - first + 1 <= 34, "the toast is {} columns on a 40-column screen", last - first + 1);
+    a.frame(200, 10);
+    let (_, first, last) = a.toast_rect.expect("the toast is not drawn");
+    assert!(last - first + 1 <= 60, "the toast is {} columns on a wide screen", last - first + 1);
+}
+
+#[test]
+fn a_second_toast_waits_and_shows_after_the_first_leaves() {
+    let mut a = app();
+    a.toast("first");
+    a.toast("second");
+    assert_eq!(toast_text(&a).as_deref(), Some("first"), "the second toast replaced the first");
+    a.status.toast.as_mut().unwrap().1 -= TOAST;
+    assert!(a.expire_toast(), "a due toast stayed");
+    assert_eq!(toast_text(&a).as_deref(), Some("second"), "the queued toast did not show");
+    assert!(!a.expire_toast(), "the queued toast left before its own time");
+    a.status.toast.as_mut().unwrap().1 -= TOAST;
+    assert!(a.expire_toast());
+    assert!(toast_text(&a).is_none());
+}
+
+#[test]
+fn a_toast_leaves_after_five_seconds() {
+    assert_eq!(TOAST, Duration::from_secs(5));
+    let mut a = app();
+    a.toast("saved");
+    a.status.toast.as_mut().unwrap().1 -= Duration::from_secs(4);
+    assert!(!a.expire_toast(), "a toast left before five seconds");
+    a.status.toast.as_mut().unwrap().1 -= Duration::from_secs(2);
+    assert!(a.expire_toast(), "a toast stayed past five seconds");
+    assert!(toast_text(&a).is_none());
+}
+
+#[test]
+fn a_click_on_a_toast_dismisses_it_and_the_next_shows() {
+    let mut a = app();
+    let (tx, _rx) = channel();
+    a.toast("first");
+    a.toast("second");
+    a.frame(80, 10);
+    let (row, first, _) = a.toast_rect.expect("the toast is not drawn");
+    a.handle_key(Key::Click(first as u16 + 2, row as u16), &tx);
+    assert_eq!(toast_text(&a).as_deref(), Some("second"), "the click did not dismiss the toast");
+    a.frame(80, 10);
+    let (row, first, _) = a.toast_rect.expect("the next toast is not drawn");
+    a.handle_key(Key::Click(first as u16 + 2, row as u16), &tx);
+    assert!(toast_text(&a).is_none(), "the second toast stayed after its click");
+}
+
+#[test]
+fn a_failed_setting_save_raises_an_error_toast_with_its_text() {
+    let mut a = colour_app();
+    let (tx, _rx) = channel();
+    // The config's parent is a file, so saving the setting fails.
+    let blocker = std::env::temp_dir().join(format!("imp-toast-blocker-{}", std::process::id()));
+    std::fs::write(&blocker, "not a directory").unwrap();
+    a.cfg.file = Some(blocker.join("config"));
+    a.run_command("settings", &tx);
+    focus_setting(&mut a, "thinking");
+    a.handle_key(Key::Enter, &tx);
+    let text = toast_text(&a).expect("the failed save raised no toast");
+    let out = a.frame(120, 10);
+    let _ = std::fs::remove_file(&blocker);
+    let border = a.palette.paint(Role::Error, "▌");
+    assert!(out.contains(&border), "the toast border is not in the error colour");
+    let start: String = text.chars().take(20).collect();
+    assert!(strip(&out).contains(&start), "the error text {text:?} is not drawn");
+}
+
+#[test]
 fn a_toast_shows_then_goes() {
     let mut a = app();
     let (tx, _rx) = channel();

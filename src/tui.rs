@@ -19,6 +19,16 @@ const ALT_OFF: &str = "\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[?2004l\x1b[<u\x1b[?
 const MOUSE_ON: &str = "\x1b[?1000h\x1b[?1002h\x1b[?1006h";
 /// How long a confirmation stays in the status line.
 const TOAST: Duration = Duration::from_secs(3);
+
+/// The variant of a toast: its left border takes the colour.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ToastVariant {
+    #[default]
+    Info,
+    Success,
+    Warning,
+    Error,
+}
 const MOUSE_OFF: &str = "\x1b[?1006l\x1b[?1002l\x1b[?1000l";
 /// Set from the `mouse` setting before raw mode starts.
 static MOUSE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -2082,6 +2092,8 @@ pub struct App {
     drag: Option<(u16, u16, u16, u16)>,
     /// Mouse reporting to switch on or off with the next frame.
     mouse_seq: Option<&'static str>,
+    /// Where the shown toast was drawn last frame: row, first and last column, 1-based.
+    toast_rect: Option<(usize, usize, usize)>,
     /// The newest tool row; `done` holds the latest turn's earlier ones.
     tool: Option<ToolRow>,
     done: Vec<ToolRow>,
@@ -3337,6 +3349,7 @@ impl App {
             released: false,
             drag: None,
             mouse_seq: None,
+            toast_rect: None,
             tool: None,
             done: Vec::new(),
             worker: None,
@@ -3707,6 +3720,12 @@ impl App {
     fn toast(&mut self, text: impl Into<String>) {
         self.status.toast = Some((text.into(), Instant::now()));
         self.dirty = true;
+    }
+
+    /// A toast with a variant. Stub until the overlay lands: the variant is ignored.
+    fn toast_as(&mut self, text: impl Into<String>, variant: ToastVariant) {
+        let _ = variant;
+        self.toast(text);
     }
 
     /// Drop a toast whose time is up; true when the screen needs a repaint.
