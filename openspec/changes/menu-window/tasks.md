@@ -7,7 +7,7 @@
 
 ## 2. Implementation
 
-- [ ] 2.1 Draw the command menu with the window rows for the terminal height, instead of `PICK_ROWS` (`src/tui.rs`).
+- [x] 2.1 Draw the command menu with the window rows for the terminal height, instead of `PICK_ROWS` (`src/tui.rs`).
 
 ## 3. Existing tests and validation
 
