@@ -2087,6 +2087,8 @@ fn copy_labels_copy_a_reply_or_its_code() {
     click(&mut a, &tx, |t| matches!(t, Target::Copy(_, Some(0))));
     assert_eq!(a.clip, "cargo test");
     a.frame(40, 12);
+    // The first copy's toast leaves, as its five seconds would.
+    a.next_toast();
     click(&mut a, &tx, |t| matches!(t, Target::Copy(_, None)));
     assert_eq!(a.clip, reply);
     assert!(a.status.toast.as_ref().is_some_and(|(t, _)| *t == format!("copied {} characters", reply.len())));
@@ -3482,6 +3484,7 @@ fn ctrl_f_on_a_model_row_toggles_the_favourite_and_keeps_the_highlight() {
     assert_eq!(load_favourites(&path), vec![target.clone()]);
     assert_eq!(open_picker(&a).selected().unwrap().value, target, "highlight moved");
     assert!(a.status.toast.as_ref().is_some_and(|(t, _)| t.starts_with("favourite: ")), "{:?}", a.status.toast);
+    a.next_toast();
     a.handle_key(Key::Ctrl('f'), &tx);
     assert!(load_favourites(&path).is_empty());
     assert!(a.status.toast.as_ref().is_some_and(|(t, _)| t.starts_with("unfavourite: ")), "{:?}", a.status.toast);
@@ -6835,7 +6838,8 @@ fn a_toast_shows_then_goes() {
     let rows = a.entries.len();
     a.run_command("verbosity high", &tx);
     assert_eq!(a.entries.len(), rows, "the confirmation went to the transcript");
-    assert_eq!(a.status_line(80).trim_end(), " verbosity: high");
+    assert!(!a.status_line(80).contains("verbosity: high"), "the toast is still in the status line");
+    assert!(strip(&a.frame(80, 10)).contains("verbosity: high"), "the toast is not drawn as an overlay");
     assert!(a.loop_wait(Duration::from_secs(9)) <= TOAST, "the loop sleeps past the toast");
     a.status.streaming = true;
     assert!(a.loop_wait(Duration::from_secs(9)) <= Duration::from_millis(50), "a toast slowed a streaming turn");
@@ -6892,6 +6896,7 @@ fn effort_is_set_shown_and_noted_once() {
     assert_eq!(a.cfg.effort.as_deref(), Some("high"));
     assert_eq!(a.status.toast.as_ref().map(|(t, _)| t.as_str()), Some("effort: high · applies with thinking on"));
     assert!(matches!(rx.try_recv(), Ok(Cmd::SetEffort(Some(l))) if l == "high"));
+    a.next_toast();
     a.run_command("effort", &tx);
     assert_eq!(a.status.toast.as_ref().map(|(t, _)| t.as_str()), Some("effort: high"));
     a.run_command("effort default", &tx);
@@ -7293,10 +7298,15 @@ fn the_session_in_view_raises_no_toast() {
 }
 
 #[test]
-fn the_newest_background_toast_replaces_the_older() {
-    let (mut a, _answers) = inbox_app("toast-newest");
+fn a_later_background_toast_waits_behind_the_one_on_screen() {
+    let (mut a, _answers) = inbox_app("toast-queue");
+    // The fixture raises its own toasts; start with none on screen or waiting.
+    a.status.toast = None;
+    a.status.toast_queue.clear();
     a.apply_to(0, Ev::Done(None));
     a.apply_to(1, Ev::Woke("check-in: job 3".into()));
+    assert_eq!(toast_text(&a).as_deref(), Some("1/3 run the tests: replied"), "the later toast replaced the first");
+    a.next_toast();
     assert_eq!(toast_text(&a).as_deref(), Some("2/3 summarise the log: ⏰ check-in: job 3"));
 }
 

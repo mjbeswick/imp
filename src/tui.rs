@@ -17,8 +17,8 @@ const ALT_ON: &str = "\x1b[?1049h\x1b[?25l\x1b[>1u\x1b[?2004h";
 const ALT_OFF: &str = "\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[?2004l\x1b[<u\x1b[?25h\x1b[?1049l";
 /// SGR mouse reports, so the wheel reaches imp instead of the scrollback.
 const MOUSE_ON: &str = "\x1b[?1000h\x1b[?1002h\x1b[?1006h";
-/// How long a confirmation stays in the status line.
-const TOAST: Duration = Duration::from_secs(3);
+/// How long a toast stays on screen once it is shown.
+const TOAST: Duration = Duration::from_secs(5);
 
 /// The variant of a toast: its left border takes the colour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -28,6 +28,18 @@ pub enum ToastVariant {
     Success,
     Warning,
     Error,
+}
+
+impl ToastVariant {
+    /// The colour role of the toast's left border.
+    fn role(self) -> Role {
+        match self {
+            ToastVariant::Info => Role::Info,
+            ToastVariant::Success => Role::Success,
+            ToastVariant::Warning => Role::Warning,
+            ToastVariant::Error => Role::Error,
+        }
+    }
 }
 const MOUSE_OFF: &str = "\x1b[?1006l\x1b[?1002l\x1b[?1000l";
 /// Set from the `mouse` setting before raw mode starts.
@@ -3215,8 +3227,12 @@ fn is_image_name(name: &str) -> bool {
 struct Status {
     /// Background commands running, as the worker last counted them.
     jobs: usize,
-    /// A confirmation shown in place of the status line, and when.
+    /// The toast on screen, and when it was shown.
     toast: Option<(String, Instant)>,
+    /// The variant of the toast on screen.
+    toast_variant: ToastVariant,
+    /// Toasts waiting behind the one on screen, in the order they were raised.
+    toast_queue: std::collections::VecDeque<(String, ToastVariant)>,
     /// A retry's countdown: seconds left, attempt, and how many.
     retry: Option<(u64, u32, u32)>,
     tokens: u64,
@@ -3716,26 +3732,64 @@ impl App {
         Some(format!("\x1b]0;{title}\x1b\\"))
     }
 
-    /// A confirmation of what the user just did, shown in the status line.
+    /// A confirmation of what the user just did, shown as an overlay at the top right.
     fn toast(&mut self, text: impl Into<String>) {
-        self.status.toast = Some((text.into(), Instant::now()));
+        self.toast_as(text, ToastVariant::Info);
+    }
+
+    /// A toast with a variant. One shows at a time; a later one waits its turn.
+    fn toast_as(&mut self, text: impl Into<String>, variant: ToastVariant) {
+        if self.status.toast.is_none() {
+            self.show_toast(text.into(), variant);
+        } else {
+            self.status.toast_queue.push_back((text.into(), variant));
+        }
         self.dirty = true;
     }
 
-    /// A toast with a variant. Stub until the overlay lands: the variant is ignored.
-    fn toast_as(&mut self, text: impl Into<String>, variant: ToastVariant) {
-        let _ = variant;
-        self.toast(text);
+    /// Put `text` on screen now. Its five seconds start here, not when it was raised.
+    fn show_toast(&mut self, text: String, variant: ToastVariant) {
+        self.status.toast = Some((text, Instant::now()));
+        self.status.toast_variant = variant;
+    }
+
+    /// Take the shown toast off, and show the next queued one, if any.
+    fn next_toast(&mut self) {
+        match self.status.toast_queue.pop_front() {
+            Some((text, variant)) => self.show_toast(text, variant),
+            None => self.status.toast = None,
+        }
+        self.dirty = true;
     }
 
     /// Drop a toast whose time is up; true when the screen needs a repaint.
     fn expire_toast(&mut self) -> bool {
         let due = self.status.toast.as_ref().is_some_and(|(_, at)| at.elapsed() >= TOAST);
         if due {
-            self.status.toast = None;
-            self.dirty = true;
+            self.next_toast();
         }
         due
+    }
+
+    /// The overlay for the shown toast at the top right: its paint, and where it sits
+    /// (row, first column, last column, 1-based). Wide at most 60 columns, six short of the screen.
+    fn toast_overlay(&self, cols: usize) -> Option<(String, (usize, usize, usize))> {
+        let (text, _) = self.status.toast.as_ref()?;
+        let max = 60.min(cols.saturating_sub(6));
+        if max < 4 {
+            return None;
+        }
+        // The border and a space before the text; one space after it, at least.
+        let width = (text.chars().count() + 3).min(max);
+        let inner = width - 2;
+        let body = fit(text, inner - 1);
+        let pad = " ".repeat(inner - body.chars().count());
+        // One column of margin on the right; the row is the first of the screen.
+        let last = cols - 1;
+        let first = last + 1 - width;
+        let border = self.palette.paint(self.status.toast_variant.role(), "▌");
+        let paint = format!("\x1b[1;{first}H{border}{}{pad}", self.palette.paint(Role::Assistant, &format!(" {body}")));
+        Some((paint, (1, first, last)))
     }
 
     /// Keep `text` for Ctrl+V and say how much was copied.
@@ -3743,7 +3797,7 @@ impl App {
         let n = text.chars().count();
         self.osc52 = Some(format!("\x1b]52;c;{}\x07", crate::api::base64(text.as_bytes())));
         self.clip = text;
-        self.toast(format!("copied {n} characters"));
+        self.toast_as(format!("copied {n} characters"), ToastVariant::Success);
     }
 
     fn push(&mut self, role: Role, text: impl Into<String>) {
@@ -4122,10 +4176,10 @@ impl App {
                     self.cursor = self.input.len();
                 }
             }
-            _ if keys.len() == 2 => self.toast("a chord has two keys; Enter binds it, Esc cancels"),
+            _ if keys.len() == 2 => self.toast_as("a chord has two keys; Enter binds it, Esc cancels", ToastVariant::Warning),
             _ => match capture_token(&key, keys.is_empty()) {
                 Some(token) => keys.push(token),
-                None => self.toast("a chord starts with a Ctrl key; a letter can only follow one"),
+                None => self.toast_as("a chord starts with a Ctrl key; a letter can only follow one", ToastVariant::Warning),
             },
         }
         self.dirty = true;
@@ -4226,6 +4280,13 @@ impl App {
                 self.dirty = true;
             }
             return;
+        }
+        // A click on the shown toast dismisses it, and the next one shows.
+        if let (Key::Click(x, y), Some((row, first, last))) = (&key, self.toast_rect) {
+            if self.status.toast.is_some() && *y as usize == row && (first..=last).contains(&(*x as usize)) {
+                self.next_toast();
+                return;
+            }
         }
         match key {
             Key::Drag(x, y) => {
@@ -5351,7 +5412,7 @@ impl App {
         let at = choices.iter().position(|c| *c == current).unwrap_or(0) as i64;
         let next = choices[(at + dir).rem_euclid(choices.len() as i64) as usize].clone();
         if let Err(e) = self.cfg.set(&key, &next) {
-            self.toast(e);
+            self.toast_as(e, ToastVariant::Error);
             return;
         }
         if key == "verbosity" {
@@ -5366,7 +5427,7 @@ impl App {
         }
         if let Some(file) = self.cfg.file.clone() {
             if let Err(e) = crate::config::save_setting(&file, &key, &next) {
-                self.toast(e);
+                self.toast_as(e, ToastVariant::Error);
             }
         }
         if let Some(item) = picker.items.get_mut(picker.index) {
@@ -6527,7 +6588,7 @@ impl App {
                             let _ = tx.send(Cmd::SetConfig(name.clone(), value.clone()));
                             if let Some(file) = self.cfg.file.clone() {
                                 if let Err(e) = crate::config::save_setting(&file, &name, &value) {
-                                    self.toast(e);
+                                    self.toast_as(e, ToastVariant::Error);
                                 }
                             }
                             self.open_settings_at(Some(&name));
@@ -7010,7 +7071,7 @@ impl App {
                                             Err(e) => self.push(Role::Error, e),
                                         }
                                     } else {
-                                        self.toast(format!("{name} is built in; switch it off with space"));
+                                        self.toast_as(format!("{name} is built in; switch it off with space"), ToastVariant::Warning);
                                     }
                                 }
                             }
@@ -7812,6 +7873,7 @@ impl App {
 
         let mut tail = String::new();
         self.fit_picker(cols, rows);
+        self.toast_rect = None;
         if let Some((overlay, cursor_x, cursor_y, targets)) = self.overlay(cols, rows) {
             self.targets.extend(targets);
             tail.push_str("\x1b[?7l");
@@ -7822,6 +7884,13 @@ impl App {
                 tail.push_str(&format!("\x1b[{cursor_y};{cursor_x}H\x1b[?25h"));
             }
             tail.push_str("\x1b[?7h");
+        }
+        // The toast draws last, over any picker, so that it is never hidden.
+        if let Some((paint, rect)) = self.toast_overlay(cols) {
+            tail.push_str("\x1b[?7l");
+            tail.push_str(&paint);
+            tail.push_str("\x1b[?7h");
+            self.toast_rect = Some(rect);
         }
         (screen, tail)
     }
@@ -9006,9 +9075,6 @@ impl App {
         }
         if let (Some((secs, attempt, of)), true) = (self.status.retry, self.status.streaming) {
             return fit(&format!(" retrying in {secs}s · {attempt}/{of} · Esc stop"), cols);
-        }
-        if let Some((text, _)) = self.status.toast.as_ref().filter(|(_, at)| at.elapsed() < TOAST) {
-            return fit(&format!(" {text}"), cols);
         }
         if self.input.starts_with('!') && !self.status.streaming {
             return fit(" shell · local · not sent to the model", cols);
