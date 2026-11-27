@@ -4326,7 +4326,10 @@ fn command_rows_show_aligned_descriptions() {
         desc_col(&help, "show the commands"),
         "descriptions are not aligned:\n{compact}\n{help}"
     );
-    assert!(help.contains("▎/help"), "no accent bar, or a gutter before the name: {help}");
+    // The bar is drawn on the rail by `command_menu`; the text keeps one blank
+    // column before the name, the same as on the other rows.
+    assert!(help.starts_with(" /help"), "a gutter or a bar in the text before the name: {help}");
+    assert!(compact.starts_with(" /compact"), "{compact}");
 }
 
 #[test]
@@ -8743,19 +8746,20 @@ fn the_command_menu_draws_rails_no_gap_and_an_accent_highlight() {
     let menu_last = targets.iter().map(|t| t.0).max().expect("menu rows");
     assert_eq!(menu_last + 1, block_top, "a blank row sits between the menu and the composer block");
     let rows = overlay_rows(&out);
-    let boxed = rows.iter().filter(|r| r.starts_with('│') && r.trim_end().ends_with('│')).count();
+    // The highlighted row's rail cell is the accent bar; every other row keeps the grey rail.
+    let boxed = rows.iter().filter(|r| (r.starts_with('│') || r.starts_with('▎')) && r.trim_end().ends_with('│')).count();
     assert_eq!(boxed, rows.len(), "every menu row needs a box line at each edge: {rows:?}");
     assert!(boxed >= 2, "{rows:?}");
     assert!(out.contains(&a.palette.paint(Role::Border, "│")), "the box line is not in the border colour");
     assert!(!out.contains('╭') && !out.contains('╰') && !out.contains('─'), "the menu has a top or bottom edge");
     // The highlighted row's name is in the accent colour.
     let lit = rows.iter().find(|r| r.contains('▎')).expect("no highlighted row");
-    let name: String = lit.split_once('▎').expect("marker").1.chars().take_while(|c| !c.is_whitespace()).collect();
+    let name: String = lit.split_once('▎').expect("marker").1.trim_start().chars().take_while(|c| !c.is_whitespace()).collect();
     assert!(name.starts_with('/'), "{lit:?}");
     let (user, info) = (open_sgr(&a.palette, Role::User), open_sgr(&a.palette, Role::Info));
     assert!(!user.is_empty() && user != info, "the text and accent colours must differ: {user:?} {info:?}");
     assert!(out.contains(&format!("{info}▎")), "the highlight's bar is not in the accent colour: {lit:?}");
-    assert!(out.contains(&format!("{user}{name}")), "the highlighted name is not in the text colour: {name:?}");
+    assert!(out.contains(&format!("{user} {name}")), "the highlighted name is not in the text colour: {name:?}");
     assert!(!out.contains(&a.palette.paint(Role::Info, &name)), "the highlighted name is still in the accent colour: {name:?}");
 }
 
@@ -8797,8 +8801,13 @@ fn the_menu_items_start_right_after_the_rail() {
         let chars: Vec<char> = row.chars().collect();
         assert_eq!(chars.get(2), Some(&'/'), "the name does not start after the rail: {row:?}");
     }
+    // The highlighted row's bar is drawn over the rail, in the rail column; the
+    // other rows keep the grey rail there. The name stays in column 2.
     let lit = rows.iter().find(|r| r.contains('▎')).expect("no highlighted row");
-    assert!(lit.starts_with("│▎/"), "the bar is not on the rail column: {lit:?}");
+    assert!(lit.starts_with("▎ /"), "the bar is not on the rail column: {lit:?}");
+    for row in rows.iter().filter(|r| !r.contains('▎')) {
+        assert!(row.starts_with("│ /"), "a plain row lost its rail: {row:?}");
+    }
 
     // The `@` menu: a skill or file row starts the same way.
     let mut b = app_at(mention_root("menu-rail-at"));
@@ -8809,6 +8818,29 @@ fn the_menu_items_start_right_after_the_rail() {
     let at_rows = overlay_rows(&out);
     let src = at_rows.iter().find(|r| r.contains("src/")).expect("no src/ row");
     assert_eq!(src.chars().nth(2), Some('s'), "the @ name has a gutter: {src:?}");
+    let lit = at_rows.iter().find(|r| r.contains('▎')).expect("no highlighted @ row");
+    assert!(lit.starts_with('▎'), "the @ highlight bar is not on the rail column: {lit:?}");
+    assert!(lit.chars().nth(2).is_some_and(|c| c != ' '), "the @ name does not follow the bar: {lit:?}");
+}
+
+#[test]
+fn the_highlight_background_stops_before_the_right_rail() {
+    let (tx, _rx) = channel();
+    let mut a = colour_app();
+    a.handle_key(Key::Char('/'), &tx);
+    a.frame(80, 20);
+    let (out, _, _, _) = a.overlay(80, 20).expect("command menu");
+    // The highlighted row's raw bytes, from its bar to the next row's move.
+    let bar = a.palette.paint(Role::Info, "▎");
+    let tail = &out[out.find(&bar).expect("no highlighted row")..];
+    let end = tail.find(";1H").map_or(tail.len(), |e| tail[..e].rfind("\x1b[").unwrap_or(e));
+    let row = &tail[..end];
+    // The grey right rail is the row's last cell, and the highlight's background
+    // is closed before it, so the rail is not in the highlight.
+    let edge = a.palette.paint(Role::Border, "│");
+    assert!(row.ends_with(&edge), "the right rail is not the highlighted row's last cell: {row:?}");
+    let before = &row[..row.len() - edge.len()];
+    assert!(before.ends_with("\x1b[0m"), "the highlight background runs over the right rail: {row:?}");
 }
 
 #[test]
@@ -8832,6 +8864,17 @@ fn the_menu_track_sits_on_the_rail_and_covers_no_item_text() {
         assert!(row.starts_with('┃'), "the track is not on the rail: {row:?}");
         assert_eq!(row.chars().nth(2), Some('/'), "the item text under the track is not whole: {row:?}");
     }
+
+    // The thumb is the accent colour, the same as the highlight bar, and the
+    // rail elsewhere stays the grey line.
+    let info = a.palette.paint(Role::Info, "┃");
+    assert!(out.contains(&info), "the scroll thumb is not in the accent colour: {thumb:?}");
+    assert!(!out.contains(&a.palette.paint(Role::Thinking, "┃")), "the thumb is still grey");
+    let grey = a.palette.paint(Role::Border, "│");
+    for row in rows.iter().filter(|r| !r.contains('┃') && !r.contains('▎')) {
+        assert!(row.starts_with('│'), "a plain row lost its grey rail: {row:?}");
+    }
+    assert!(out.contains(&grey), "the rail is not grey");
 
     // Everything fits: no track.
     let (tx, _rx) = channel();

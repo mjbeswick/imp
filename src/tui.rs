@@ -2573,11 +2573,13 @@ fn picker_row_text(picker: &Picker, at: usize, index: usize, inner: usize, more:
         // A day heading is one plain row; the highlight never reaches it.
         return vec![fit(&format!(" {}", item.label), inner)];
     }
-    // The command and `@` menus start each name right after the accent bar, with
-    // no gutter. Other pickers keep a three-column gutter: the accent bar on the
-    // highlighted row, then the `■` on the current entry, then a space.
+    // The command and `@` menus start each name one column after the rail, with
+    // no gutter. Their highlight bar is drawn over the rail by `command_menu`, so
+    // the text keeps a blank in that column. Other pickers keep a three-column
+    // gutter: the accent bar on the highlighted row, then the `■` on the current
+    // entry, then a space.
     let bare = matches!(picker.kind, PickKind::Command | PickKind::Mention);
-    let accent = if at == picker.index { "▎" } else { " " };
+    let accent = if at == picker.index && !bare { "▎" } else { " " };
     let square = if item.desc.starts_with("current") { "■" } else { " " };
     let marker = if bare { accent.to_string() } else { format!("{accent}{square} ") };
     let Some(start) = desc_column(picker, inner) else {
@@ -8228,7 +8230,10 @@ impl App {
         // has no top or bottom edge. When the list scrolls, the scroll thumb is
         // drawn over the left line on its rows, and the right line stays `│`.
         let edge = self.palette.paint(Role::Border, "│");
-        let thumb_glyph = self.palette.paint(Role::Thinking, "┃");
+        // The highlight bar and the scroll thumb share the accent colour and take
+        // the rail column over the grey line.
+        let thumb_glyph = self.palette.paint(Role::Info, "┃");
+        let bar = self.palette.paint(Role::Info, "▎");
         let total = matches.len();
         let drawn = lines.iter().take(height).fold((0, None), |(n, last), (_, at, _)| if last == Some(*at) { (n, last) } else { (n + 1, Some(*at)) }).0;
         // The thumb shows only once the window has scrolled off the top of the list.
@@ -8241,11 +8246,18 @@ impl App {
         let mut out = String::new();
         let mut targets = Vec::new();
         for (row, (text, at, selected)) in lines.iter().take(height).enumerate() {
-            let left = if (thumb_top..thumb_top + thumb_len).contains(&row) { &thumb_glyph } else { &edge };
+            // The highlighted row shows its bar on the rail, over the scroll track.
+            let left = if *selected {
+                &bar
+            } else if (thumb_top..thumb_top + thumb_len).contains(&row) {
+                &thumb_glyph
+            } else {
+                &edge
+            };
             // The description is muted, except on the highlighted row, where the
             // name and the description take the accent on the select background.
             let text_row = match (column, *selected) {
-                (_, true) => self.accent_row(&self.boxed(text, inner, false)),
+                (_, true) => self.palette.paint(Role::User, &self.boxed(text, inner, false)),
                 (Some(column), false) => {
                     let plain = self.boxed(text, inner, false);
                     let cut = plain.char_indices().nth(column).map_or(plain.len(), |(i, _)| i);
@@ -8254,24 +8266,17 @@ impl App {
                 (None, false) => self.boxed(text, inner, false),
             };
             let state = matches.get(*at).map_or("", |&i| picker.items[i].desc.as_str());
-            let line = format!("{left}{}{edge}", styled_state(state, text_row));
-            let line = if *selected { self.palette.select_styled(&line) } else { self.fill(&line, cols) };
+            // The highlight covers the rail column and the text, and stops before
+            // the grey right rail, which stays on every row.
+            let line = if *selected {
+                format!("{}{edge}", self.palette.select_styled(&format!("{left}{}", styled_state(state, text_row))))
+            } else {
+                self.fill(&format!("{left}{}{edge}", styled_state(state, text_row)), cols)
+            };
             out.push_str(&format!("\x1b[{};1H{line}", y + row));
             targets.push((y + row, 1, cols, Target::Row(*at)));
         }
         Some((out, 0, 0, targets))
-    }
-
-    /// A highlighted menu row, painted: the thin accent bar at its left edge in
-    /// the accent colour, then the name and the description in the primary text
-    /// colour.
-    fn accent_row(&self, plain: &str) -> String {
-        let bar = plain.char_indices().nth(1).map_or(plain.len(), |(i, _)| i);
-        format!(
-            "{}{}",
-            self.palette.paint(Role::Info, &plain[..bar]),
-            self.palette.paint(Role::User, &plain[bar..]),
-        )
     }
 
     /// The footer bar of a picker's row actions, as a row `inner` wide: the
