@@ -12,9 +12,9 @@
 
 ## 2. Implementation
 
-- [ ] 2.1 Remove the Ctrl+C quit path from the key handler in `src/tui.rs`, so Ctrl+C never sets the quit flag, and show `Ctrl+D to quit` when idle with an empty draft.
-- [ ] 2.2 Add the Ctrl+D pending-quit state for a running turn, with the two-second window checked on the next Ctrl+D (`src/tui.rs`). No timer.
-- [ ] 2.3 Leave Esc and the idle Ctrl+D exit unchanged.
+- [x] 2.1 Remove the Ctrl+C quit path from the key handler in `src/tui.rs`, so Ctrl+C never sets the quit flag, and show `Ctrl+D to quit` when idle with an empty draft.
+- [x] 2.2 Add the Ctrl+D pending-quit state for a running turn, with the two-second window checked on the next Ctrl+D (`src/tui.rs`). No timer.
+- [x] 2.3 Leave Esc and the idle Ctrl+D exit unchanged.
 
 ## 3. Existing tests and validation
 
