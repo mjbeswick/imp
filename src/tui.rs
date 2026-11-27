@@ -546,11 +546,7 @@ impl Palette {
     /// The panel colour: derived from the theme's text colour, so the picker
     /// and the composer share one fill.
     fn panel_rgb(&self) -> [u8; 3] {
-        let text = self.theme.rgb(crate::theme::Slot::Text);
-        // The same luma split the theme tests use: dark text means a light theme.
-        let luma = text[0] as u32 * 3 + text[1] as u32 * 6 + text[2] as u32;
-        let (target, keep) = if luma < 1280 { (255.0, 0.94) } else { (0.0, 0.88) };
-        text.map(|c| (c as f32 + (target - c as f32) * keep).round() as u8)
+        self.theme.panel()
     }
 
     /// A run of a diff row: text colour on the row's tint, or on a tint

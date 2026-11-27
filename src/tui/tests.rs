@@ -8501,6 +8501,27 @@ fn the_composer_is_a_thin_bar_on_a_full_width_panel_and_no_glyph() {
     assert!(!strip(&frame).contains("> "), "a prompt glyph is drawn: {frame:?}");
 }
 
+#[test]
+fn the_composer_fill_is_the_theme_panel_in_every_theme() {
+    let sum = |c: [u8; 3]| c.iter().map(|&v| v as u32).sum::<u32>();
+    for t in crate::theme::THEMES.iter().filter(|t| t.name != "mono") {
+        let mut a = colour_app();
+        a.palette = a.palette.with_theme(t);
+        a.agent = "build".into();
+        a.input = "hello".into();
+        a.cursor = 5;
+        let frame = a.frame(80, 14);
+        let rows: Vec<&str> = frame.split("\r\n").collect();
+        let at = rows.iter().position(|r| strip(r).starts_with("┃ hello")).expect("no input row");
+        let [r, g, b] = t.panel();
+        let fill = format!("\x1b[48;2;{r};{g};{b}m");
+        assert!(rows[at].contains(&fill), "{}: the composer is not the theme panel: {:?}", t.name, rows[at]);
+        // The fill is a shade of the window it sits on, not a fixed grey.
+        let window = sum(t.rgb(crate::theme::Slot::Background));
+        assert_eq!(sum(t.panel()) > window, !t.is_light(), "{}: the composer fill is not a shade of its window", t.name);
+    }
+}
+
 /// The cells a frame row covers: its visible text, with the fill's padding.
 fn visible_cells(row: &str) -> usize {
     strip(row).trim_end_matches('\r').chars().count()

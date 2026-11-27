@@ -17,6 +17,9 @@ pub enum Slot {
     Link,
     /// A background, for the highlighted picker row.
     Select,
+    /// The window's background: dark for dark themes, white for light ones.
+    /// The panel fill is a shade of it, so it is not drawn itself.
+    Background,
     /// Caution, such as the reasoning effort. Shared by every theme, so it
     /// reads as amber whichever palette is chosen.
     Warning,
@@ -28,7 +31,7 @@ pub const WARNING: [u8; 3] = [0xe0, 0xaf, 0x68];
 pub struct Theme {
     pub name: &'static str,
     /// RGB per `Slot`. The 256-colour fallback is computed from it.
-    pub rgb: [[u8; 3]; 11],
+    pub rgb: [[u8; 3]; 12],
 }
 
 impl Theme {
@@ -37,6 +40,22 @@ impl Theme {
             Slot::Warning => WARNING,
             _ => self.rgb[slot as usize],
         }
+    }
+
+    /// Light themes have a white window; their text is dark.
+    pub fn is_light(&self) -> bool {
+        let [r, g, b] = self.rgb(Slot::Background);
+        r as u32 * 3 + g as u32 * 6 + b as u32 > 1275
+    }
+
+    /// The composer and menu fill: a shade of the window, lighter on a dark
+    /// window and darker on a light one.
+    pub fn panel(&self) -> [u8; 3] {
+        // Scaffold: the old text-derived fill, until the change lands.
+        let text = self.rgb(Slot::Text);
+        let luma = text[0] as u32 * 3 + text[1] as u32 * 6 + text[2] as u32;
+        let (target, keep) = if luma < 1280 { (255.0, 0.94) } else { (0.0, 0.88) };
+        text.map(|c| (c as f32 + (target - c as f32) * keep).round() as u8)
     }
 }
 
@@ -55,6 +74,7 @@ pub const THEMES: &[Theme] = &[
             [0xc4, 0x9b, 0xff],
             [0x6f, 0xc3, 0xff],
             [0x24, 0x32, 0x4a],
+            [0x1a, 0x1c, 0x22],
         ],
     },
     Theme {
@@ -71,6 +91,7 @@ pub const THEMES: &[Theme] = &[
             [0x82, 0x50, 0xdf],
             [0x09, 0x69, 0xda],
             [0xdd, 0xf4, 0xff],
+            [0xff, 0xff, 0xff],
         ],
     },
     Theme {
@@ -87,6 +108,7 @@ pub const THEMES: &[Theme] = &[
             [0xd3, 0x36, 0x82],
             [0x6c, 0x71, 0xc4],
             [0x07, 0x36, 0x42],
+            [0x00, 0x2b, 0x36],
         ],
     },
     Theme {
@@ -103,6 +125,7 @@ pub const THEMES: &[Theme] = &[
             [0xd3, 0x36, 0x82],
             [0x6c, 0x71, 0xc4],
             [0xee, 0xe8, 0xd5],
+            [0xff, 0xff, 0xff],
         ],
     },
     Theme {
@@ -119,6 +142,7 @@ pub const THEMES: &[Theme] = &[
             [0xd3, 0x86, 0x9b],
             [0x83, 0xa5, 0x98],
             [0x3c, 0x38, 0x36],
+            [0x28, 0x28, 0x28],
         ],
     },
     Theme {
@@ -135,6 +159,7 @@ pub const THEMES: &[Theme] = &[
             [0x8f, 0x3f, 0x71],
             [0x07, 0x66, 0x78],
             [0xeb, 0xdb, 0xb2],
+            [0xff, 0xff, 0xff],
         ],
     },
     Theme {
@@ -151,6 +176,7 @@ pub const THEMES: &[Theme] = &[
             [0xcb, 0xa6, 0xf7],
             [0x89, 0xdc, 0xeb],
             [0x31, 0x32, 0x44],
+            [0x1e, 0x1e, 0x2e],
         ],
     },
     Theme {
@@ -167,6 +193,7 @@ pub const THEMES: &[Theme] = &[
             [0x88, 0x39, 0xef],
             [0x04, 0xa5, 0xe5],
             [0xcc, 0xd0, 0xda],
+            [0xff, 0xff, 0xff],
         ],
     },
     Theme {
@@ -183,6 +210,7 @@ pub const THEMES: &[Theme] = &[
             [0xbb, 0x9a, 0xf7],
             [0x2a, 0xc3, 0xde],
             [0x28, 0x34, 0x57],
+            [0x1a, 0x1b, 0x26],
         ],
     },
     Theme {
@@ -199,12 +227,13 @@ pub const THEMES: &[Theme] = &[
             [0xb4, 0x8e, 0xad],
             [0x81, 0xa1, 0xc1],
             [0x3b, 0x42, 0x52],
+            [0x2e, 0x34, 0x40],
         ],
     },
     // Colour off; the slots are never read.
     Theme {
         name: "mono",
-        rgb: [[0, 0, 0]; 11],
+        rgb: [[0, 0, 0]; 12],
     },
 ];
 
@@ -417,6 +446,41 @@ mod tests {
             let fb_c = contrast(from_256(f256), from_256(b256));
             assert!(true_c >= 4.5 && fb_c >= 4.5, "{}: {true_c:.1} {fb_c:.1}", t.name);
         }
+    }
+
+    #[test]
+    fn every_panel_is_a_shade_of_its_window() {
+        let sum = |c: [u8; 3]| c.iter().map(|&v| v as u32).sum::<u32>();
+        for t in THEMES.iter().filter(|t| t.name != "mono") {
+            let light = t.name.ends_with("-light") || t.name == "catppuccin-latte";
+            assert_eq!(t.is_light(), light, "{}: window is not its theme's light or dark", t.name);
+            let (window, panel) = (t.rgb(Slot::Background), t.panel());
+            assert_ne!(panel, window, "{}: the panel is the window", t.name);
+            if light {
+                assert!(sum(panel) < sum(window), "{}: the light panel is not darker", t.name);
+            } else {
+                assert!(sum(panel) > sum(window), "{}: the dark panel is not lighter", t.name);
+            }
+        }
+    }
+
+    #[test]
+    fn every_text_colour_reads_on_the_window_and_the_highlight() {
+        let text = [Slot::Text, Slot::User, Slot::Muted, Slot::Accent, Slot::Tool, Slot::Success, Slot::Error, Slot::Code, Slot::Link];
+        let mut failures = Vec::new();
+        for t in THEMES.iter().filter(|t| t.name != "mono") {
+            for (on, bg) in [("window", t.rgb(Slot::Background)), ("select", t.rgb(Slot::Select))] {
+                for slot in text {
+                    let fg = t.rgb(slot);
+                    let true_c = contrast(fg, bg);
+                    let fb_c = contrast(from_256(to_256(fg)), from_256(to_256(bg)));
+                    if true_c < 4.5 || fb_c < 4.5 {
+                        failures.push(format!("{} {slot:?} on {on}: {true_c:.2} / 256 {fb_c:.2}", t.name));
+                    }
+                }
+            }
+        }
+        assert!(failures.is_empty(), "below 4.5:1:\n{}", failures.join("\n"));
     }
 
     #[test]
