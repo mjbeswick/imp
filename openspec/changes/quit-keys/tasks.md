@@ -2,11 +2,11 @@
 
 ## 1. Tests first
 
-- [ ] 1.1 Test: Ctrl+C on an idle empty composer shows `Ctrl+D to quit`, does not exit, and repeats the line on each press. Confirm it fails before the change.
+- [x] 1.1 Test: Ctrl+C on an idle empty composer shows `Ctrl+D to quit`, does not exit, and repeats the line on each press. Confirm it fails before the change.
 - [ ] 1.2 Test: Ctrl+C with a draft clears it and does not exit. Confirm it passes before the change and after it.
-- [ ] 1.3 Test: Ctrl+C during a turn stops the turn and imp stays open. Confirm it passes before the change and after it.
-- [ ] 1.4 Test: Ctrl+D while a turn runs with an empty composer shows `Ctrl+D again to quit`, keeps the turn running, and exits on a second press within two seconds. Confirm it fails before the change.
-- [ ] 1.5 Test: Ctrl+D after the two-second window asks again and does not exit. Confirm it fails before the change.
+- [x] 1.3 Test: Ctrl+C during a turn stops the turn and imp stays open. Confirm it passes before the change and after it.
+- [x] 1.4 Test: Ctrl+D while a turn runs with an empty composer shows `Ctrl+D again to quit`, keeps the turn running, and exits on a second press within two seconds. Confirm it fails before the change.
+- [x] 1.5 Test: Ctrl+D after the two-second window asks again and does not exit. Confirm it fails before the change.
 - [ ] 1.6 Test: Ctrl+D on an idle empty composer exits on one press, as now. Confirm it passes before the change and after it.
 - [ ] 1.7 Test: Esc during a turn stops it, as now. Confirm it passes before the change and after it.
 
