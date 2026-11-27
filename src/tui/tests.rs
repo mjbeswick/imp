@@ -8934,6 +8934,60 @@ fn a_menu_description_is_cut_on_one_line_and_never_wraps() {
     assert!(lit.chars().count() <= 60, "{lit:?}");
 }
 
+/// The item rows the command menu drew, as the matches positions it lists in order.
+fn menu_drawn(targets: &[(usize, usize, usize, Target)]) -> Vec<usize> {
+    targets
+        .iter()
+        .filter_map(|t| match t.3 {
+            Target::Row(at) => Some(at),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_command_menu_draws_the_twelfth_command_at_24_rows() {
+    let (tx, _rx) = channel();
+    let mut a = colour_app();
+    a.handle_key(Key::Char('/'), &tx);
+    // A frame between presses, as a terminal draws, sizes the window before each move.
+    for _ in 0..11 {
+        a.frame(80, 24);
+        a.handle_key(Key::Down, &tx);
+    }
+    a.frame(80, 24);
+    assert_eq!(open_picker(&a).index, 11, "the selection did not reach the twelfth command");
+    let (out, _, _, targets) = a.overlay(80, 24).expect("command menu");
+    let drawn = menu_drawn(&targets);
+    // The window at 24 rows holds 13 item rows, and the menu draws all of them.
+    assert_eq!(drawn.len(), picker_window(24), "the menu drew {} rows, not its window: {drawn:?}", drawn.len());
+    assert!(drawn.contains(&11), "the twelfth command is not drawn: {drawn:?}");
+    // The highlight sits on the twelfth command's row, drawn on the window's twelfth line.
+    let accent = a.palette.paint(Role::Info, "│");
+    let lit: Vec<usize> = menu_rows(&out, &accent).iter().enumerate().filter(|(_, (_, acc))| *acc).map(|(i, _)| i).collect();
+    assert!(lit.contains(&11), "the highlight is not on the twelfth row: {lit:?}");
+}
+
+#[test]
+fn the_command_menu_draws_only_the_rows_that_fit_and_keeps_the_selection() {
+    let (tx, _rx) = channel();
+    for rows in [6, 8, 10] {
+        let mut a = colour_app();
+        a.handle_key(Key::Char('/'), &tx);
+        for _ in 0..11 {
+            a.handle_key(Key::Down, &tx);
+        }
+        a.frame(80, rows);
+        let at = open_picker(&a).index;
+        let window = open_picker(&a).window;
+        let (_, _, _, targets) = a.overlay(80, rows).expect("command menu");
+        let drawn = menu_drawn(&targets);
+        let fit = window.min(a.body_rows);
+        assert_eq!(drawn.len(), fit, "at {rows} rows the menu drew {drawn:?}, not the {fit} rows that fit");
+        assert!(drawn.contains(&at), "at {rows} rows the selection {at} is not drawn: {drawn:?}");
+    }
+}
+
 /// The rows a picker overlay draws: each positioned row starts with a cursor move.
 fn positioned_rows(out: &str) -> usize {
     out.split("\x1b[")

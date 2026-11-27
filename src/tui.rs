@@ -2679,6 +2679,11 @@ fn shown_label(picker: &Picker, item: &PickItem) -> String {
 
 /// The visible list as drawn lines, each with its item index and highlight.
 fn picker_lines(picker: &Picker, matches: &[usize], visible: usize, inner: usize, wrap: bool) -> Vec<(String, usize, bool)> {
+    picker_lines_from(picker, picker.offset, matches, visible, inner, wrap)
+}
+
+/// `picker_lines` from the match at `top`, for a caller that scrolls its own window.
+fn picker_lines_from(picker: &Picker, top: usize, matches: &[usize], visible: usize, inner: usize, wrap: bool) -> Vec<(String, usize, bool)> {
     if matches.is_empty() {
         // A title filter that finds nothing can still search what the sessions said.
         let text = if picker.kind == PickKind::Session && !picker.title.starts_with("search") && !picker.filter.trim().is_empty() {
@@ -2692,7 +2697,7 @@ fn picker_lines(picker: &Picker, matches: &[usize], visible: usize, inner: usize
     // A row that would overflow is drawn on one line, and the list stops when
     // even that does not fit.
     let mut out = Vec::new();
-    let mut at = picker.offset;
+    let mut at = top;
     while out.len() < visible {
         let Some(&index) = matches.get(at) else { break };
         let selected = at == picker.index;
@@ -2744,6 +2749,19 @@ const PICK_ROWS: usize = 8;
 /// less four, so the box always fits.
 fn picker_window(rows: usize) -> usize {
     (rows * 3 / 5).saturating_sub(1).clamp(5, 20).min(rows.saturating_sub(5).max(1))
+}
+
+/// The first match a command menu draws: its scroll offset, moved only as far as
+/// needed to keep the highlight inside `window` rows, and never past the last row.
+fn menu_top(picker: &Picker, window: usize, count: usize) -> usize {
+    let mut top = picker.offset;
+    if picker.index < top {
+        top = picker.index;
+    }
+    if picker.index >= top + window {
+        top = picker.index + 1 - window;
+    }
+    top.min(count.saturating_sub(window))
 }
 
 impl Picker {
@@ -8217,12 +8235,20 @@ impl App {
             return None;
         }
         // The box lines take a column at each edge, so the rows keep the inside.
-        // `picker_lines` takes a line budget: the menu may show up to PICK_ROWS
-        // lines. Every row is one line, so a long description is cut.
+        // Every row is one line, so a long description is cut.
         let inner = cols.saturating_sub(2);
-        let lines = picker_lines(picker, &matches, PICK_ROWS, inner, false);
         // The last menu row sits on the transcript's last row, above the composer.
         let body = self.body_rows.clamp(1, rows.saturating_sub(1).max(1));
+        // The command menu draws its scroll window, so the rows drawn match the
+        // rows the selection moves through. A short terminal shows fewer rows and
+        // scrolls to keep the highlight visible. The `@` menu keeps its row count.
+        let (window, top) = if picker.kind == PickKind::Command {
+            let window = picker.window.max(1).min(body);
+            (window, menu_top(picker, window, matches.len()))
+        } else {
+            (PICK_ROWS, picker.offset)
+        };
+        let lines = picker_lines_from(picker, top, &matches, window, inner, false);
         let height = lines.len().min(body);
         let y = body + 1 - height;
         let column = desc_column(picker, inner);
@@ -8238,9 +8264,9 @@ impl App {
         let total = matches.len();
         let drawn = lines.iter().take(height).fold((0, None), |(n, last), (_, at, _)| if last == Some(*at) { (n, last) } else { (n + 1, Some(*at)) }).0;
         // The thumb shows only once the window has scrolled off the top of the list.
-        let (thumb_top, thumb_len) = if total > drawn && picker.offset > 0 {
+        let (thumb_top, thumb_len) = if total > drawn && top > 0 {
             let len = (height * drawn / total).max(1);
-            (((height - len) * picker.offset.min(total - drawn)) / (total - drawn), len)
+            (((height - len) * top.min(total - drawn)) / (total - drawn), len)
         } else {
             (0, 0)
         };
