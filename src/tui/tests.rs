@@ -759,9 +759,9 @@ fn diff_rows_carry_syntax_under_the_word_emphasis() {
     use crate::theme::Slot::*;
     assert!(out.contains(&format!("{}\x1b[1mlet", on(Text))), "keyword: {out:?}");
     assert!(out.contains(&format!("{}\"hi\"", on(Success))), "string: {out:?}");
-    // The muted colour is under 4.5:1 on the green band, so a comment
-    // keeps only its italic.
-    assert!(out.contains(&format!("{}\x1b[3m// note", on(Text))), "comment: {out:?}");
+    // The muted colour reads on the green band, so a comment keeps its
+    // colour and its italic.
+    assert!(out.contains(&format!("{}\x1b[3m// note", on(Muted))), "comment: {out:?}");
     // Plain text for an unknown extension.
     let mut b = colour_app();
     b.push_diffs(vec![r#"+let x = "hi";"#.into()], "txt");
@@ -771,26 +771,31 @@ fn diff_rows_carry_syntax_under_the_word_emphasis() {
 
 #[test]
 fn a_faint_syntax_colour_falls_back_to_the_text_colour() {
-    use crate::theme::{by_name, contrast, tint, Slot};
+    use crate::theme::{contrast, tint, Slot, Theme, THEMES};
     let line = vec![r#"+let x = "hi";"#.to_string()];
-    let string_fg = |name: &str| {
+    // The colour of the string run in the rendered diff row.
+    let string_fg = |theme: &'static Theme| {
         let mut a = colour_app();
-        a.palette = a.palette.with_theme(by_name(name).unwrap());
+        a.palette = a.palette.with_theme(theme);
         a.push_diffs(line.clone(), "rs");
         let out = a.frame(60, 8);
-        let t = a.palette.theme;
-        let bg = tint(t.rgb(Slot::Success), t.rgb(Slot::Text));
         let at = out.find("\"hi\"").expect("string run");
         let before = &out[..at];
         let fg = &before[before.rfind("\x1b[38;2;").unwrap() + 7..];
         let rgb: Vec<u8> = fg.trim_end_matches('m').split(';').map(|v| v.parse().unwrap()).collect();
-        ([rgb[0], rgb[1], rgb[2]], t.rgb(Slot::Success), t.rgb(Slot::Text), bg)
+        [rgb[0], rgb[1], rgb[2]]
     };
-    let (fg, success, text, bg) = string_fg("solarized-light");
-    assert!(contrast(success, bg) < 4.5, "solarized-light is expected to be faint here");
-    assert_eq!(fg, text, "solarized-light kept a faint string colour");
-    let (fg, success, _, _) = string_fg("default");
-    assert_eq!(fg, success, "default lost its string colour");
+    // Every theme keeps its string colour where it reads on the band, and falls back otherwise.
+    for t in THEMES.iter().filter(|t| t.name != "mono") {
+        let bg = tint(t.rgb(Slot::Success), t.rgb(Slot::Text));
+        let want = if contrast(t.rgb(Slot::Success), bg) >= 4.5 { t.rgb(Slot::Success) } else { t.rgb(Slot::Text) };
+        assert_eq!(string_fg(t), want, "{}: the string colour", t.name);
+    }
+    // A faint string colour, which no shipped theme has now, gives way to the text colour.
+    let mut faint = Theme { name: "faint", rgb: crate::theme::by_name("default").unwrap().rgb };
+    faint.rgb[Slot::Success as usize] = [0x30; 3];
+    let faint: &'static Theme = Box::leak(Box::new(faint));
+    assert_eq!(string_fg(faint), faint.rgb(Slot::Text), "a faint string colour was kept");
 }
 
 #[test]
