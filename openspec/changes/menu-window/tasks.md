@@ -3,7 +3,7 @@
 ## 1. Tests first
 
 - [x] 1.1 Test: at 24 terminal rows the command menu draws the rows its window holds, so the twelfth command is drawn and highlighted. Confirm it fails before the change.
-- [ ] 1.2 Test: at a short terminal the menu draws only the rows that fit, and the selection stays visible. Confirm it fails before the change.
+- [x] 1.2 Test: at a short terminal the menu draws only the rows that fit, and the selection stays visible. Confirm it fails before the change.
 
 ## 2. Implementation
 
