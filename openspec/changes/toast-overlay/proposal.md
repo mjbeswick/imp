@@ -13,7 +13,6 @@ written from our own specification.
 - Each toast has a variant (`info`, `success`, `warning`, or `error`) that sets the colour of its left border.
 - One toast is visible at a time. Later toasts wait in a queue and show in order.
 - A toast stays for five seconds, then leaves. A toast that the user has not seen yet keeps its full time.
-- While the pointer is over a visible toast, its timer pauses; it resumes when the pointer leaves.
 - A click on a toast dismisses it.
 - A failed action raises an `error` toast with the error's message.
 

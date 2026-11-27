@@ -23,19 +23,14 @@ The system SHALL show one toast at a time, SHALL hold each later toast in a queu
 - **WHEN** two toasts are raised while one is showing
 - **THEN** the second waits in the queue and shows after the first leaves
 
-### Requirement: A toast stays for five seconds and pauses under the pointer
+### Requirement: A toast stays for five seconds and dismisses on click
 
-The system SHALL keep each toast for five seconds unless it is raised with another time, SHALL pause its timer while the pointer is over it and resume with the time it had left when the pointer leaves, and SHALL dismiss it at once on a click.
+The system SHALL keep each toast for five seconds unless it is raised with another time, and SHALL dismiss it at once on a click. The system SHALL NOT pause the timer for the pointer, because the terminal modes in use do not report hover.
 
 #### Scenario: Timer ends
 
-- **WHEN** a toast has been showing for five seconds and the pointer is not over it
+- **WHEN** a toast has been showing for five seconds
 - **THEN** it leaves and the next queued toast shows
-
-#### Scenario: Pointer pauses the timer
-
-- **WHEN** the pointer moves over a showing toast with three seconds left
-- **THEN** the timer stops, and when the pointer leaves the toast stays for three more seconds
 
 #### Scenario: Click dismisses
 
