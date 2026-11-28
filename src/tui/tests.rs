@@ -9020,6 +9020,31 @@ fn the_box_centre_line_is_plain_glyphs_with_colour_off() {
 }
 
 #[test]
+fn the_autocomplete_has_a_half_cell_top_edge_above_its_first_row() {
+    let (tx, _rx) = channel();
+    let mut a = colour_app();
+    a.palette.truecolor = true;
+    a.handle_key(Key::Char('/'), &tx);
+    a.frame(80, 20);
+    let (out, _, _, targets) = a.overlay(80, 20).expect("command menu");
+    let first = targets.iter().map(|t| t.0).min().expect("menu rows");
+    // The shared top edge: a full row of ▄ in the panel colour, as the prompt box draws it.
+    let [pr, pg, pb] = a.palette.panel_rgb();
+    let edge = format!("\x1b[{};1H\x1b[38;2;{pr};{pg};{pb}m{}\x1b[0m", first - 1, "▄".repeat(80));
+    assert!(out.contains(&edge), "no half-cell top edge above the first autocomplete row: {out:?}");
+}
+
+#[test]
+fn the_autocomplete_draws_no_side_lines_under_its_top_edge() {
+    let (tx, _rx) = channel();
+    let mut a = colour_app();
+    a.handle_key(Key::Char('/'), &tx);
+    a.frame(80, 20);
+    let (out, _, _, _) = a.overlay(80, 20).expect("command menu");
+    assert!(!overlay_rows(&out).iter().any(|r| r.contains('│')), "a side line is drawn: {out:?}");
+}
+
+#[test]
 fn the_box_bottom_edge_is_directly_below_the_footer_and_above_the_status_row() {
     let (rows, _, footer) = box_frame(80);
     assert_eq!(strip(&rows[footer + 1]), "▀".repeat(80), "the bottom edge is not a full row of ▀: {:?}", strip(&rows[footer + 1]));
@@ -9573,7 +9598,8 @@ fn the_menu_items_start_at_column_one_after_one_blank_column() {
     a.handle_key(Key::Char('/'), &tx);
     a.frame(80, 20);
     let (out, _, _, _) = a.overlay(80, 20).expect("command menu");
-    let rows = overlay_rows(&out);
+    // The shared top edge is the first overlay row; the gutter is for the item rows.
+    let rows: Vec<String> = overlay_rows(&out).into_iter().filter(|r| !r.starts_with('▄')).collect();
     assert!(rows.len() >= 2, "{rows:?}");
     // Column 0 is the blank gutter, and the name starts at column 1.
     for row in &rows {
@@ -9601,10 +9627,10 @@ fn a_menu_description_is_cut_on_one_line_and_never_wraps() {
     type_keys(&mut a, &tx, "/goal");
     a.frame(60, 20);
     let (out, _, _, _) = a.overlay(60, 20).expect("command menu");
-    let rows = overlay_rows(&out);
+    let rows: Vec<String> = overlay_rows(&out).into_iter().filter(|r| !r.starts_with('▄')).collect();
     assert_eq!(rows.len(), 1, "the description took a second row: {rows:?}");
     let bg = menu_highlight(&a);
-    let (lit, _) = menu_rows(&out, &bg).into_iter().find(|(_, acc)| *acc).expect("no highlighted row");
+    let (lit, _) = menu_rows(&out, &bg).into_iter().filter(|(t, _)| !t.starts_with('▄')).find(|(_, acc)| *acc).expect("no highlighted row");
     assert!(lit.contains("/goal"), "{lit:?}");
     assert!(lit.trim_end().ends_with('…'), "the highlighted description is not cut with …: {lit:?}");
     assert!(lit.chars().count() <= 60, "{lit:?}");
@@ -9640,7 +9666,9 @@ fn the_command_menu_draws_the_twelfth_command_at_24_rows() {
     assert!(drawn.contains(&11), "the twelfth command is not drawn: {drawn:?}");
     // The highlight sits on the twelfth command's row, drawn on the window's twelfth line.
     let accent = menu_highlight(&a);
-    let lit: Vec<usize> = menu_rows(&out, &accent).iter().enumerate().filter(|(_, (_, acc))| *acc).map(|(i, _)| i).collect();
+    // The shared top edge is not an item row, so the item index skips it.
+    let items: Vec<(String, bool)> = menu_rows(&out, &accent).into_iter().filter(|(t, _)| !t.starts_with('▄')).collect();
+    let lit: Vec<usize> = items.iter().enumerate().filter(|(_, (_, acc))| *acc).map(|(i, _)| i).collect();
     assert!(lit.contains(&11), "the highlight is not on the twelfth row: {lit:?}");
 }
 
@@ -9658,7 +9686,8 @@ fn the_command_menu_draws_only_the_rows_that_fit_and_keeps_the_selection() {
         let window = open_picker(&a).window;
         let (_, _, _, targets) = a.overlay(80, rows).expect("command menu");
         let drawn = menu_drawn(&targets);
-        let fit = window.min(a.body_rows);
+        // The shared top edge takes the row above the menu, so the menu fits one row fewer.
+        let fit = window.min(a.body_rows.saturating_sub(1).max(1));
         assert_eq!(drawn.len(), fit, "at {rows} rows the menu drew {drawn:?}, not the {fit} rows that fit");
         assert!(drawn.contains(&at), "at {rows} rows the selection {at} is not drawn: {drawn:?}");
     }

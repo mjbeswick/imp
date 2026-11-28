@@ -8382,22 +8382,28 @@ impl App {
         let inner = cols;
         // The last menu row sits on the transcript's last row, above the composer.
         let body = self.body_rows.clamp(1, rows.saturating_sub(1).max(1));
+        // The shared top edge sits on the row above the first menu row, so the menu
+        // gives up one row of the body to it. A one-row body has no room for the edge.
+        let edged = body > 1;
+        let room = body.saturating_sub(usize::from(edged)).max(1);
         // The command menu draws its scroll window, so the rows drawn match the
         // rows the selection moves through. A short terminal shows fewer rows and
         // scrolls to keep the highlight visible. The `@` menu keeps its row count.
         let (window, top) = if picker.kind == PickKind::Command {
-            let window = picker.window.max(1).min(body);
+            let window = picker.window.max(1).min(room);
             (window, menu_top(picker, window, matches.len()))
         } else {
             (PICK_ROWS, picker.offset)
         };
         let lines = picker_lines_from(picker, top, &matches, window, inner, false);
-        let height = lines.len().min(body);
+        let height = lines.len().min(room);
         let y = body + 1 - height;
         let column = desc_column(picker, inner);
-        // Each row is drawn across the full width with no side line, and the menu
-        // has no top or bottom edge. The highlight covers the whole row.
+        // Each row is drawn across the full width with no side line. The highlight covers the whole row.
         let mut out = String::new();
+        if edged {
+            out.push_str(&format!("\x1b[{};1H{}", y - 1, boxes::top_edge(&self.palette, cols)));
+        }
         let mut targets = Vec::new();
         for (row, (text, at, selected)) in lines.iter().take(height).enumerate() {
             // The description is muted, except on the highlighted row, where the

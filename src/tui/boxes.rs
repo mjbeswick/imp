@@ -41,7 +41,7 @@ pub(crate) fn draw_box(palette: &Palette, body: &[String], cols: usize, gap: boo
 /// The top edge. The panel is the glyph's foreground, so it fills the lower half of each cell, facing the
 /// body below, and no background is set, so the upper half shows the terminal's own background. The theme's
 /// background colour is not used: it can differ from the terminal's real background.
-fn top_edge(palette: &Palette, cols: usize) -> String {
+pub(crate) fn top_edge(palette: &Palette, cols: usize) -> String {
     let glyphs = TOP_EDGE.to_string().repeat(cols);
     if !palette.on {
         return glyphs;
