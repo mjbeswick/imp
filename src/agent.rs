@@ -72,6 +72,8 @@ pub trait Hooks {
 }
 
 pub enum Ui {
+    /// A child agent started, stepped, or ended: the Background modal lists the ones running.
+    Child(ChildEvent),
     Content(String),
     Reasoning(String),
     ToolStart { name: String, summary: String, args: String },
@@ -92,6 +94,16 @@ pub enum Ui {
     Show(String),
     /// One request's usage, sent after every request.
     Usage { hit: u64, miss: u64, output: u64, model: Option<String>, context: u64 },
+}
+
+/// A child agent's life, keyed by its `task` call: its name when it starts, each step, and its end.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ChildEvent {
+    Start { call: String, name: String },
+    Step { call: String, step: String },
+    /// A tool's result, as the child's last output line.
+    Output { call: String, line: String },
+    End { call: String },
 }
 
 /// A `/goal`: its text and how many rounds it has run.
@@ -405,17 +417,26 @@ pub struct Session {
 pub struct ChildHooks<'a> {
     pub parent: &'a mut dyn Hooks,
     pub name: String,
+    /// The `task` call this child runs under: its key in the Background list.
+    pub call: String,
 }
 
 impl Hooks for ChildHooks<'_> {
     fn ui(&mut self, event: Ui) {
         match event {
             Ui::Content(_) | Ui::Reasoning(_) => {}
-            Ui::ToolStart { name, summary, args } => self.parent.ui(Ui::ToolStart {
-                name,
-                summary: format!("{}: {summary}", self.name),
-                args,
-            }),
+            Ui::ToolStart { name, summary, args } => {
+                self.parent.ui(Ui::Child(ChildEvent::Step { call: self.call.clone(), step: summary.clone() }));
+                self.parent.ui(Ui::ToolStart {
+                    name,
+                    summary: format!("{}: {summary}", self.name),
+                    args,
+                })
+            }
+            Ui::ToolEnd { ok, preview, output, detail, ms } => {
+                self.parent.ui(Ui::Child(ChildEvent::Output { call: self.call.clone(), line: preview.clone() }));
+                self.parent.ui(Ui::ToolEnd { ok, preview, output, detail, ms })
+            }
             other => self.parent.ui(other),
         }
     }
@@ -1562,10 +1583,12 @@ impl Session {
         let name = profile.name.clone();
         self.agent = profile;
 
+        hooks.ui(Ui::Child(ChildEvent::Start { call: call.to_string(), name: name.clone() }));
         let result = {
-            let mut child = ChildHooks { parent: hooks, name };
+            let mut child = ChildHooks { parent: hooks, name, call: call.to_string() };
             self.child_loop(&mut child)
         };
+        hooks.ui(Ui::Child(ChildEvent::End { call: call.to_string() }));
 
         let transcript = std::mem::replace(&mut self.history, saved_history);
         self.children.insert(call.to_string(), transcript);

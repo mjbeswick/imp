@@ -278,6 +278,26 @@ impl Jobs {
 
     /// Jobs running at this moment. Each child is checked with `try_wait`,
     /// which keeps its exit status for the next `poll`, so no end is lost.
+    /// The jobs running now: id, command, time since they began, and the log they write. Each child is checked
+    /// as `running_now` checks it, so a finished job is not listed.
+    pub fn running_rows(&mut self) -> Vec<(u64, String, std::time::Duration, PathBuf)> {
+        let mut rows = Vec::new();
+        for job in self.map.values_mut() {
+            if job.code.is_some() {
+                continue;
+            }
+            let running = match job.child.as_mut() {
+                Some(child) => matches!(child.try_wait(), Ok(None)),
+                None => true,
+            };
+            if running {
+                rows.push((job.id, job.command.clone(), job.begins.elapsed(), job.output.clone()));
+            }
+        }
+        rows
+    }
+
+    #[cfg(test)]
     pub fn running_now(&mut self) -> usize {
         let mut live = 0;
         for job in self.map.values_mut() {

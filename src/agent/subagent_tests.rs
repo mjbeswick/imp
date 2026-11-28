@@ -192,10 +192,42 @@ fn a_child_stops_at_the_step_cap() {
 fn child_confirmations_reach_the_parent_with_the_child_name() {
     let mut rec = Rec { confirms: vec![] };
     {
-        let mut hooks = ChildHooks { parent: &mut rec, name: "reviewer".into() };
+        let mut hooks = ChildHooks { parent: &mut rec, name: "reviewer".into(), call: "task-1".into() };
         assert!(hooks.confirm("write notes.md"));
     }
     assert_eq!(rec.confirms, vec!["[reviewer] write notes.md".to_string()]);
+}
+
+#[test]
+fn a_child_reports_its_start_steps_output_and_end_to_the_parent() {
+    use crate::agent::ChildEvent;
+    struct Events(Vec<ChildEvent>);
+    impl Hooks for Events {
+        fn ui(&mut self, e: Ui) {
+            if let Ui::Child(c) = e {
+                self.0.push(c);
+            }
+        }
+        fn confirm(&mut self, _: &str) -> bool {
+            true
+        }
+        fn ask(&mut self, _: &str, _: &[String]) -> Option<String> {
+            None
+        }
+    }
+    let mut ev = Events(Vec::new());
+    {
+        let mut hooks = ChildHooks { parent: &mut ev, name: "reviewer".into(), call: "task-1".into() };
+        hooks.ui(Ui::ToolStart { name: "read".into(), summary: "read src/tui.rs".into(), args: String::new() });
+        hooks.ui(Ui::ToolEnd { ok: true, preview: "1 file read".into(), output: String::new(), detail: String::new(), ms: 3 });
+    }
+    assert_eq!(
+        ev.0,
+        vec![
+            ChildEvent::Step { call: "task-1".into(), step: "read src/tui.rs".into() },
+            ChildEvent::Output { call: "task-1".into(), line: "1 file read".into() },
+        ]
+    );
 }
 
 #[test]
@@ -218,7 +250,7 @@ fn child_streamed_text_is_not_forwarded_to_the_parent() {
     }
     let mut c = Count(0, 0);
     {
-        let mut hooks = ChildHooks { parent: &mut c, name: "reviewer".into() };
+        let mut hooks = ChildHooks { parent: &mut c, name: "reviewer".into(), call: "task-1".into() };
         hooks.ui(Ui::Content("hi".into()));
         hooks.ui(Ui::Reasoning("hmm".into()));
         hooks.ui(Ui::ToolStart { name: "read".into(), summary: "read a".into(), args: "{}".into() });

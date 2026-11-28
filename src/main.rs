@@ -903,6 +903,8 @@ fn print_ui_to<W: Write>(
 ) -> std::io::Result<()> {
     let verbose = verbosity == config::Verbosity::High;
     match event {
+        // The Background list is for the terminal UI; a plain run shows nothing for it.
+        Ui::Child(_) => {}
         Ui::Content(t) => {
             // Model text never drives the terminal, piped or not.
             let t = render::clean(&t);
