@@ -41,10 +41,10 @@ const LINE_KEYS: &[(&str, &str)] = &[("Enter", "send"), ("Ctrl+D", "leave")];
 
 /// Commands by area, named from `COMMANDS`.
 const GROUPS: &[(&str, &[&str])] = &[
-    ("Conversation", &["/new", "/goal", "/compact", "/retry", "/think", "/queue", "/copy"]),
+    ("Conversation", &["/new", "/goal", "/compact", "/retry", "/think", "/queue", "/copy", "/btw"]),
     ("Model and agent", &["/model", "/provider", "/agent", "/mode", "/effort", "/reload"]),
     ("Workspace", &["/cwd", "/cd", "/image", "/shell", "/edit", "/open", "/skills", "/skill", "/diff"]),
-    ("Session", &["/sessions", "/change", "/next", "/fork", "/rename", "/quit"]),
+    ("Session", &["/sessions", "/change", "/next", "/fork", "/rename", "/background", "/quit"]),
     ("Interface", &["/help", "/keys", "/bind", "/unbind", "/theme", "/verbosity", "/settings"]),
 ];
 
@@ -54,6 +54,8 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("/bind", "bind a key or two-key chord to a slash command"),
     ("/unbind", "remove a key binding"),
     ("/new", "start another live session"),
+    ("/btw", "ask a side question; the answer shows in a modal and is not kept in the conversation"),
+    ("/background", "running agents and jobs; Enter opens one"),
     ("/sessions", "pick a session"),
     ("/change", "name the OpenSpec change this session works on; no name clears it"),
     ("/next", "next session waiting on you"),
@@ -481,7 +483,7 @@ mod tests {
 
     #[test]
     fn every_command_sits_in_one_group() {
-        assert_eq!(COMMANDS.len(), 35);
+        assert_eq!(COMMANDS.len(), 37);
         for (name, _) in COMMANDS {
             let n = GROUPS.iter().filter(|(_, g)| g.contains(name)).count();
             assert_eq!(n, 1, "{name} is in {n} groups");
