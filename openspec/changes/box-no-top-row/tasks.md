@@ -16,4 +16,4 @@
 
 - [x] 3.1 Run `cargo test` in full and record the test count and the result.
 - [x] 3.2 Run `openspec validate box-no-top-row --strict` and `openspec validate --all --strict`, and read the full output.
-- [ ] 3.3 Run `cargo build --release` (no install) and check the rows with tmux at 80x30 using `capture-pane -e -N -p`.
+- [x] 3.3 Run `cargo build --release` (no install) and check the rows with tmux at 80x30 using `capture-pane -e -N -p`. Done: the build finished, and the rows were top edge, input, blank, footer, bottom edge, status.
