@@ -10,7 +10,7 @@ the input, and the agent name with a `>` prompt on the input's row.
 - A full-width rule line in the agent's colour sits above the input.
 - The input row begins with the agent name and `>`, both in the agent's colour.
 - The panel fill and the half-cell edges are removed.
-- The model, mode, and effort move to the status row below, which already shows them.
+- The model, mode, and effort move from the footer to the status row below. The status row SHALL show them, after the path and the token count, so the footer line is removed.
 
 ## Capabilities
 
@@ -25,7 +25,7 @@ None.
 ## Out of Scope
 
 - Modals and the autocomplete, which have their own changes.
-- The status row contents, which stay as they are.
+- The status row contents, except that the model, mode, and effort are added to it.
 
 ## Impact
 

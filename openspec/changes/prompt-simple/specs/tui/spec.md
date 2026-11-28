@@ -18,3 +18,17 @@ The system SHALL draw the prompt as one full-width rule line in the active agent
 
 - **WHEN** the prompt is drawn
 - **THEN** the model, mode, and effort are shown in the status row below it
+
+### Requirement: The status row shows the model, the mode, and the effort
+
+The system SHALL show the model, the permission mode, and the reasoning effort in the status row, after the path and the token count. Each value SHALL be drawn in the status row's own text, and the row SHALL fit them to its width. This supersedes the footer's model, mode, and effort line, which is removed.
+
+#### Scenario: Values in the status row
+
+- **WHEN** the prompt is drawn with the model `deepseek-flash`, the mode `normal`, and the effort `default`
+- **THEN** the status row shows `deepseek-flash`, `normal`, and `default` after the path and the token count
+
+#### Scenario: Narrow status row
+
+- **WHEN** the status row is narrower than its values
+- **THEN** the row is cut to its width, and no value is drawn past the right edge

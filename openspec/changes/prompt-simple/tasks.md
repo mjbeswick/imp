@@ -6,9 +6,11 @@
 - [ ] 1.2 Test: the input row begins with `build >` in the agent colour. Confirm it fails before the change.
 - [ ] 1.3 Test: no panel fill and no half-cell edge row are drawn around the prompt. Confirm it fails before the change.
 - [ ] 1.4 Test: the model, mode, and effort appear in the status row. Confirm it passes before the change and after it.
+- [ ] 1.5 Test: the status row shows the model, the mode, and the effort after the path and the token count, and is cut to its width. Confirm it fails before the change.
 
 ## 2. Implementation
 
+- [ ] 2.0 Add the model, the mode, and the effort to the status row, after the path and the token count (`src/tui.rs`, `status_line`).
 - [ ] 2.1 Draw the rule, the agent label, and the input in place of the prompt box (`src/tui.rs`, `src/tui/boxes.rs`).
 
 ## 3. Existing tests and validation
