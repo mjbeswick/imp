@@ -1,14 +1,14 @@
 //! The one box function: every box in the interface is drawn here.
 //!
 //! A box is a top edge, its body rows, and a bottom edge. Each edge is a full-width row of `EDGE`,
-//! UPPER FIVE EIGHTHS BLOCK, which fills the upper five eighths of its cell. The panel colour shows in
-//! the half of each edge cell that faces the body, so the box reads as taller by part of a row.
+//! UPPER HALF BLOCK, which fills the upper half of its cell. Each edge's colours split its cell into
+//! two exact halves, so the box starts and ends at a half-cell line.
 
 use super::{unpaint, Palette};
 use crate::theme::Slot;
 
-/// The edge glyph, U+1FB84 UPPER FIVE EIGHTHS BLOCK.
-pub(crate) const EDGE: char = '\u{1FB84}';
+/// The edge glyph, U+2580 UPPER HALF BLOCK: an exact half cell.
+pub(crate) const EDGE: char = '\u{2580}';
 
 /// The indent of every input and footer row: two columns of panel fill, where the bar used to be.
 pub(crate) const INDENT: &str = "  ";
@@ -24,8 +24,8 @@ pub(crate) fn draw_box(palette: &Palette, body: &[String], cols: usize) -> Vec<S
     rows
 }
 
-/// The top edge. The glyph fills its upper part, so the colours are inverted: the window colour is
-/// the foreground and the panel the cell background, leaving the panel in the lower part, facing the body.
+/// The top edge. The window colour is the glyph's foreground, so it fills the upper half of each cell,
+/// and the panel is the cell background, so it fills the lower half, facing the body.
 fn top_edge(palette: &Palette, cols: usize) -> String {
     let glyphs = EDGE.to_string().repeat(cols);
     if !palette.on {
@@ -39,8 +39,8 @@ fn top_edge(palette: &Palette, cols: usize) -> String {
     )
 }
 
-/// The bottom edge. The glyph fills its upper part with the panel as its foreground, facing the body
-/// above it, on the terminal's own background.
+/// The bottom edge. The panel is the glyph's foreground, so it fills the upper half of each cell, facing
+/// the body above it, and the terminal's own background shows in the lower half.
 fn bottom_edge(palette: &Palette, cols: usize) -> String {
     let glyphs = EDGE.to_string().repeat(cols);
     if !palette.on {
