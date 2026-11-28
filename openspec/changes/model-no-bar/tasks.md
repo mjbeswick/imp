@@ -13,5 +13,5 @@
 
 - [x] 3.1 Update model picker tests that asserted the bar.
 - [x] 3.2 Run `cargo test` and `openspec validate --all --strict`.
-- [ ] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
-- [ ] 3.4 Open the model picker in a real terminal and check the selected row.
+- [x] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
+- [x] 3.4 Open the model picker in a real terminal and check the selected row.
