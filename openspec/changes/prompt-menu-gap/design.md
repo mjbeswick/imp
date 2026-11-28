@@ -47,3 +47,12 @@ edge of its own. The menu and the box therefore meet at the box's top edge row.
 - Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
 - A tmux check: open the autocomplete in a real terminal session, confirm the centre line sits between the menu
   and the prompt, close it, and confirm the top edge returns. Record the result in this file.
+
+## Check result
+
+Run at 80 columns by 30 rows in tmux, with the built binary installed at `~/.local/bin/imp`.
+
+- With `/` typed and the command menu open, the box's top row is 80 cells of `│` (U+2502), each drawn in the
+  window background colour (`38;2;26;28;34`). No `▄` is on that row. The menu rows above it are 80 cells wide.
+- After the input is cleared and the menu closes, the top row is 80 cells of `▄` (U+2584) in the panel colour
+  (`38;2;37;39;45`). The box's height is checked by the frame test, not by this capture.
