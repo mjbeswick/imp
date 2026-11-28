@@ -9903,7 +9903,7 @@ fn tab_on_a_file_inserts_its_path_relative_to_the_root() {
     a.handle_key(Key::Right, &tx);
     highlight(&mut a, &tx, "tui.rs");
     a.handle_key(Key::Tab, &tx);
-    assert_eq!(a.input, "@src/tui.rs ");
+    assert_eq!(a.input, "@./src/tui.rs ");
     assert!(a.pending.is_none(), "the menu stayed open");
 }
 
@@ -10016,13 +10016,73 @@ fn choosing_the_session_root_from_the_parent_inserts_dot_slash() {
 }
 
 #[test]
+fn at_dot_slash_lists_the_session_root() {
+    let mut a = app_at(mention_root("at-browse-root"));
+    let (tx, _rx) = channel();
+    type_keys(&mut a, &tx, "@./");
+    let labels = shown_labels(&a);
+    assert!(labels.iter().any(|l| l == "src/"), "the root's folder is not listed: {labels:?}");
+    assert!(labels.iter().any(|l| l == "notes.md"), "the root's file is not listed: {labels:?}");
+}
+
+#[test]
+fn at_a_folder_path_lists_that_folder() {
+    let mut a = app_at(mention_root("at-browse-folder"));
+    let (tx, _rx) = channel();
+    type_keys(&mut a, &tx, "@src/");
+    let labels = shown_labels(&a);
+    assert!(labels.iter().any(|l| l == "tui.rs"), "the folder's file is not listed: {labels:?}");
+    assert!(!labels.iter().any(|l| l == "notes.md"), "the root's file is still listed: {labels:?}");
+}
+
+#[test]
+fn at_dot_slash_filters_the_session_root_by_the_text_after_the_slash() {
+    let mut a = app_at(mention_root("at-browse-filter"));
+    let (tx, _rx) = channel();
+    type_keys(&mut a, &tx, "@./sr");
+    let labels = shown_labels(&a);
+    assert!(labels.iter().any(|l| l == "src/"), "{labels:?}");
+    assert!(labels.iter().all(|l| l.to_lowercase().contains("sr")), "{labels:?}");
+}
+
+#[test]
+fn choosing_an_entry_in_a_browsed_folder_inserts_a_root_relative_reference() {
+    let root = scratch("at-browse-insert");
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    std::fs::write(root.join("src").join("main.rs"), "fn main() {}").unwrap();
+    let mut a = app_at(root);
+    let (tx, _rx) = channel();
+    type_keys(&mut a, &tx, "@src/");
+    assert!(shown_labels(&a).iter().any(|l| l == "main.rs"), "the folder is not browsed");
+    highlight(&mut a, &tx, "main.rs");
+    a.handle_key(Key::Enter, &tx);
+    assert_eq!(a.input, "@./src/main.rs ");
+}
+
+#[test]
+fn a_path_outside_the_root_leaves_the_listing_unchanged() {
+    // `@../` reaches the parent of the root, the furthest an `@` menu goes. Each
+    // key is applied in turn, so the path is tested once it has reached that folder.
+    let root = mention_root("at-browse-outside");
+    let mut a = app_at(root.clone());
+    let (tx, _rx) = channel();
+    type_keys(&mut a, &tx, "@../");
+    let before = shown_labels(&a);
+    let current = open_picker(&a).current.clone();
+    assert_ne!(current, root, "the climb did not reach the parent");
+    type_keys(&mut a, &tx, "../");
+    assert_eq!(shown_labels(&a), before, "the listing changed");
+    assert_eq!(open_picker(&a).current, current, "the folder changed");
+}
+
+#[test]
 fn choosing_a_path_inside_the_root_still_inserts_it() {
     let mut a = app_at(parent_fixture("at-parent-inside"));
     let (tx, _rx) = channel();
     type_keys(&mut a, &tx, "@");
     highlight(&mut a, &tx, "main.rs");
     a.handle_key(Key::Enter, &tx);
-    assert_eq!(a.input, "@main.rs ");
+    assert_eq!(a.input, "@./main.rs ");
 }
 
 #[test]

@@ -2922,16 +2922,18 @@ impl Picker {
         self.root.parent().map_or_else(|| self.root.clone(), std::path::Path::to_path_buf)
     }
 
-    /// Point an `@` menu at the folder a typed `..` path names. A path that
-    /// leaves the reach names nothing, so the listing stays where it is.
-    fn go_to(&mut self, typed: &str) {
+    /// Point an `@` menu at the folder a typed path names. A path that leaves
+    /// the reach names nothing, so the listing stays where it is. Returns
+    /// whether the path named a folder.
+    fn go_to(&mut self, typed: &str) -> bool {
         let Some(path) = mention_dir(&self.root, typed) else {
-            return;
+            return false;
         };
         if path != self.current {
             self.current = path;
             self.reload();
         }
+        true
     }
 
     /// Indices of the items matching the filter, prefix matches first. A day
@@ -3078,8 +3080,8 @@ fn mention_at(input: &str, cursor: usize) -> Option<(usize, String)> {
     Some((at, head[at + 1..].to_string()))
 }
 
-/// The text a menu row inserts: a skill's name, or a path relative to the root,
-/// with a trailing `/` for a folder.
+/// The text a menu row inserts: a skill's name, or a reference relative to the
+/// session root (`./src/main.rs`), with a trailing `/` for a folder.
 fn mention_text(picker: &Picker, choice: &PickItem) -> String {
     if let Some(name) = choice.value.strip_prefix(SKILL_PREFIX) {
         return name.to_string();
@@ -3091,18 +3093,17 @@ fn mention_text(picker: &Picker, choice: &PickItem) -> String {
         return "./".into();
     }
     if choice.label.ends_with('/') {
-        format!("{rel}/")
+        format!("./{rel}/")
     } else {
-        rel
+        format!("./{rel}")
     }
 }
 
-/// The directory and the filter a typed `@` path names, when the path climbs
-/// with `..`. Other text filters the listing as it always has.
-fn mention_climb(text: &str) -> Option<(&str, &str)> {
-    if !text.split('/').any(|part| part == "..") {
-        return None;
-    }
+/// The folder and the filter a typed `@` path names: the text before its last
+/// `/` is the folder (`./` is the session root, `src/` a folder under it, `../`
+/// a climb), and the text after it filters that folder's entries. Text with no
+/// `/` is a search of the session root.
+fn mention_folder(text: &str) -> Option<(&str, &str)> {
     if text == ".." || text.ends_with("/..") {
         return Some((text, ""));
     }
@@ -3110,7 +3111,13 @@ fn mention_climb(text: &str) -> Option<(&str, &str)> {
     Some((&text[..slash], &text[slash + 1..]))
 }
 
-/// The folder a typed `..` path names, from the session root. It must exist and
+/// Whether a typed folder path climbs with `..`, which may name a folder one
+/// level above the session root.
+fn climbs(dir: &str) -> bool {
+    dir.split('/').any(|part| part == "..")
+}
+
+/// The folder a typed path names, from the session root. It must exist and
 /// lie under the parent of the root, which is the furthest an `@` menu reaches.
 fn mention_dir(root: &std::path::Path, typed: &str) -> Option<std::path::PathBuf> {
     let up = root.parent()?;
@@ -5134,16 +5141,17 @@ impl App {
                 Some(picker) if picker.at == Some(at) => picker,
                 _ => self.mention_picker(at),
             };
-            let climbed = mention_climb(&filter).map(|(dir, name)| (dir.to_string(), name.to_string()));
-            match climbed {
-                Some((dir, name)) => {
-                    picker.go_to(&dir);
+            let folder = mention_folder(&filter).map(|(dir, name)| (dir.to_string(), name.to_string()));
+            match folder {
+                // A folder that is named shows its own filter. A climb past the
+                // reach names nothing, so the listing stays where it is.
+                Some((dir, name)) if picker.go_to(&dir) || climbs(&dir) => {
                     picker.filter = name;
                 }
-                None => {
-                    // Text without a climb is a search of the session root, so a
-                    // listing left above the root goes back to it.
-                    if !picker.current.starts_with(&picker.root) {
+                _ => {
+                    // Other text is a search of the session root, so a listing
+                    // left in a folder goes back to it.
+                    if picker.current != picker.root {
                         picker.current = picker.root.clone();
                         picker.reload();
                     }
