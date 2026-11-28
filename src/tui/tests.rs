@@ -6905,6 +6905,127 @@ fn new_acts_at_once_and_shows_a_toast() {
     assert_eq!(toast_text(&a).as_deref(), Some("new conversation"), "/new did not toast its confirmation");
 }
 
+/// Click the row of the transcript that contains `text`, as the terminal reports it: rows are 1-based.
+fn click_row_with(a: &mut App, tx: &Sender<Cmd>, text: &str) {
+    a.frame(80, 20);
+    let out = strip(&a.frame(80, 20));
+    let row = out.split("\r\n").position(|r| r.contains(text)).expect("no row with that text");
+    a.handle_key(Key::Click(5, row as u16 + 1), tx);
+}
+
+#[test]
+fn clicking_a_sent_message_opens_its_actions_with_jump_highlighted() {
+    let (tx, _rx) = channel();
+    let mut a = colour_app();
+    a.push(Role::User, "please refactor the parser");
+    a.push(Role::Assistant, "done");
+    click_row_with(&mut a, &tx, "please refactor");
+    let p = open_picker(&a);
+    assert!(p.kind == PickKind::Message, "the click did not open the message actions");
+    let labels: Vec<&str> = p.items.iter().map(|i| i.label.as_str()).collect();
+    assert_eq!(labels, vec!["Jump", "Revert", "Copy", "Fork"]);
+    assert_eq!(p.index, 0, "Jump is not highlighted");
+}
+
+#[test]
+fn copy_copies_the_message_text_and_toasts() {
+    let (tx, _rx) = channel();
+    let mut a = colour_app();
+    a.push(Role::User, "please refactor the parser");
+    click_row_with(&mut a, &tx, "please refactor");
+    if let Some(Pending::Pick(p)) = &mut a.pending {
+        p.index = 2;
+    }
+    a.handle_key(Key::Enter, &tx);
+    assert_eq!(a.clip, "please refactor the parser", "Copy did not copy the message");
+    assert!(toast_text(&a).is_some_and(|t| t.starts_with("copied")), "Copy did not toast");
+}
+
+#[test]
+fn fork_asks_the_worker_for_a_new_session_cut_at_the_message() {
+    let (tx, rx) = channel();
+    let mut a = colour_app();
+    a.push(Role::User, "first question");
+    a.push(Role::Assistant, "first answer");
+    a.push(Role::User, "second question");
+    click_row_with(&mut a, &tx, "second question");
+    if let Some(Pending::Pick(p)) = &mut a.pending {
+        p.index = 3;
+    }
+    a.handle_key(Key::Enter, &tx);
+    assert!(matches!(rx.try_recv(), Ok(Cmd::ForkAt(1))), "Fork did not ask for the cut at the second user message");
+}
+
+#[test]
+fn revert_asks_first_warns_about_shell_and_esc_changes_nothing() {
+    let (tx, rx) = channel();
+    let mut a = colour_app();
+    a.push(Role::User, "change the file");
+    a.push(Role::Assistant, "changed");
+    click_row_with(&mut a, &tx, "change the file");
+    if let Some(Pending::Pick(p)) = &mut a.pending {
+        p.index = 1;
+    }
+    a.handle_key(Key::Enter, &tx);
+    let p = open_picker(&a);
+    assert!(p.kind == PickKind::Revert, "Revert did not ask first");
+    let labels: Vec<&str> = p.items.iter().map(|i| i.label.as_str()).collect();
+    assert_eq!(labels, vec!["No", "Yes"], "the confirmation does not default to No");
+    assert!(p.items[1].desc.contains("shell changes are not reverted"), "the confirmation does not warn about shell changes");
+    let before = a.entries.len();
+    a.handle_key(Key::Esc, &tx);
+    assert!(a.pending.is_none(), "Esc left the confirmation open");
+    assert!(rx.try_recv().is_err(), "cancel sent a revert");
+    assert_eq!(a.entries.len(), before, "cancel changed the transcript");
+}
+
+#[test]
+fn a_confirmed_revert_sends_the_cut_and_the_transcript_drops_from_the_message() {
+    let (tx, rx) = channel();
+    let mut a = colour_app();
+    a.push(Role::User, "change the file");
+    a.push(Role::Assistant, "changed");
+    click_row_with(&mut a, &tx, "change the file");
+    if let Some(Pending::Pick(p)) = &mut a.pending {
+        p.index = 1;
+    }
+    a.handle_key(Key::Enter, &tx);
+    if let Some(Pending::Pick(p)) = &mut a.pending {
+        p.index = 1;
+    }
+    a.handle_key(Key::Enter, &tx);
+    assert!(matches!(rx.try_recv(), Ok(Cmd::Revert(0))), "the confirmed revert did not reach the worker");
+    a.apply(Ev::Reverted { from: 0, files: 2, shell: false });
+    assert!(a.entries.iter().all(|e| !e.text.contains("change the file")), "the message is still in the transcript");
+    assert!(a.entries.iter().all(|e| !e.text.contains("changed")), "the reply is still in the transcript");
+}
+
+#[test]
+fn jump_scrolls_the_transcript_to_the_message() {
+    let (tx, _rx) = channel();
+    let mut a = colour_app();
+    for i in 0..30 {
+        a.push(Role::Assistant, format!("reply {i}"));
+    }
+    a.push(Role::User, "the message to jump to");
+    for i in 0..30 {
+        a.push(Role::Assistant, format!("tail {i}"));
+    }
+    // Scroll up until the message is on screen, so it can be clicked.
+    a.frame(80, 20);
+    a.scroll(-20);
+    click_row_with(&mut a, &tx, "the message to jump to");
+    if let Some(Pending::Pick(p)) = &mut a.pending {
+        p.index = 0;
+    }
+    a.handle_key(Key::Enter, &tx);
+    assert!(!a.follow, "Jump did not leave the end of the transcript");
+    // The message is a box: its top edge is the first row, and its text the second.
+    let shown = strip(&a.frame(80, 20));
+    let top: Vec<&str> = shown.split("\r\n").take(2).collect();
+    assert!(top.iter().any(|r| r.contains("the message to jump to")), "Jump did not bring the message to the top: {top:?}");
+}
+
 #[test]
 fn a_toast_starts_on_the_second_row_at_the_top_right() {
     let mut a = colour_app();

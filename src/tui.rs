@@ -750,6 +750,8 @@ enum Target {
     Copy(usize, Option<usize>),
     /// Expand or collapse the latest turn's tool row at this entry.
     Tool(usize),
+    /// A sent message at this entry: its actions open on a click.
+    Message(usize),
 }
 
 /// The copy label at a reply's or code block's right edge.
@@ -1103,6 +1105,10 @@ pub enum Cmd {
     LoadSkill(String),
     /// `/diff` with its arguments.
     Diff(String),
+    /// Fork the session cut before the user message with this ordinal, and show the cut transcript.
+    ForkAt(usize),
+    /// Revert the files edited from the user message with this ordinal onward, and cut the messages there.
+    Revert(usize),
     SetThinking(bool),
     SetEffort(Option<String>),
     SetAgent(String),
@@ -1213,6 +1219,9 @@ pub enum Ev {
     Notice(String),
     /// Changed files for `/diff`; true for `/diff git`.
     Diff(Vec<crate::agent::FileDiff>, bool),
+    /// A revert finished: the messages from user message `from` are gone, `files` files were restored, and
+    /// a shell command ran in the reverted turns, which a revert does not undo.
+    Reverted { from: usize, files: usize, shell: bool },
     /// A goal round begins.
     GoalRound { text: String, round: u32, rounds: u32 },
     /// The goal ended, and why.
@@ -2020,6 +2029,8 @@ pub struct App {
     /// An `/edit` or `/open` waiting on the user's yes: GUI or not, the argument
     /// list, and a file to create first when the target is missing.
     confirm_open: Option<(bool, Vec<String>, Option<std::path::PathBuf>)>,
+    /// The sent message whose actions are open, by its entry index.
+    message_at: Option<usize>,
     /// The provider's models, catalog first and then whatever it reported.
     available_models: Vec<String>,
     /// Messages parked for this session, never persisted.
@@ -2300,6 +2311,10 @@ enum PickKind {
     SkillName,
     /// A scrollable viewer of lines, for `/help` and a long `/diff`: Enter and Esc close it.
     Help,
+    /// The actions of a sent message: Jump, Revert, Copy, and Fork.
+    Message,
+    /// The confirmation of Revert: No first, then Yes.
+    Revert,
 }
 
 #[derive(Clone)]
@@ -3333,6 +3348,7 @@ impl App {
             config_path: Config::config_path(),
             models_path: crate::config::dirs_state().join("imp").join("models"),
             confirm_open: None,
+            message_at: None,
             available_models: crate::providers::catalog(provider),
             bell_pending: false,
             status: Status {
@@ -3861,6 +3877,16 @@ impl App {
 
     fn apply(&mut self, ev: Ev) {
         match ev {
+            Ev::Reverted { from, files, shell } => {
+                // The messages from user message `from` onward are gone, with their rows.
+                if let Some(i) = self.entries.iter().enumerate().filter(|(_, e)| e.role == Role::User).nth(from).map(|(i, _)| i) {
+                    self.entries.truncate(i);
+                    self.drawn.truncate(i);
+                }
+                self.follow_tail();
+                let note = if shell { "; shell changes are not reverted" } else { "" };
+                self.toast(format!("reverted {files} files{note}"));
+            }
             Ev::Show(text) => {
                 self.push(Role::Tool, format!("{RAW}{text}"));
                 self.dirty = true;
@@ -4363,6 +4389,7 @@ impl App {
                     }
                 }
                 Some(Target::Tool(i)) => self.toggle_row(i),
+                Some(Target::Message(i)) => self.open_message_actions(i),
                 Some(Target::Row(i)) => {
                     if let Some(Pending::Pick(picker)) = &mut self.pending {
                         picker.index = i;
@@ -5162,6 +5189,48 @@ impl App {
             )),
             _ => None,
         }
+    }
+
+    /// The actions of a sent message at entry `i`: Jump, Revert, Copy, and Fork, with Jump highlighted.
+    fn open_message_actions(&mut self, i: usize) {
+        let item = |label: &str, desc: &str| PickItem { label: label.into(), value: label.into(), desc: desc.into(), actions: Vec::new() };
+        let items = vec![
+            item("Jump", "scroll to this message"),
+            item("Revert", "undo the file edits from here on"),
+            item("Copy", "copy the message text"),
+            item("Fork", "start a new session up to here"),
+        ];
+        self.message_at = Some(i);
+        self.pending = Some(Pending::Pick(Picker::new("message", items, PickKind::Message)));
+        self.dirty = true;
+    }
+
+    /// The Revert confirmation: No first, then Yes, which names what a revert leaves alone.
+    fn open_revert(&mut self) {
+        let items = vec![
+            PickItem { label: "No".into(), value: "no".into(), desc: "keep everything".into(), actions: Vec::new() },
+            PickItem {
+                label: "Yes".into(),
+                value: "yes".into(),
+                desc: "restore the files edited from here on and remove the messages; shell changes are not reverted".into(),
+                actions: Vec::new(),
+            },
+        ];
+        self.pending = Some(Pending::Pick(Picker::new("revert", items, PickKind::Revert)));
+        self.dirty = true;
+    }
+
+    /// The user message's ordinal among the user messages before entry `i`: what the worker counts.
+    fn user_ordinal(&self, i: usize) -> usize {
+        self.entries[..i].iter().filter(|e| e.role == Role::User).count()
+    }
+
+    /// Scroll the transcript so entry `i` is at its top, and stop following the end.
+    fn jump_to(&mut self, i: usize) {
+        let row: usize = self.drawn.iter().take(i).map(|slot| slot.1.len()).sum();
+        self.follow = false;
+        self.top = row;
+        self.dirty = true;
     }
 
     /// A scrollable viewer: each line of `text` is a row, and Enter or Esc closes it.
@@ -7379,6 +7448,35 @@ impl App {
                             PickKind::SkillName => self.run_command(&format!("skill {}", choice.value), tx),
                             // The viewer closes on Enter; the picker was taken from `pending`, so nothing stays open.
                             PickKind::Help => {}
+                            PickKind::Message => {
+                                let Some(i) = self.message_at else {
+                                    self.dirty = true;
+                                    return;
+                                };
+                                match choice.value.as_str() {
+                                    "Jump" => self.jump_to(i),
+                                    "Revert" => self.open_revert(),
+                                    "Copy" => {
+                                        let text = self.entries[i].text.clone();
+                                        self.copy(text);
+                                    }
+                                    "Fork" => {
+                                        let _ = tx.send(Cmd::ForkAt(self.user_ordinal(i)));
+                                    }
+                                    _ => {}
+                                }
+                                self.dirty = true;
+                                return;
+                            }
+                            PickKind::Revert => {
+                                if choice.value == "yes" {
+                                    if let Some(i) = self.message_at.take() {
+                                        let _ = tx.send(Cmd::Revert(self.user_ordinal(i)));
+                                    }
+                                }
+                                self.dirty = true;
+                                return;
+                            }
                             PickKind::Image => {
                                 if choice.label.ends_with('/') {
                                     picker.current = std::path::PathBuf::from(&choice.value);
@@ -7859,6 +7957,7 @@ impl App {
         let mut labels: Vec<Option<Target>> = Vec::new();
         for (i, slot) in self.drawn.iter().enumerate() {
             let reply = self.cfg.mouse && self.entries[i].role == Role::Assistant;
+            let user = self.cfg.mouse && self.entries[i].role == Role::User;
             // The latest turn's tool rows open on a click, unless an overlay
             // sits over them and the click is meant for it.
             let covered = matches!(self.pending, Some(Pending::Pick(_) | Pending::ConfirmDelete { .. }));
@@ -7871,6 +7970,8 @@ impl App {
                 let blank = matches!(line, Line::Text(t) if t.is_empty());
                 let label = if kept && !blank {
                     Some(Target::Tool(i))
+                } else if user && !blank {
+                    Some(Target::Message(i))
                 } else if !reply || blank {
                     None
                 } else if fence && !in_fence {
@@ -7936,8 +8037,9 @@ impl App {
                     row.push_str(&self.palette.paint(Role::Thinking, time));
                 }
             }
-            if let Some(Target::Tool(i)) = &labels[n] {
-                self.targets.push((lead + n + 1, 1, cols, Target::Tool(*i)));
+            if let Some(Target::Tool(i) | Target::Message(i)) = &labels[n] {
+                let target = labels[n].clone().unwrap_or(Target::Tool(*i));
+                self.targets.push((lead + n + 1, 1, cols, target));
             }
             screen.push(row);
         }
@@ -9757,6 +9859,27 @@ fn spawn_worker(session: Session, sessions_dir: std::path::PathBuf) -> Worker {
                 Ok(cmd) => Ok(cmd),
             } };
             match next {
+                Ok(Cmd::ForkAt(k)) => match worker_session.fork_at(k) {
+                    Ok(new_id) => {
+                        if let Ok(mut slot) = session_id.lock() {
+                            *slot = new_id.clone();
+                        }
+                        send_replay(&ev_tx, &worker_session.history, &worker_session.tools.root);
+                        let _ = ev_tx.send(Ev::Info(format!("fork: {new_id} (cut before message {})", k + 1)));
+                    }
+                    Err(e) => {
+                        let _ = ev_tx.send(Ev::Error(e));
+                    }
+                },
+                Ok(Cmd::Revert(k)) => match worker_session.revert_from(k) {
+                    Ok(report) => {
+                        send_replay(&ev_tx, &worker_session.history, &worker_session.tools.root);
+                        let _ = ev_tx.send(Ev::Reverted { from: k, files: report.restored.len(), shell: report.shell });
+                    }
+                    Err(e) => {
+                        let _ = ev_tx.send(Ev::Error(e));
+                    }
+                },
                 // An empty text resumes the saved goal; with no goal there is nothing to resume.
                 Ok(Cmd::Goal(text)) if text.is_empty() && worker_session.goal.is_none() => {
                     let _ = ev_tx.send(Ev::Info("no goal to resume".into()));
