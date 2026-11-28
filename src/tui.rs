@@ -8657,7 +8657,7 @@ impl App {
         }
         if let (Some(s), true, None) = (&self.status.suggestion, self.input.is_empty(), &self.pending) {
             let hint = fit(s, cols.saturating_sub(self.prompt_width() + 1));
-            let row = format!("{}\x1b[7m \x1b[0m{}", boxes::INDENT, self.palette.paint(Role::Thinking, &hint));
+            let row = format!("{}\x1b[7m \x1b[0m{}", boxes::indent(), self.palette.paint(Role::Thinking, &hint));
             let footer = self.footer(cols.saturating_sub(self.prompt_width()));
             return self.prompt_box(vec![row], footer, cols);
         }
@@ -8723,7 +8723,7 @@ impl App {
             }
             marks(&mut body, line.len());
             // Every row of the box starts with the indent that keeps the input's column.
-            plain.push(format!("{}{body}", boxes::INDENT));
+            plain.push(format!("{}{body}", boxes::indent()));
         }
         let mut start = plain.len().saturating_sub(budget);
         if caret_row < start {
@@ -8743,7 +8743,7 @@ impl App {
     fn prompt_box(&self, input: Vec<String>, footer: String, cols: usize) -> Vec<String> {
         let mut body = input;
         body.push(String::new());
-        body.push(format!("{}{footer}", boxes::INDENT));
+        body.push(format!("{}{footer}", boxes::indent()));
         boxes::draw_box(&self.palette, &body, cols)
     }
 
@@ -8852,9 +8852,9 @@ impl App {
         colour_slot(self.agent_colour(self.next_agent()))
     }
 
-    /// Columns the box indent takes at the input's left edge.
+    /// Columns the box indent takes at the input's left edge: the one padding column.
     fn prompt_width(&self) -> usize {
-        2
+        boxes::PAD
     }
 
     /// Attach an image from the system clipboard, if one is there. Says once

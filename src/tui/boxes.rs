@@ -13,8 +13,14 @@ pub(crate) const EDGE: char = '\u{2580}';
 /// The top edge's glyph, U+2584 LOWER HALF BLOCK: an exact half cell, filled in the lower half.
 pub(crate) const TOP_EDGE: char = '\u{2584}';
 
-/// The indent of every input and footer row: two columns of panel fill, where the bar used to be.
-pub(crate) const INDENT: &str = "  ";
+/// The prompt box's horizontal padding in columns: the panel fill at the left of every body row. The input's
+/// column, the footer's column, and the input's wrap width all follow from it.
+pub(crate) const PAD: usize = 1;
+
+/// The indent of every input and footer row: `PAD` columns of panel fill, where the bar used to be.
+pub(crate) fn indent() -> String {
+    " ".repeat(PAD)
+}
 
 /// Draw a box `cols` cells wide: a top edge, each body row filled across the full width with the
 /// panel, and a bottom edge. The body rows are already painted and no wider than `cols`. The same
