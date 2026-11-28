@@ -8751,7 +8751,7 @@ fn the_composer_is_a_full_width_panel_with_edges_and_no_glyph() {
     let rows: Vec<&str> = frame.split("\r\n").collect();
     let at = rows.iter().position(|r| strip(r).starts_with("  hello")).expect("no thin bar row");
     assert!(rows[at].contains(&a.palette.panel_bg()), "no panel fill on the input row: {:?}", rows[at]);
-    assert_eq!(strip(rows[at - 1]).trim_end(), "▀".repeat(80), "no top edge above the input: {frame:?}");
+    assert_eq!(strip(rows[at - 1]).trim_end(), "▄".repeat(80), "no top edge above the input: {frame:?}");
     assert_eq!(strip(rows[at + 1]).trim(), "", "no blank row below the input: {frame:?}");
     assert!(!strip(&frame).contains("> "), "a prompt glyph is drawn: {frame:?}");
 }
@@ -8793,8 +8793,10 @@ fn every_box_row_is_filled_across_the_full_width() {
     let at = rows.iter().position(|r| strip(r).starts_with("  hello")).expect("no text row");
     let fill = a.palette.panel_bg();
     assert!(!fill.is_empty(), "colour is off in this test");
-    // The box is input, blank, footer, with its top edge above: each row is filled to the right edge.
-    for row in at - 1..=at + 2 {
+    // The box is input, blank, footer, with its top edge above: each body row is filled to the right edge.
+    // The top edge has no fill: its upper half is the terminal's own background, so only its width is checked.
+    assert_eq!(visible_cells(rows[at - 1]), 80, "the top edge does not reach the right edge: {:?}", strip(rows[at - 1]));
+    for row in at..=at + 2 {
         assert!(rows[row].contains(&fill), "row {row} has no panel fill: {:?}", rows[row]);
         assert_eq!(visible_cells(rows[row]), 80, "row {row} does not reach the right edge: {:?}", strip(rows[row]));
     }
@@ -8815,7 +8817,9 @@ fn the_footer_row_is_filled_across_the_full_width_at_100_by_30() {
     assert_eq!(footer, at + 2, "the footer is not the box's last row: {frame:?}");
     assert!(strip(rows[footer]).contains("local-model"), "the footer names the long model: {:?}", strip(rows[footer]));
     let fill = a.palette.panel_bg();
-    for row in at - 1..=footer {
+    // The top edge has no fill, so only its width is checked; the body and footer rows keep the panel fill.
+    assert_eq!(visible_cells(rows[at - 1]), 100, "the top edge is not filled to the right edge: {:?}", strip(rows[at - 1]));
+    for row in at..=footer {
         assert!(rows[row].contains(&fill), "row {row} has no panel fill: {:?}", rows[row]);
         assert_eq!(visible_cells(rows[row]), 100, "row {row} is not filled to the right edge: {:?}", strip(rows[row]));
     }
@@ -8835,9 +8839,9 @@ fn box_frame(cols: usize) -> (Vec<String>, usize, usize) {
 }
 
 #[test]
-fn the_box_top_edge_is_a_full_row_of_upper_half_block_glyphs() {
+fn the_box_top_edge_is_a_full_row_of_lower_half_block_glyphs() {
     let (rows, input, _) = box_frame(80);
-    assert_eq!(strip(&rows[input - 1]), "▀".repeat(80), "the top edge is not a full row of ▀: {:?}", strip(&rows[input - 1]));
+    assert_eq!(strip(&rows[input - 1]), "▄".repeat(80), "the top edge is not a full row of ▄: {:?}", strip(&rows[input - 1]));
 }
 
 #[test]
@@ -8852,7 +8856,7 @@ fn the_box_edges_are_plain_half_block_rows_with_colour_off() {
     a.palette.on = false;
     let body = vec!["one".to_string()];
     let rows = crate::tui::boxes::draw_box(&a.palette, &body, 10);
-    assert_eq!(rows[0], "▀".repeat(10), "the top edge has colour codes with colour off: {:?}", rows[0]);
+    assert_eq!(rows[0], "▄".repeat(10), "the top edge has colour codes with colour off: {:?}", rows[0]);
     assert_eq!(rows[2], "▀".repeat(10), "the bottom edge has colour codes with colour off: {:?}", rows[2]);
 }
 
@@ -8864,7 +8868,7 @@ fn the_box_bottom_edge_is_directly_below_the_footer_and_above_the_status_row() {
 }
 
 #[test]
-fn the_top_edge_has_the_window_colour_as_its_glyph_and_the_panel_as_its_cell_background() {
+fn the_top_edge_has_the_panel_as_its_glyph_colour_and_the_terminal_background_behind_it() {
     let mut a = colour_app();
     a.palette.truecolor = true;
     a.agent = "build".into();
@@ -8873,11 +8877,11 @@ fn the_top_edge_has_the_window_colour_as_its_glyph_and_the_panel_as_its_cell_bac
     let frame = a.frame(80, 14);
     let rows: Vec<String> = frame.split("\r\n").map(str::to_string).collect();
     let input = rows.iter().position(|r| strip(r).starts_with("  hello")).expect("no input row");
-    let [wr, wg, wb] = a.palette.theme.rgb(Slot::Background);
     let [pr, pg, pb] = a.palette.panel_rgb();
-    // The window colour is the glyph's foreground (the upper half) and the panel the cell background (the lower half).
-    let want = format!("\x1b[38;2;{wr};{wg};{wb}m\x1b[48;2;{pr};{pg};{pb}m▀");
-    assert!(rows[input - 1].starts_with(&want), "the top edge colours are not window on panel: {:?}", rows[input - 1]);
+    // The panel is the glyph's foreground (the lower half) and no background is set, so the upper half is the terminal's own.
+    let want = format!("\x1b[38;2;{pr};{pg};{pb}m▄");
+    assert!(rows[input - 1].starts_with(&want), "the top edge is not the panel colour on the terminal background: {:?}", rows[input - 1]);
+    assert!(!rows[input - 1].contains("\x1b[48;"), "the top edge sets a background colour: {:?}", rows[input - 1]);
 }
 
 #[test]
@@ -8899,7 +8903,7 @@ fn the_bottom_edge_has_the_panel_as_its_glyph_and_no_fill_behind_it() {
 #[test]
 fn a_narrow_box_still_draws_full_width_edges_and_full_width_rows() {
     let (rows, input, footer) = box_frame(12);
-    assert_eq!(strip(&rows[input - 1]), "▀".repeat(12), "the narrow top edge is short: {:?}", strip(&rows[input - 1]));
+    assert_eq!(strip(&rows[input - 1]), "▄".repeat(12), "the narrow top edge is short: {:?}", strip(&rows[input - 1]));
     assert_eq!(strip(&rows[footer + 1]), "▀".repeat(12), "the narrow bottom edge is short: {:?}", strip(&rows[footer + 1]));
     for row in input - 1..=footer {
         assert_eq!(strip(&rows[row]).chars().count(), 12, "box row {row} is not 12 cells wide: {:?}", strip(&rows[row]));
@@ -8921,7 +8925,7 @@ fn draw_box_wraps_its_body_rows_in_one_edge_above_and_one_below() {
     let body = vec!["one".to_string(), "two".to_string()];
     let rows = crate::tui::boxes::draw_box(&a.palette, &body, 10);
     assert_eq!(rows.len(), 4, "a box of two body rows is not four rows: {rows:?}");
-    assert_eq!(strip(&rows[0]), "▀".repeat(10));
+    assert_eq!(strip(&rows[0]), "▄".repeat(10));
     assert_eq!(strip(&rows[3]), "▀".repeat(10));
     assert!(strip(&rows[1]).starts_with("one") && strip(&rows[1]).chars().count() == 10, "{:?}", strip(&rows[1]));
     assert!(strip(&rows[2]).starts_with("two") && strip(&rows[2]).chars().count() == 10, "{:?}", strip(&rows[2]));
@@ -8976,7 +8980,7 @@ fn the_input_row_follows_the_top_edge_directly() {
     let frame = a.frame(80, 14);
     let rows: Vec<&str> = frame.split("\r\n").collect();
     let at = rows.iter().position(|r| strip(r).starts_with("  hello")).expect("no input row");
-    assert_eq!(strip(rows[at - 1]).trim_end(), "▀".repeat(80), "the input is not directly under the top edge: {frame:?}");
+    assert_eq!(strip(rows[at - 1]).trim_end(), "▄".repeat(80), "the input is not directly under the top edge: {frame:?}");
 }
 
 #[test]
@@ -9131,7 +9135,7 @@ fn a_running_command_shows_a_row_above_the_composer_only_while_it_runs() {
     let frame = strip(&a.frame(60, 14));
     let rows: Vec<&str> = frame.split("\r\n").collect();
     let at = rows.iter().position(|r| r.trim() == "1 command").expect("no running row");
-    assert!(rows[at + 1].starts_with('▀'), "the row is not above the composer: {rows:?}");
+    assert!(rows[at + 1].starts_with('▄'), "the row is not above the composer: {rows:?}");
     a.status.jobs = 2;
     assert!(strip(&a.frame(60, 14)).contains("2 commands"));
     // The worker's count reaches the row through its event.
@@ -9250,7 +9254,7 @@ fn the_command_menu_draws_rails_no_gap_and_an_accent_highlight() {
     // first edge row, and the menu's last row is the last drawn target.
     let screen = frame.split("\x1b[?7l").nth(1).unwrap_or("");
     let screen_rows: Vec<String> = strip(screen).split("\r\n").map(str::to_string).collect();
-    let block_top = screen_rows.iter().position(|r| r.starts_with('▀')).expect("no composer block") + 1;
+    let block_top = screen_rows.iter().position(|r| r.starts_with('▄')).expect("no composer block") + 1;
     let (out, _, _, targets) = a.overlay(80, 20).expect("command menu");
     let menu_last = targets.iter().map(|t| t.0).max().expect("menu rows");
     assert_eq!(menu_last + 1, block_top, "a blank row sits between the menu and the composer block");

@@ -1,14 +1,17 @@
 //! The one box function: every box in the interface is drawn here.
 //!
-//! A box is a top edge, its body rows, and a bottom edge. Each edge is a full-width row of `EDGE`,
-//! UPPER HALF BLOCK, which fills the upper half of its cell. Each edge's colours split its cell into
-//! two exact halves, so the box starts and ends at a half-cell line.
+//! A box is a top edge, its body rows, and a bottom edge. Each edge is a full-width row of one half-block
+//! glyph: the top edge is `TOP_EDGE`, LOWER HALF BLOCK, and the bottom edge is `EDGE`, UPPER HALF BLOCK.
+//! Each edge is drawn in the panel colour on the terminal's own background, so the box starts and ends at a
+//! half-cell line.
 
 use super::{unpaint, Palette};
-use crate::theme::Slot;
 
-/// The edge glyph, U+2580 UPPER HALF BLOCK: an exact half cell.
+/// The bottom edge's glyph, U+2580 UPPER HALF BLOCK: an exact half cell.
 pub(crate) const EDGE: char = '\u{2580}';
+
+/// The top edge's glyph, U+2584 LOWER HALF BLOCK: an exact half cell, filled in the lower half.
+pub(crate) const TOP_EDGE: char = '\u{2584}';
 
 /// The indent of every input and footer row: two columns of panel fill, where the bar used to be.
 pub(crate) const INDENT: &str = "  ";
@@ -24,18 +27,17 @@ pub(crate) fn draw_box(palette: &Palette, body: &[String], cols: usize) -> Vec<S
     rows
 }
 
-/// The top edge. The window colour is the glyph's foreground, so it fills the upper half of each cell,
-/// and the panel is the cell background, so it fills the lower half, facing the body.
+/// The top edge. The panel is the glyph's foreground, so it fills the lower half of each cell, facing the
+/// body below, and no background is set, so the upper half shows the terminal's own background. The theme's
+/// background colour is not used: it can differ from the terminal's real background.
 fn top_edge(palette: &Palette, cols: usize) -> String {
-    let glyphs = EDGE.to_string().repeat(cols);
+    let glyphs = TOP_EDGE.to_string().repeat(cols);
     if !palette.on {
         return glyphs;
     }
-    let window = palette.theme.rgb(Slot::Background);
     format!(
-        "{}{}{glyphs}\x1b[0m",
-        foreground(palette, window),
-        palette.background(palette.panel_rgb())
+        "{}{glyphs}\x1b[0m",
+        foreground(palette, palette.panel_rgb())
     )
 }
 
