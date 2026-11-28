@@ -14,5 +14,5 @@
 
 - [x] 3.1 Update provider picker tests that expected `current`.
 - [x] 3.2 Run `cargo test` and `openspec validate --all --strict`.
-- [ ] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
+- [x] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
 - [ ] 3.4 Check the provider picker in a real terminal with two providers active, and record the result in design.md.
