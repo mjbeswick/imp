@@ -337,6 +337,14 @@ pub fn describe_agent(agent: &Agent, cfg: &Config) -> String {
     )
 }
 
+/// What a revert did: the files it restored, the files it could not, and whether shell commands ran.
+#[derive(Debug, Default)]
+pub struct RevertReport {
+    pub restored: Vec<String>,
+    pub skipped: Vec<String>,
+    pub shell: bool,
+}
+
 pub struct Session {
     pub cfg: Config,
     /// The first backoff wait; doubled on each retry. Short in tests.
@@ -502,6 +510,74 @@ impl Session {
             current_call: String::new(),
             mcp: crate::mcp::Hub::new(mcp_servers),
         }
+    }
+
+    /// Undo the file edits made from the `k`-th user message onward, newest first, and cut the messages there.
+    /// A file that did not exist before its write is removed; one whose text was unreadable is skipped and named.
+    pub fn revert_from(&mut self, k: usize) -> Result<RevertReport, String> {
+        let Some(log) = self.log.clone() else {
+            return Err("nothing to revert yet".into());
+        };
+        let at = self
+            .history
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| m.role == crate::api::Role::User)
+            .nth(k)
+            .map(|(i, _)| i)
+            .ok_or("that message is not in the history")?;
+        let shell = self.history[at..].iter().any(|m| m.tool_calls.iter().any(|c| c.name == "bash"));
+        let mut report = RevertReport { shell, ..Default::default() };
+        for undo in log.undo_after(k) {
+            let full = self.tools.root.join(&undo.path);
+            if !undo.existed {
+                let _ = std::fs::remove_file(&full);
+                report.restored.push(undo.path);
+            } else if let Some(text) = &undo.before {
+                std::fs::write(&full, text).map_err(|e| format!("could not restore {}: {e}", undo.path))?;
+                report.restored.push(undo.path);
+            } else {
+                report.skipped.push(undo.path);
+            }
+        }
+        log.truncate_before(k)?;
+        self.history.truncate(at);
+        log.event("reverted", &k.to_string());
+        Ok(report)
+    }
+
+    /// Start a new session that holds the history before the `k`-th user message, and continue there.
+    pub fn fork_at(&mut self, k: usize) -> Result<String, String> {
+        let Some(source) = self.log.clone() else {
+            return Err("nothing to fork yet".into());
+        };
+        let at = self
+            .history
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| m.role == crate::api::Role::User)
+            .nth(k)
+            .map(|(i, _)| i)
+            .ok_or("that message is not in the history")?;
+        let copy = source.fork_before(k)?;
+        let id = copy.id.clone();
+        self.attach_log(copy);
+        self.history.truncate(at);
+        if let Some(log) = &self.log {
+            log.event("fork", &source.id);
+        }
+        Ok(id)
+    }
+
+    /// Record a file's content before an edit or write, so a revert can put it back.
+    fn record_undo(&self, path: &str) {
+        let Some(log) = &self.log else {
+            return;
+        };
+        let full = self.tools.root.join(path);
+        let existed = full.exists();
+        let before = if existed { std::fs::read_to_string(&full).ok() } else { None };
+        log.event("undo", &json!({"path": path, "existed": existed, "before": before}).to_string());
     }
 
     pub fn attach_log(&mut self, log: Log) {
@@ -1784,6 +1860,7 @@ impl Session {
                 if let Err(why) = self.allowed_write(path, hooks) {
                     return (false, why.replace("{what}", "write"));
                 }
+                self.record_undo(path);
                 self.remember_original(path);
                 let o = self.tools.write(path, content);
                 (o.ok, o.text)
@@ -1804,6 +1881,7 @@ impl Session {
                 if let Err(why) = self.allowed_write(path, hooks) {
                     return (false, why.replace("{what}", "edit"));
                 }
+                self.record_undo(path);
                 self.remember_original(path);
                 let o = self.tools.edit(path, &pairs);
                 (o.ok, o.text)
@@ -3347,6 +3425,47 @@ mod tests {
         let mut hooks = Notes(Vec::new());
         s.turn("go", &mut hooks).unwrap();
         assert_eq!(hooks.0, vec!["cancelled".to_string()]);
+    }
+
+    #[test]
+    fn a_revert_restores_the_files_edited_from_a_message_onward() {
+        let d = tmp();
+        let log = crate::store::Log::create(&d, &d, "deepseek-flash");
+        std::fs::write(d.join(format!("{}.jsonl", log.id)), "").unwrap();
+        let (mut s, _fake) = scripted(vec![]);
+        s.attach_log(log.clone());
+        let root = s.tools.root.clone();
+        std::fs::write(root.join("calc.py"), "a - b\n").unwrap();
+        s.history.push(crate::api::Message::user("first"));
+        log.append(&crate::api::Message::user("first"));
+        s.run_tool("edit", &json!({"path": "calc.py", "edits": [{"old": "a - b", "new": "a + b"}]}), &mut Null);
+        s.run_tool("write", &json!({"path": "notes.md", "content": "new"}), &mut Null);
+        assert_eq!(std::fs::read_to_string(root.join("calc.py")).unwrap(), "a + b\n");
+        assert_eq!(log.undo_after(0).len(), 2, "each edit and write is recorded in the log");
+
+        let r = s.revert_from(0).expect("revert");
+        assert_eq!(std::fs::read_to_string(root.join("calc.py")).unwrap(), "a - b\n", "the edit was not undone");
+        assert!(!root.join("notes.md").exists(), "a file the write created was not removed");
+        assert_eq!(r.restored.len(), 2);
+        assert!(!r.shell, "no shell command ran");
+        assert!(s.history.is_empty(), "the messages from the revert point are still in the history");
+        assert!(log.undo_after(0).is_empty(), "the reverted edits are still in the log");
+    }
+
+    #[test]
+    fn a_revert_says_when_shell_commands_ran_in_the_reverted_turns() {
+        let d = tmp();
+        let log = crate::store::Log::create(&d, &d, "deepseek-flash");
+        std::fs::write(d.join(format!("{}.jsonl", log.id)), "").unwrap();
+        let (mut s, _fake) = scripted(vec![]);
+        s.attach_log(log.clone());
+        s.history.push(crate::api::Message::user("first"));
+        log.append(&crate::api::Message::user("first"));
+        let mut call = crate::api::Message::assistant("");
+        call.tool_calls.push(crate::api::ToolCall { id: "c1".into(), name: "bash".into(), arguments: "{}".into() });
+        s.history.push(call);
+        let r = s.revert_from(0).expect("revert");
+        assert!(r.shell, "a shell command in the reverted turns was not reported");
     }
 
     #[test]

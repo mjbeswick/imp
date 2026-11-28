@@ -542,6 +542,42 @@ mod tests {
         assert!(a.instructions.contains("hi"));
         assert!(a.model.is_none());
     }
+
+    #[test]
+    fn a_log_is_cut_before_its_nth_user_message_and_lists_its_edits_after_it() {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static N: AtomicU64 = AtomicU64::new(0);
+        let d = std::env::temp_dir().join(format!("imp-cut-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let log = Log::create(&d, &d, "deepseek-flash");
+        log.append(&crate::api::Message::user("one"));
+        log.append(&crate::api::Message::assistant("a1"));
+        log.event("undo", &serde_json::json!({"path": "x.py", "existed": true, "before": "old\n"}).to_string());
+        log.append(&crate::api::Message::user("two"));
+        log.event("undo", &serde_json::json!({"path": "y.py", "existed": false, "before": null}).to_string());
+        log.append(&crate::api::Message::assistant("a2"));
+
+        // After the second user message only y.py's edit remains; from the first, both, newest first.
+        let later = log.undo_after(1);
+        assert_eq!(later.iter().map(|u| u.path.as_str()).collect::<Vec<_>>(), vec!["y.py"]);
+        assert!(!later[0].existed);
+        let all = log.undo_after(0);
+        assert_eq!(all.iter().map(|u| u.path.as_str()).collect::<Vec<_>>(), vec!["y.py", "x.py"]);
+        assert_eq!(all[1].before.as_deref(), Some("old\n"));
+
+        // A fork keeps what came before the second message and nothing after it.
+        let fork = log.fork_before(1).expect("fork");
+        let forked = std::fs::read_to_string(&fork.path).unwrap();
+        assert!(forked.contains("a1") && !forked.contains("two") && !forked.contains("a2"), "{forked}");
+
+        // A truncation rewrites the log the same way, so the messages from that point are gone.
+        log.truncate_before(1).expect("truncate");
+        let kept = std::fs::read_to_string(&log.path).unwrap();
+        assert!(kept.contains("a1") && !kept.contains("two"), "{kept}");
+        assert_eq!(log.undo_after(0).iter().map(|u| u.path.as_str()).collect::<Vec<_>>(), vec!["x.py"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
 }
 
 // ---------------------------------------------------------------- sessions
@@ -577,6 +613,16 @@ pub struct SavedGoal {
     pub paused: bool,
 }
 
+/// One file's content before an edit or write, as the log records it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Undo {
+    pub path: String,
+    /// Whether the file existed before the call; a write may create one.
+    pub existed: bool,
+    /// The text before the call, when the file was text. None when unreadable or absent.
+    pub before: Option<String>,
+}
+
 #[derive(Clone)]
 pub struct Log {
     pub id: String,
@@ -584,7 +630,79 @@ pub struct Log {
     pub meta_path: PathBuf,
 }
 
+/// The line index of the `k`-th user message (0-based) in a log's lines, if there is one.
+fn user_line(lines: &[&str], k: usize) -> Option<usize> {
+    lines
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| {
+            serde_json::from_str::<Value>(l).is_ok_and(|v| v["t"] == "msg" && v["m"]["role"] == "user")
+        })
+        .nth(k)
+        .map(|(i, _)| i)
+}
+
 impl Log {
+    /// The file edits made after the `k`-th user message (0-based), newest first, for a revert.
+    pub fn undo_after(&self, k: usize) -> Vec<Undo> {
+        let Ok(text) = std::fs::read_to_string(&self.path) else {
+            return Vec::new();
+        };
+        let lines: Vec<&str> = text.lines().collect();
+        let Some(from) = user_line(&lines, k) else {
+            return Vec::new();
+        };
+        let mut undo: Vec<Undo> = lines[from..]
+            .iter()
+            .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+            .filter(|v| v["t"] == "undo")
+            .filter_map(|v| {
+                let d: Value = serde_json::from_str(v["d"].as_str()?).ok()?;
+                Some(Undo {
+                    path: d["path"].as_str()?.to_string(),
+                    existed: d["existed"].as_bool()?,
+                    before: d["before"].as_str().map(str::to_string),
+                })
+            })
+            .collect();
+        undo.reverse();
+        undo
+    }
+
+    /// A new log holding the lines before the `k`-th user message, for a fork that starts there.
+    pub fn fork_before(&self, k: usize) -> Result<Log, String> {
+        let text = std::fs::read_to_string(&self.path).map_err(|e| format!("could not read transcript: {e}"))?;
+        let lines: Vec<&str> = text.lines().collect();
+        let cut = user_line(&lines, k).ok_or("that message is not in the transcript")?;
+        let id = claim_id(self.path.parent().unwrap_or(Path::new(".")));
+        let path = self.path.with_file_name(format!("{id}.jsonl"));
+        let meta_path = self.meta_path.with_file_name(format!("{id}.json"));
+        let kept: String = lines[..cut].iter().map(|l| format!("{l}\n")).collect();
+        std::fs::write(&path, kept).map_err(|e| format!("could not fork transcript: {e}"))?;
+        let mut meta = self.meta();
+        meta.id = id.clone();
+        meta.title = if meta.title.is_empty() { "fork".into() } else { format!("fork of {}", meta.title).chars().take(60).collect() };
+        meta.updated = now();
+        let log = Log { id, path, meta_path };
+        log.write_meta(&meta);
+        Ok(log)
+    }
+
+    /// Rewrite this log to hold only the lines before the `k`-th user message: the messages and the edits from
+    /// that point are gone.
+    pub fn truncate_before(&self, k: usize) -> Result<(), String> {
+        let text = std::fs::read_to_string(&self.path).map_err(|e| format!("could not read transcript: {e}"))?;
+        let lines: Vec<&str> = text.lines().collect();
+        let cut = user_line(&lines, k).ok_or("that message is not in the transcript")?;
+        let kept: String = lines[..cut].iter().map(|l| format!("{l}\n")).collect();
+        std::fs::write(&self.path, kept).map_err(|e| format!("could not rewrite transcript: {e}"))?;
+        let mut meta = self.meta();
+        meta.messages = lines[..cut].iter().filter(|l| serde_json::from_str::<Value>(l).is_ok_and(|v| v["t"] == "msg")).count() as u64;
+        meta.updated = now();
+        self.write_meta(&meta);
+        Ok(())
+    }
+
     pub fn create(dir: &Path, cwd: &Path, model: &str) -> Self {
         let _ = std::fs::create_dir_all(dir);
         let id = claim_id(dir);
