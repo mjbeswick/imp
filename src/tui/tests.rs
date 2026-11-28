@@ -747,6 +747,18 @@ fn shift_tab_and_ctrl_b_change_the_mode_and_not_the_agent() {
 }
 
 #[test]
+fn the_prompt_label_has_no_space_before_the_arrow() {
+    let mut a = app();
+    a.agents = vec![("build".into(), String::new())];
+    a.agent = "build".into();
+    a.input = "hello".into();
+    a.cursor = a.input.len();
+    let frame = strip(&a.frame(60, 10));
+    assert!(frame.contains("build> hello"), "the label is not agent name then arrow: {frame:?}");
+    assert!(!frame.contains("build > "), "the label still has a space before the arrow: {frame:?}");
+}
+
+#[test]
 fn the_prompt_names_the_agent_and_the_status_line_the_mode() {
     let mut a = app();
     a.agents = vec![("build".into(), String::new())];
