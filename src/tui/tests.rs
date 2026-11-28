@@ -8970,13 +8970,13 @@ fn menu_box_frame(cols: usize, menu: bool) -> (App, Vec<String>, usize) {
 }
 
 #[test]
-fn the_box_top_row_is_a_centre_line_while_the_menu_is_open() {
+fn the_box_top_row_is_a_divider_while_the_menu_is_open() {
     let (a, rows, input) = menu_box_frame(80, true);
-    assert_eq!(strip(&rows[input - 1]), "│".repeat(80), "the top row is not a full row of │: {:?}", strip(&rows[input - 1]));
-    assert!(!rows[input - 1].contains('▄'), "the top row still draws the ▄ edge: {:?}", rows[input - 1]);
-    // The line is drawn in the window background colour, the theme's window slot.
+    assert_eq!(strip(&rows[input - 1]), "─".repeat(80), "the top row is not a full row of ─: {:?}", strip(&rows[input - 1]));
+    assert!(!rows[input - 1].contains('▄') && !rows[input - 1].contains('│'), "the top row still draws an edge or a centre line: {:?}", rows[input - 1]);
+    // The glyph is in the window background colour, the theme's window slot, on the panel background.
     let [r, g, b] = a.palette.theme.rgb(crate::theme::Slot::Background);
-    assert!(rows[input - 1].starts_with(&format!("\x1b[38;2;{r};{g};{b}m│")), "the centre line is not in the window colour: {:?}", rows[input - 1]);
+    assert!(rows[input - 1].starts_with(&format!("{}\x1b[38;2;{r};{g};{b}m─", a.palette.panel_bg())), "the divider is not the window colour on the panel: {:?}", rows[input - 1]);
 }
 
 #[test]
@@ -9001,13 +9001,13 @@ fn the_box_keeps_its_height_and_its_rows_below_the_top_row_with_the_menu_open_or
 }
 
 #[test]
-fn the_box_centre_line_spans_the_full_width_at_a_narrow_width() {
+fn the_box_divider_spans_the_full_width_at_a_narrow_width() {
     let (_, rows, input) = menu_box_frame(20, true);
-    assert_eq!(strip(&rows[input - 1]), "│".repeat(20), "the centre line is not 20 cells: {:?}", strip(&rows[input - 1]));
+    assert_eq!(strip(&rows[input - 1]), "─".repeat(20), "the divider is not 20 cells: {:?}", strip(&rows[input - 1]));
 }
 
 #[test]
-fn the_box_centre_line_is_plain_glyphs_with_colour_off() {
+fn the_box_divider_is_plain_glyphs_with_colour_off() {
     let (tx, _rx) = channel();
     let mut a = colour_app();
     a.palette.on = false;
@@ -9016,7 +9016,7 @@ fn the_box_centre_line_is_plain_glyphs_with_colour_off() {
     let frame = a.frame(80, 14);
     let rows: Vec<String> = frame.split("\r\n").map(str::to_string).collect();
     let input = rows.iter().position(|r| strip(r).starts_with(&prompt_row("/"))).expect("no input row");
-    assert_eq!(rows[input - 1], "│".repeat(80), "the centre line has codes with colour off: {:?}", rows[input - 1]);
+    assert_eq!(rows[input - 1], "─".repeat(80), "the divider has codes with colour off: {:?}", rows[input - 1]);
 }
 
 #[test]
@@ -9574,8 +9574,8 @@ fn the_command_menu_sits_above_the_composer_with_an_accent_highlight() {
     // first edge row, and the menu's last row is the last drawn target.
     let screen = frame.split("\x1b[?7l").nth(1).unwrap_or("");
     let screen_rows: Vec<String> = strip(screen).split("\r\n").map(str::to_string).collect();
-    // The box's top row is the top edge, or the centre line while the menu is open.
-    let block_top = screen_rows.iter().position(|r| r.starts_with(['▄', '│'])).expect("no composer block") + 1;
+    // The box's top row is the top edge, or the divider while the menu is open.
+    let block_top = screen_rows.iter().position(|r| r.starts_with(['▄', '─'])).expect("no composer block") + 1;
     let (out, _, _, targets) = a.overlay(80, 20).expect("command menu");
     let menu_last = targets.iter().map(|t| t.0).max().expect("menu rows");
     assert_eq!(menu_last + 1, block_top, "a blank row sits between the menu and the composer block");

@@ -8756,8 +8756,8 @@ impl App {
     /// and the footer, drawn by `boxes::draw_box`, which adds the top and bottom
     /// edges and fills every row with the panel. The footer starts in the input's
     /// column. The caller passes the footer, built for the box's width.
-    /// `menu` is whether the autocomplete menu is open above the box: its top row is then the centre
-    /// line, not the top edge. The box keeps its rows either way.
+    /// `menu` is whether the autocomplete menu is open above the box: its top row is then the divider,
+    /// not the top edge. The box keeps its rows either way.
     fn prompt_box(&self, input: Vec<String>, footer: String, cols: usize, menu: bool) -> Vec<String> {
         let mut body = input;
         body.push(String::new());
