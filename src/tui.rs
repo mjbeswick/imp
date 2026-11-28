@@ -2582,6 +2582,24 @@ fn picker_row(picker: &Picker, at: usize, index: usize, inner: usize, more: bool
     vec![format!("{base}{}  {tag}", " ".repeat(pad))]
 }
 
+/// The character positions in a painted-free row `plain` of the letters that `query` matches in `label`: the
+/// first case-insensitive occurrence of the query in the label, found where the label sits in the row.
+fn match_marks(plain: &str, label: &str, query: &str) -> Vec<usize> {
+    let row: Vec<char> = plain.chars().collect();
+    let lab: Vec<char> = label.chars().collect();
+    let q: Vec<char> = query.chars().map(|c| c.to_ascii_lowercase()).collect();
+    if lab.is_empty() || q.is_empty() || lab.len() > row.len() {
+        return Vec::new();
+    }
+    let at_label = (0..=row.len() - lab.len()).find(|&i| row[i..i + lab.len()] == lab[..]);
+    let Some(start) = at_label else { return Vec::new() };
+    let lower: Vec<char> = lab.iter().map(|c| c.to_ascii_lowercase()).collect();
+    let Some(from) = (0..=lower.len().saturating_sub(q.len())).find(|&i| lower[i..].starts_with(&q[..])) else {
+        return Vec::new();
+    };
+    (from..from + q.len()).map(|i| start + i).collect()
+}
+
 /// A session row's change name, when the row has one. Headings never do.
 fn session_tag(picker: &Picker, item: &PickItem) -> Option<String> {
     if picker.kind != PickKind::Session || is_heading(item) {
@@ -2622,7 +2640,13 @@ fn picker_row_text(picker: &Picker, at: usize, index: usize, inner: usize, more:
     // select background alone marks it.
     let bare = matches!(picker.kind, PickKind::Command | PickKind::Mention);
     let no_bar = bare || picker.kind == PickKind::Model;
-    let accent = if at == picker.index && !no_bar { "▶" } else { " " };
+    let accent = if at == picker.index && !no_bar {
+        "▶"
+    } else if at == picker.index && bare {
+        ">"
+    } else {
+        " "
+    };
     let square = if item.desc.starts_with("current") { "■" } else { " " };
     let marker = if bare { accent.to_string() } else { format!("{accent}{square} ") };
     let Some(start) = desc_column(picker, inner) else {
@@ -8331,10 +8355,11 @@ impl App {
         let inner = cols;
         // The last menu row sits on the transcript's last row, above the composer.
         let body = self.body_rows.clamp(1, rows.saturating_sub(1).max(1));
-        // The shared top edge sits on the row above the first menu row, so the menu
-        // gives up one row of the body to it. A one-row body has no room for the edge.
+        // The top edge is the first row, and the query line sits under it, above the items. A body too
+        // short for both draws the items alone.
         let edged = body > 1;
-        let room = body.saturating_sub(usize::from(edged)).max(1);
+        let query = body > 2;
+        let room = body.saturating_sub(usize::from(edged) + usize::from(query)).max(1);
         // The command menu draws its scroll window, so the rows drawn match the
         // rows the selection moves through. A short terminal shows fewer rows and
         // scrolls to keep the highlight visible. The `@` menu keeps its row count.
@@ -8351,22 +8376,24 @@ impl App {
         // Each row is drawn across the full width with no side line. The highlight covers the whole row.
         let mut out = String::new();
         if edged {
-            out.push_str(&format!("\x1b[{};1H{}", y - 1, boxes::top_edge(&self.palette, cols)));
+            let edge_row = y - 1 - usize::from(query);
+            out.push_str(&format!("\x1b[{};1H{}", edge_row, boxes::top_edge(&self.palette, cols)));
+        }
+        if query {
+            out.push_str(&format!("\x1b[{};1H{}", y - 1, self.query_line(picker, matches.len(), cols)));
         }
         let mut targets = Vec::new();
         for (row, (text, at, selected)) in lines.iter().take(height).enumerate() {
-            // The description is muted, except on the highlighted row, where the
-            // name and the description take the accent on the select background.
-            let text_row = match (column, *selected) {
-                (_, true) => self.palette.paint(Role::User, &self.boxed(text, inner, false)),
-                (Some(column), false) => {
-                    let plain = self.boxed(text, inner, false);
-                    let cut = plain.char_indices().nth(column).map_or(plain.len(), |(i, _)| i);
-                    format!("{}{}", &plain[..cut], self.palette.paint(Role::Thinking, &plain[cut..]))
-                }
-                (None, false) => self.boxed(text, inner, false),
-            };
-            let state = matches.get(*at).map_or("", |&i| picker.items[i].desc.as_str());
+            let index = matches.get(*at).copied();
+            let state = index.map_or("", |i| picker.items[i].desc.as_str());
+            let plain = self.boxed(text, inner, false);
+            // The label's matched letters take the accent colour; the description is muted, except on the
+            // highlighted row, where the whole row takes the text colour on the select background.
+            let marks = index.map_or_else(Vec::new, |i| {
+                let label = shown_label(picker, &picker.items[i]);
+                match_marks(&plain, &label, &picker.filter)
+            });
+            let text_row = self.paint_matches(&plain, &marks, column, *selected);
             // The highlight covers the whole row, from the left edge to the right.
             let line = if *selected {
                 self.palette.select_styled(&styled_state(state, text_row))
@@ -8377,6 +8404,48 @@ impl App {
             targets.push((y + row, 0, cols, Target::Row(*at)));
         }
         Some((out, 0, 0, targets))
+    }
+
+    /// The query line above the autocomplete's items: `> ` and the typed query, then the count of matches
+    /// `matches/items` at the right, muted.
+    fn query_line(&self, picker: &Picker, matches: usize, cols: usize) -> String {
+        let count = format!("{matches}/{}", picker.items.len());
+        let query = fit(&picker.filter, cols.saturating_sub(count.chars().count() + 3));
+        let used = 2 + query.chars().count();
+        let gap = cols.saturating_sub(used + count.chars().count());
+        format!(
+            "{}{}{}{}",
+            self.palette.paint(Role::Info, "> "),
+            self.palette.paint(Role::User, &query),
+            " ".repeat(gap),
+            self.palette.paint(Role::Thinking, &count)
+        )
+    }
+
+    /// One item row with its matched letters in the accent colour. Text from `column` on is the description:
+    /// muted, or in the text colour on the highlighted row.
+    fn paint_matches(&self, plain: &str, marks: &[usize], column: Option<usize>, selected: bool) -> String {
+        let chars: Vec<char> = plain.chars().collect();
+        let cut = column.map_or(chars.len(), |c| c.min(chars.len()));
+        let base = |run: &str| if selected { self.palette.paint(Role::User, run) } else { run.to_string() };
+        let mut head = String::new();
+        let mut i = 0;
+        while i < cut {
+            let marked = marks.contains(&i);
+            let mut j = i;
+            while j < cut && marks.contains(&j) == marked {
+                j += 1;
+            }
+            let run: String = chars[i..j].iter().collect();
+            head.push_str(&if marked { self.palette.paint(Role::Info, &run) } else { base(&run) });
+            i = j;
+        }
+        if column.is_none() {
+            return head;
+        }
+        let tail: String = chars[cut..].iter().collect();
+        let tail = if selected { self.palette.paint(Role::User, &tail) } else { self.palette.paint(Role::Thinking, &tail) };
+        format!("{head}{tail}")
     }
 
 

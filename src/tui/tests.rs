@@ -4514,7 +4514,7 @@ fn command_rows_show_aligned_descriptions() {
     );
     // The bar is drawn on the rail by `command_menu`; the text keeps one blank
     // column before the name, the same as on the other rows.
-    assert!(help.starts_with(" /help"), "a gutter or a bar in the text before the name: {help}");
+    assert!(help.starts_with(">/help"), "a gutter or a bar in the text before the name: {help}");
     assert!(compact.starts_with(" /compact"), "{compact}");
 }
 
@@ -8921,8 +8921,46 @@ fn the_autocomplete_has_a_half_cell_top_edge_above_its_first_row() {
     let first = targets.iter().map(|t| t.0).min().expect("menu rows");
     // The shared top edge: a full row of ▄ in the panel colour, as the prompt box draws it.
     let [pr, pg, pb] = a.palette.panel_rgb();
-    let edge = format!("\x1b[{};1H\x1b[38;2;{pr};{pg};{pb}m{}\x1b[0m", first - 1, "▄".repeat(80));
+    // The query line sits under the edge, so the edge is two rows above the first item.
+    let edge = format!("\x1b[{};1H\x1b[38;2;{pr};{pg};{pb}m{}\x1b[0m", first - 2, "▄".repeat(80));
     assert!(out.contains(&edge), "no half-cell top edge above the first autocomplete row: {out:?}");
+}
+
+#[test]
+fn the_autocomplete_query_line_reads_the_query_with_the_count_at_the_right() {
+    let (tx, _rx) = channel();
+    let mut a = colour_app();
+    type_keys(&mut a, &tx, "/he");
+    a.frame(80, 20);
+    let (out, _, _, _) = a.overlay(80, 20).expect("command menu");
+    let picker = open_picker(&a);
+    let (n, m) = (picker.matches().len(), picker.items.len());
+    let rows = overlay_rows(&out);
+    let query = rows.iter().find(|r| r.trim_start().starts_with("> he")).expect("no query line");
+    assert!(query.trim_end().ends_with(&format!("{n}/{m}")), "the count is not at the right: {query:?}");
+}
+
+#[test]
+fn the_autocomplete_draws_the_matched_letters_in_the_accent_colour() {
+    let (tx, _rx) = channel();
+    let mut a = colour_app();
+    type_keys(&mut a, &tx, "/he");
+    a.frame(80, 20);
+    let (out, _, _, _) = a.overlay(80, 20).expect("command menu");
+    assert!(out.contains(&a.palette.paint(Role::Info, "he")), "the matched letters of /help are not in the accent colour");
+}
+
+#[test]
+fn the_autocomplete_selected_row_shows_a_marker_and_the_select_background() {
+    let (tx, _rx) = channel();
+    let mut a = colour_app();
+    type_keys(&mut a, &tx, "/he");
+    a.frame(80, 20);
+    let (out, _, _, _) = a.overlay(80, 20).expect("command menu");
+    let bg = menu_highlight(&a);
+    let (lit, _) = menu_rows(&out, &bg).into_iter().find(|(_, acc)| *acc).expect("no selected row");
+    assert!(lit.starts_with('>'), "the selected row has no > marker: {lit:?}");
+    assert!(lit.contains("/help"), "the selected row is not the first match: {lit:?}");
 }
 
 #[test]
@@ -9280,7 +9318,7 @@ fn the_highlight_spans_the_full_width_of_the_menu() {
     let lit: Vec<&(String, bool)> = rows.iter().filter(|(_, acc)| *acc).collect();
     assert_eq!(lit.len(), 1, "the highlight is not on one row: {rows:?}");
     assert_eq!(lit[0].0.chars().count(), 80, "the highlight does not run from the left edge to the right: {:?}", lit[0].0);
-    assert!(lit[0].0.starts_with(' ') && lit[0].0.contains("/"), "{:?}", lit[0].0);
+    assert!(lit[0].0.starts_with('>') && lit[0].0.contains("/"), "{:?}", lit[0].0);
     // Every other row is as wide as the menu, so the rows share one edge.
     for (row, _) in rows.iter().filter(|(_, acc)| !acc) {
         assert_eq!(row.chars().count(), 80, "a plain row is not the full width: {row:?}");
@@ -9310,7 +9348,7 @@ fn the_command_menu_sits_above_the_composer_with_an_accent_highlight() {
     assert!(name.starts_with('/'), "{lit:?}");
     let (user, info) = (open_sgr(&a.palette, Role::User), open_sgr(&a.palette, Role::Info));
     assert!(!user.is_empty() && user != info, "the text and accent colours must differ: {user:?} {info:?}");
-    assert!(out.contains(&format!("{user} {name}")), "the highlighted name is not in the text colour: {name:?}");
+    assert!(out.contains(&format!("{user}>{name}")), "the highlighted name is not in the text colour: {name:?}");
     assert!(!out.contains(&a.palette.paint(Role::Info, &name)), "the highlighted name is still in the accent colour: {name:?}");
 }
 
@@ -9324,9 +9362,11 @@ fn the_menu_items_start_at_column_one_after_one_blank_column() {
     // The shared top edge is the first overlay row; the gutter is for the item rows.
     let rows: Vec<String> = overlay_rows(&out).into_iter().filter(|r| !r.starts_with('▄')).collect();
     assert!(rows.len() >= 2, "{rows:?}");
-    // Column 0 is the blank gutter, and the name starts at column 1.
+    // Column 0 is the gutter, blank or the selected row's `>`, and the name starts at column 1. The query
+    // line is not an item row.
+    let rows: Vec<String> = rows.into_iter().filter(|r| !r.starts_with("> ")).collect();
     for row in &rows {
-        assert_eq!(row.chars().nth(0), Some(' '), "the gutter is not blank: {row:?}");
+        assert!(matches!(row.chars().nth(0), Some(' ' | '>')), "the gutter is not blank or >: {row:?}");
         assert_eq!(row.chars().nth(1), Some('/'), "the name does not start at column 1: {row:?}");
     }
 
@@ -9350,7 +9390,7 @@ fn a_menu_description_is_cut_on_one_line_and_never_wraps() {
     type_keys(&mut a, &tx, "/goal");
     a.frame(60, 20);
     let (out, _, _, _) = a.overlay(60, 20).expect("command menu");
-    let rows: Vec<String> = overlay_rows(&out).into_iter().filter(|r| !r.starts_with('▄')).collect();
+    let rows: Vec<String> = overlay_rows(&out).into_iter().filter(|r| !r.starts_with('▄') && !r.starts_with("> ")).collect();
     assert_eq!(rows.len(), 1, "the description took a second row: {rows:?}");
     let bg = menu_highlight(&a);
     let (lit, _) = menu_rows(&out, &bg).into_iter().filter(|(t, _)| !t.starts_with('▄')).find(|(_, acc)| *acc).expect("no highlighted row");
@@ -9390,7 +9430,7 @@ fn the_command_menu_draws_the_twelfth_command_at_24_rows() {
     // The highlight sits on the twelfth command's row, drawn on the window's twelfth line.
     let accent = menu_highlight(&a);
     // The shared top edge is not an item row, so the item index skips it.
-    let items: Vec<(String, bool)> = menu_rows(&out, &accent).into_iter().filter(|(t, _)| !t.starts_with('▄')).collect();
+    let items: Vec<(String, bool)> = menu_rows(&out, &accent).into_iter().filter(|(t, _)| !t.starts_with('▄') && !t.starts_with("> ")).collect();
     let lit: Vec<usize> = items.iter().enumerate().filter(|(_, (_, acc))| *acc).map(|(i, _)| i).collect();
     assert!(lit.contains(&11), "the highlight is not on the twelfth row: {lit:?}");
 }
