@@ -2,7 +2,7 @@
 
 ## 1. Tests first
 
-- [ ] 1.1 Test: the prompt label reads `build>` with no space before `>`. Confirm it fails before the change.
+- [x] 1.1 Test: the prompt label reads `build>` with no space before `>`. Confirm it fails before the change.
 
 ## 2. Implementation
 
