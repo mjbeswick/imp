@@ -1408,10 +1408,13 @@ enum Line {
     Spans(Vec<crate::render::Span>),
     /// A diff row and its marks, one per character.
     Diff(String, Vec<u8>),
+    /// A row already painted by the box function, drawn as it is.
+    Boxed(String),
 }
 
-/// One entry's rows at `cols`, led by a blank row when `gap` opens a turn.
-fn entry_lines(entry: &Entry, cols: usize, markdown: bool, gap: bool) -> Vec<(Role, Line)> {
+/// One entry's rows at `cols`, led by a blank row when `gap` opens a turn. A user message is drawn in
+/// the shared box, without a prompt prefix.
+fn entry_lines(entry: &Entry, cols: usize, markdown: bool, gap: bool, palette: &Palette) -> Vec<(Role, Line)> {
     if !entry.marks.is_empty() {
         return diff_rows(entry, cols);
     }
@@ -1433,6 +1436,16 @@ fn entry_lines(entry: &Entry, cols: usize, markdown: bool, gap: bool) -> Vec<(Ro
         for row in crate::render::lines(&entry.text, cols, markdown) {
             lines.push((entry.role, Line::Spans(row)));
         }
+        return lines;
+    }
+    // A user message: its text wrapped inside the prompt box's padding, in the text colour, with no prefix.
+    if entry.role == Role::User {
+        let text = crate::render::clean(&entry.text).replace('\t', "    ");
+        let body: Vec<String> = wrap(&text, cols.saturating_sub(2 * boxes::PAD).max(1))
+            .into_iter()
+            .map(|part| format!("{}{}", boxes::indent(), palette.paint(Role::Assistant, &part)))
+            .collect();
+        lines.extend(boxes::draw_box(palette, &body, cols, false).into_iter().map(|row| (entry.role, Line::Boxed(row))));
         return lines;
     }
     // A finished tool row: wrap the summary, then set its duration
@@ -1459,7 +1472,6 @@ fn entry_lines(entry: &Entry, cols: usize, markdown: bool, gap: bool) -> Vec<(Ro
     {
         let prefix = if i == 0 {
             match entry.role {
-                Role::User => "> ",
                 Role::Thinking => "~ ",
                 _ => "",
             }
@@ -7737,7 +7749,7 @@ impl App {
                     } else if pair_second {
                         Vec::new()
                     } else {
-                        entry_lines(entry, width, markdown, gap)
+                        entry_lines(entry, width, markdown, gap, &self.palette)
                     },
                 );
                 if i < self.drawn.len() {
@@ -7832,6 +7844,7 @@ impl App {
                     }
                 }
                 Line::Diff(text, marks) => row.push_str(&self.paint_diff(*role, text, marks, cols)),
+                Line::Boxed(text) => row.push_str(text),
                 Line::Timed(text, time) => {
                     row.push_str(&self.marked(*role, text));
                     let gap = cols.saturating_sub(text.chars().count() + time.chars().count());

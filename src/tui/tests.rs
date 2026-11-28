@@ -2236,10 +2236,12 @@ fn turns_are_spaced() {
     a.push(Role::User, "second");
     let frame = strip(&a.frame(80, 24));
     let rows: Vec<&str> = frame.split("\r\n").collect();
-    let first = rows.iter().position(|r| *r == "> first").unwrap();
-    let second = rows.iter().position(|r| *r == "> second").unwrap();
-    assert_eq!(rows[second - 1], "", "no gap before the second turn: {rows:?}");
-    assert_ne!(rows[first - 1], "> first");
+    // Each message sits in a box, so its text row has a top edge above it.
+    let first = rows.iter().position(|r| r.trim_end() == " first").unwrap() - 1;
+    let second = rows.iter().position(|r| r.trim_end() == " second").unwrap() - 1;
+    assert!(rows[second].trim().chars().all(|c| c == '▄'), "the second box has no top edge: {rows:?}");
+    assert_eq!(rows[second - 1].trim(), "", "no gap before the second turn: {rows:?}");
+    assert!(rows[first].trim().chars().all(|c| c == '▄'), "the first box has no top edge: {rows:?}");
 }
 
 #[test]
@@ -2406,7 +2408,7 @@ fn frames_reuse_rows_until_an_entry_changes() {
     assert!(matches!(&a.drawn[0].1[0].1, Line::Text(t) if t == "cached"), "re-rendered");
     a.entries[0].text.push('!');
     a.frame(60, 20);
-    assert!(matches!(&a.drawn[0].1[0].1, Line::Text(t) if t == "> question 0!"), "stale row kept");
+    assert!(a.drawn[0].1.iter().any(|(_, l)| matches!(l, Line::Boxed(t) if strip(t).contains("question 0!"))), "stale row kept");
     // A new width renders everything again.
     a.drawn[2].1.clear();
     a.frame(50, 20);
@@ -2566,7 +2568,7 @@ fn help_titles_are_bold_and_commands_accent() {
         c.cols.store(cols as u16, Ordering::Relaxed);
         c.run_command("help", &tx);
         let want = crate::help::commands((cols - 2).max(40), true, false);
-        let rows: Vec<String> = entry_lines(&c.entries[0], cols, false, false)
+        let rows: Vec<String> = entry_lines(&c.entries[0], cols, false, false, &c.palette)
             .into_iter()
             .map(|(_, l)| match l {
                 Line::Spans(s) => unpaint(&s.iter().map(|s| s.text.as_str()).collect::<String>()),
@@ -5866,7 +5868,7 @@ fn a_replay_draws_the_restored_conversation() {
     }
     let frame = strip(&a.frame(80, 24));
     assert!(!frame.contains("old conversation"), "{frame}");
-    let user = frame.find("> list the files").expect("user row");
+    let user = frame.find(" list the files").expect("user row");
     let tool = frame.find("▸ ").expect("tool row");
     let reply = frame.find("two files").expect("reply");
     assert!(user < tool && tool < reply, "{frame}");
@@ -6292,19 +6294,22 @@ fn scroll_detaches_from_the_tail() {
 fn a_detached_view_holds_when_output_arrives() {
     let mut a = long_app();
     let (tx, _cmds) = channel();
-    a.frame(60, 9);
+    a.frame(60, 20);
     a.handle_key(Key::PageUp, &tx);
-    let before = a.frame(60, 9).replace("\x1b[K", "");
+    let before = a.frame(60, 20).replace("\x1b[K", "");
     let was = a.unseen;
     a.push(Role::User, "brand new line");
-    let after = a.frame(60, 9).replace("\x1b[K", "");
+    let after = a.frame(60, 20).replace("\x1b[K", "");
     assert!(!after.contains("brand new line"), "view jumped to the tail");
     // Turns are spaced now, so probe whichever row the page showed.
+    // Each line sits in a box, so a row is its text with the box's padding around it.
+    let shown = |frame: &str| -> Vec<String> { frame.split("\r\n").map(|r| strip(r).trim_end().to_string()).collect() };
+    let before_rows = shown(&before);
     let probe = (0..40)
-        .map(|i| format!("> line {i}\r"))
-        .find(|l| before.contains(l.as_str()))
+        .map(|i| format!(" line {i}"))
+        .find(|l| before_rows.contains(l))
         .unwrap_or_else(|| panic!("no row visible: {before:?}"));
-    assert!(after.contains(&probe), "rows moved: {after:?}");
+    assert!(shown(&after).contains(&probe), "rows moved: {after:?}");
     assert!(a.unseen > was, "unseen count did not grow: {was} then {}", a.unseen);
 }
 
@@ -9003,6 +9008,34 @@ fn draw_box_wraps_its_body_rows_in_one_edge_above_and_one_below() {
     assert_eq!(strip(&rows[3]), "▀".repeat(10));
     assert!(strip(&rows[1]).starts_with("one") && strip(&rows[1]).chars().count() == 10, "{:?}", strip(&rows[1]));
     assert!(strip(&rows[2]).starts_with("two") && strip(&rows[2]).chars().count() == 10, "{:?}", strip(&rows[2]));
+}
+
+#[test]
+fn a_user_message_sits_inside_a_half_cell_box() {
+    let mut a = colour_app();
+    a.push(Role::User, "hello there");
+    let frame = a.frame(80, 24);
+    let rows: Vec<&str> = frame.split("\r\n").collect();
+    let text = rows.iter().position(|r| strip(r).trim_end() == " hello there").expect("the message row");
+    let edges = crate::tui::boxes::draw_box(&a.palette, &[String::new()], 80, false);
+    assert_eq!(rows[text - 1], edges[0], "the top edge is not the prompt box's half-cell top edge");
+    assert_eq!(rows[text + 1], edges[2], "the bottom edge is not the prompt box's half-cell bottom edge");
+    assert!(strip(rows[text - 1]) == "▄".repeat(80), "{:?}", strip(rows[text - 1]));
+    assert!(strip(rows[text + 1]) == "▀".repeat(80), "{:?}", strip(rows[text + 1]));
+    assert!(!rows[text - 1].contains("\x1b[48"), "the top edge sets a background: {:?}", rows[text - 1]);
+    assert!(!rows[text + 1].contains("\x1b[48"), "the bottom edge sets a background: {:?}", rows[text + 1]);
+}
+
+#[test]
+fn a_user_message_has_no_prompt_prefix() {
+    let mut a = colour_app();
+    a.push(Role::User, "hello there");
+    let frame = a.frame(80, 24);
+    let stripped = strip(&frame);
+    assert!(!stripped.contains("> hello there"), "a prefix before the message: {stripped:?}");
+    let rows: Vec<&str> = frame.split("\r\n").collect();
+    let text = rows.iter().find(|r| strip(r).contains("hello there")).expect("the message row");
+    assert_eq!(strip(text).trim_end(), " hello there", "a glyph before the text: {:?}", strip(text));
 }
 
 #[test]
