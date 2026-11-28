@@ -2711,18 +2711,11 @@ fn picker_row_text(picker: &Picker, at: usize, index: usize, inner: usize, more:
     }
     // The command and `@` menus start each name one column in, with no gutter.
     // They have no side line or bar, so the text keeps a blank in that column. Other pickers keep a three-column
-    // gutter: the accent bar on the highlighted row, then the `■` on the current
-    // entry, then a space. The model picker's highlighted row has no bar: its
-    // select background alone marks it.
+    // gutter: a blank where a marker would be, then the `■` on the current
+    // entry, then a space. The highlighted row is marked by its select
+    // background alone, in every picker.
     let bare = matches!(picker.kind, PickKind::Command | PickKind::Mention);
-    let no_bar = bare || picker.kind == PickKind::Model;
-    let accent = if at == picker.index && !no_bar {
-        "▶"
-    } else if at == picker.index && bare {
-        ">"
-    } else {
-        " "
-    };
+    let accent = if at == picker.index && bare { ">" } else { " " };
     // The provider picker has no current entry, so its rows never get the `■`.
     let square = if picker.kind != PickKind::Provider && item.desc.starts_with("current") { "■" } else { " " };
     let marker = if bare { accent.to_string() } else { format!("{accent}{square} ") };
@@ -8926,7 +8919,7 @@ impl App {
             None => self.palette.paint(Role::User, text),
         };
         for c in head.chars() {
-            if c == '▶' || c == '■' {
+            if c == '■' {
                 if !run.is_empty() {
                     out.push_str(&paint_run(&run));
                     run.clear();

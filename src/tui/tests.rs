@@ -2577,7 +2577,7 @@ fn the_picker_highlight_has_a_background() {
     let bg = format!("\x1b[48;2;{r};{g};{b}m");
     let at = out.find(&bg).expect("no select background");
     // The bar and the label are painted in their own roles, so the check reads the text without styling.
-    assert!(unpaint(&out[at..]).contains("▶  profile 0"), "{out:?}");
+    assert!(unpaint(&out[at..]).contains("   profile 0"), "{out:?}");
     // The bottom border's keys are in the muted role.
     let muted = a.palette.paint(Role::Thinking, "Esc close");
     assert!(out.contains(&muted), "the bottom border keys are not muted");
@@ -2621,7 +2621,7 @@ fn the_model_picker_selected_row_has_no_accent_bar() {
 }
 
 #[test]
-fn other_pickers_mark_the_selected_row_with_an_arrow() {
+fn the_selected_picker_row_has_no_triangle_and_the_select_background_across_its_width() {
     let mut a = described_picker(&[("first", "current · in use"), ("second", "a quiet note")]);
     if let Some(Pending::Pick(p)) = &mut a.pending {
         p.index = 1;
@@ -2631,7 +2631,27 @@ fn other_pickers_mark_the_selected_row_with_an_arrow() {
     let [r, g, b] = a.palette.theme.rgb(crate::theme::Slot::Select);
     let bg = format!("\x1b[48;2;{r};{g};{b}m");
     let at = out.find(&bg).expect("no select background");
-    assert!(unpaint(&out[at..]).starts_with("▶  second"), "{:?}", unpaint(&out[at..]));
+    assert!(!out.contains('▶'), "the selected picker row still draws a ▶: {out:?}");
+    assert!(unpaint(&out[at..]).starts_with("   second"), "{:?}", unpaint(&out[at..]));
+    let rows = overlay_rows(&out);
+    let selected = rows.iter().find(|r| r.contains("second")).expect("no selected row");
+    let plain = rows.iter().find(|r| r.contains("first")).expect("no plain row");
+    assert_eq!(selected.chars().count(), plain.chars().count(), "the highlight is not the full width: {selected:?} {plain:?}");
+}
+
+#[test]
+fn other_pickers_mark_the_selected_row_with_the_background_only() {
+    let mut a = described_picker(&[("first", "current · in use"), ("second", "a quiet note")]);
+    if let Some(Pending::Pick(p)) = &mut a.pending {
+        p.index = 1;
+    }
+    a.frame(100, 30);
+    let (out, _, _, _) = a.overlay(100, 30).expect("picker overlay");
+    let [r, g, b] = a.palette.theme.rgb(crate::theme::Slot::Select);
+    let bg = format!("\x1b[48;2;{r};{g};{b}m");
+    let at = out.find(&bg).expect("no select background");
+    assert!(unpaint(&out[at..]).starts_with("   second"), "{:?}", unpaint(&out[at..]));
+    assert!(!out.contains('▶'), "a picker row still draws a ▶: {out:?}");
 }
 
 /// The frame's top-left cell as (row, column), from the cursor move that places its top border.
@@ -2699,13 +2719,14 @@ fn the_picker_filter_is_a_prompt_with_a_rule_under_it() {
 }
 
 #[test]
-fn the_highlighted_row_has_a_marker_and_the_bottom_border_names_the_keys() {
+fn the_highlighted_row_has_no_marker_and_the_bottom_border_names_the_keys() {
     let mut a = numbered_picker("commands", 27);
     a.frame(80, 30);
     let (out, _, _, _) = a.overlay(80, 30).expect("picker overlay");
     let rows = overlay_rows(&out);
     let lit = rows.iter().find(|r| r.contains("item00")).expect("no highlighted row");
-    assert!(lit.trim_start().starts_with("│▶"), "the highlighted row has no ▶ marker: {lit:?}");
+    assert!(!lit.contains('▶'), "the highlighted row still draws a ▶ marker: {lit:?}");
+    assert!(lit.trim_start().starts_with("│ "), "the highlighted row is not a plain picker row: {lit:?}");
     let bottom = rows.iter().find(|r| r.trim_start().starts_with('╰')).expect("no bottom border");
     assert!(bottom.contains("Enter choose") && bottom.contains("Esc close"), "the bottom border does not name the keys: {bottom:?}");
 }
@@ -4492,7 +4513,9 @@ fn a_long_label_gives_way_to_the_right_column() {
     let long = picker_row(&picker, 1, 1, 50, false).remove(0);
     assert!(long.contains('…') && long.ends_with("60 msgs"), "{long}");
     assert!(long.chars().count() <= 50, "{long}");
-    assert_eq!(short.find("10 msgs"), long.find("60 msgs"), "{short}\n{long}");
+    // Compare columns, not bytes: the long row's `…` is three bytes wide.
+    let column = |row: &str, text: &str| row.find(text).map(|at| row[..at].chars().count());
+    assert_eq!(column(&short, "10 msgs"), column(&long, "60 msgs"), "{short}\n{long}");
 }
 
 #[test]
@@ -6244,7 +6267,7 @@ fn the_picker_draws_a_bordered_frame_with_title_counter_and_keys() {
     assert!(frame.contains("1/40"), "no position: {frame:?}");
     assert!(frame.contains("Esc close"), "no close key on the bottom border: {frame:?}");
     assert!(frame.contains("Enter choose"), "no choice key on the bottom border: {frame:?}");
-    assert!(frame.contains('▶'), "no ▶ marker on the highlight: {frame:?}");
+    assert!(!frame.contains('▶'), "a ▶ marker is drawn on the highlight: {frame:?}");
 }
 
 #[test]
@@ -10168,9 +10191,9 @@ fn picker_rows_paint_each_part_in_its_role() {
         assert!(out.contains(&format!("{tool} first")), "{name}: label not in the agent colour");
         assert!(out.contains(&format!("{info}■")), "{name}: current mark not in the accent colour");
         assert!(out.contains(&format!("{muted}current · in use")), "{name}: description not muted");
-        // The highlighted row: the accent bar in the accent colour, its name in the agent's colour.
-        assert!(out.contains(&format!("{info}▶")), "{name}: ▶ marker not in the accent colour");
-        assert!(out.contains(&format!("{success}  second")), "{name}: highlighted label not in the agent colour");
+        // The highlighted row: no marker, its name in the agent's colour.
+        assert!(!out.contains('▶'), "{name}: the highlighted row still draws a ▶ marker");
+        assert!(out.contains(&format!("{success}   second")), "{name}: highlighted label not in the agent colour");
         // The filter placeholder is muted.
         assert!(out.contains(&format!("{muted}type to filter")), "{name}: placeholder not muted");
         // Typed filter text is in the text colour.
