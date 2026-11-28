@@ -2594,6 +2594,57 @@ fn the_picker_highlight_has_a_background() {
     assert!(out.contains(&muted), "the title row keys are not muted");
 }
 
+/// An app with one model picker over `rows` (label, description), in colour.
+fn described_model_picker(rows: &[(&str, &str)]) -> App {
+    let mut a = colour_app();
+    let items = rows
+        .iter()
+        .map(|(label, desc)| PickItem {
+            label: label.to_string(),
+            value: label.to_string(),
+            actions: Vec::new(),
+            desc: desc.to_string(),
+        })
+        .collect();
+    a.pending = Some(Pending::Pick(Picker::new("model", items, PickKind::Model)));
+    a
+}
+
+#[test]
+fn the_model_picker_selected_row_has_no_accent_bar() {
+    let mut a = described_model_picker(&[("first", "current · in use"), ("second", "a quiet note")]);
+    if let Some(Pending::Pick(p)) = &mut a.pending {
+        p.index = 1;
+    }
+    a.frame(100, 30);
+    let (out, _, _, _) = a.overlay(100, 30).expect("picker overlay");
+    let [r, g, b] = a.palette.theme.rgb(crate::theme::Slot::Select);
+    let bg = format!("\x1b[48;2;{r};{g};{b}m");
+    let at = out.find(&bg).expect("no select background");
+    assert!(!out.contains('▎'), "the model picker still draws an accent bar: {out:?}");
+    // The selected row starts with its gutter's blank column, then the label.
+    assert!(unpaint(&out[at..]).starts_with("   second"), "{:?}", unpaint(&out[at..]));
+    // The highlight covers the whole row, as wide as the unhighlighted row beside it.
+    let rows = overlay_rows(&out);
+    let selected = rows.iter().find(|r| r.contains("second")).expect("no selected row");
+    let plain = rows.iter().find(|r| r.contains("first")).expect("no plain row");
+    assert_eq!(selected.chars().count(), plain.chars().count(), "the highlight is not the full width: {selected:?} {plain:?}");
+}
+
+#[test]
+fn other_pickers_keep_the_accent_bar_on_the_selected_row() {
+    let mut a = described_picker(&[("first", "current · in use"), ("second", "a quiet note")]);
+    if let Some(Pending::Pick(p)) = &mut a.pending {
+        p.index = 1;
+    }
+    a.frame(100, 30);
+    let (out, _, _, _) = a.overlay(100, 30).expect("picker overlay");
+    let [r, g, b] = a.palette.theme.rgb(crate::theme::Slot::Select);
+    let bg = format!("\x1b[48;2;{r};{g};{b}m");
+    let at = out.find(&bg).expect("no select background");
+    assert!(unpaint(&out[at..]).starts_with("▎  second"), "{:?}", unpaint(&out[at..]));
+}
+
 #[test]
 fn the_theme_picker_previews_and_esc_restores() {
     let mut a = colour_app();
