@@ -8633,7 +8633,7 @@ impl App {
             let hint = fit(s, cols.saturating_sub(self.prompt_width() + 1));
             let row = format!("{}\x1b[7m \x1b[0m{}", boxes::indent(), self.palette.paint(Role::Thinking, &hint));
             let footer = self.footer(cols.saturating_sub(self.prompt_width()));
-            return self.prompt_box(vec![row], footer, cols);
+            return self.prompt_box(vec![row], footer, cols, self.autocomplete_open());
         }
         if let Some(rows) = self.labelled_command(cols, space) {
             return rows;
@@ -8707,18 +8707,25 @@ impl App {
         let input: Vec<String> = plain[start..end].iter().map(|row| self.paint_composer_row(row)).collect();
         // The footer is inside the box, so the box is the last thing the composer draws.
         let footer = self.footer(cols.saturating_sub(self.prompt_width()));
-        self.prompt_box(input, footer, cols)
+        self.prompt_box(input, footer, cols, self.autocomplete_open())
     }
 
     /// The prompt box: the input rows directly under the top edge, a blank row,
     /// and the footer, drawn by `boxes::draw_box`, which adds the top and bottom
     /// edges and fills every row with the panel. The footer starts in the input's
     /// column. The caller passes the footer, built for the box's width.
-    fn prompt_box(&self, input: Vec<String>, footer: String, cols: usize) -> Vec<String> {
+    /// `menu` is whether the autocomplete menu is open above the box: its top row is then the centre
+    /// line, not the top edge. The box keeps its rows either way.
+    fn prompt_box(&self, input: Vec<String>, footer: String, cols: usize, menu: bool) -> Vec<String> {
         let mut body = input;
         body.push(String::new());
         body.push(format!("{}{footer}", boxes::indent()));
-        boxes::draw_box(&self.palette, &body, cols)
+        boxes::draw_box(&self.palette, &body, cols, menu)
+    }
+
+    /// Whether the autocomplete menu is open: the command or `@` picker, with a match to draw.
+    fn autocomplete_open(&self) -> bool {
+        matches!(&self.pending, Some(Pending::Pick(picker)) if matches!(picker.kind, PickKind::Command | PickKind::Mention) && !picker.matches().is_empty())
     }
 
     /// The slot of the agent name in the footer. Yolo is the error slot and a shell

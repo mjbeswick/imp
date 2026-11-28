@@ -8860,9 +8860,78 @@ fn the_box_edges_are_plain_half_block_rows_with_colour_off() {
     let mut a = colour_app();
     a.palette.on = false;
     let body = vec!["one".to_string()];
-    let rows = crate::tui::boxes::draw_box(&a.palette, &body, 10);
+    let rows = crate::tui::boxes::draw_box(&a.palette, &body, 10, false);
     assert_eq!(rows[0], "▄".repeat(10), "the top edge has colour codes with colour off: {:?}", rows[0]);
     assert_eq!(rows[2], "▀".repeat(10), "the bottom edge has colour codes with colour off: {:?}", rows[2]);
+}
+
+/// A full frame of a `/` draft, with the command menu open or closed, from a fresh app: its
+/// app, its rows, and the input row's index. A fresh app draws every row, so frames compare row for row.
+fn menu_box_frame(cols: usize, menu: bool) -> (App, Vec<String>, usize) {
+    let (tx, _rx) = channel();
+    let mut a = colour_app();
+    a.palette.truecolor = true;
+    a.agent = "build".into();
+    if menu {
+        type_keys(&mut a, &tx, "/");
+    } else {
+        a.input = "/".into();
+        a.cursor = 1;
+    }
+    let frame = a.frame(cols, 14);
+    let rows: Vec<String> = frame.split("\r\n").map(str::to_string).collect();
+    let input = rows.iter().position(|r| strip(r).starts_with(&prompt_row("/"))).expect("no input row");
+    (a, rows, input)
+}
+
+#[test]
+fn the_box_top_row_is_a_centre_line_while_the_menu_is_open() {
+    let (a, rows, input) = menu_box_frame(80, true);
+    assert_eq!(strip(&rows[input - 1]), "│".repeat(80), "the top row is not a full row of │: {:?}", strip(&rows[input - 1]));
+    assert!(!rows[input - 1].contains('▄'), "the top row still draws the ▄ edge: {:?}", rows[input - 1]);
+    // The line is drawn in the window background colour, the theme's window slot.
+    let [r, g, b] = a.palette.theme.rgb(crate::theme::Slot::Background);
+    assert!(rows[input - 1].starts_with(&format!("\x1b[38;2;{r};{g};{b}m│")), "the centre line is not in the window colour: {:?}", rows[input - 1]);
+}
+
+#[test]
+fn the_box_top_row_returns_to_the_top_edge_when_the_menu_closes() {
+    let (a, rows, input) = menu_box_frame(80, false);
+    assert_eq!(strip(&rows[input - 1]), "▄".repeat(80), "the top row is not the ▄ edge with the menu closed: {:?}", strip(&rows[input - 1]));
+    let [pr, pg, pb] = a.palette.panel_rgb();
+    assert!(rows[input - 1].starts_with(&format!("\x1b[38;2;{pr};{pg};{pb}m▄")), "the top edge is not the panel colour: {:?}", rows[input - 1]);
+}
+
+#[test]
+fn the_box_keeps_its_height_and_its_rows_below_the_top_row_with_the_menu_open_or_closed() {
+    let (_, open, input_open) = menu_box_frame(80, true);
+    let (_, closed, input_closed) = menu_box_frame(80, false);
+    assert_eq!(input_open, input_closed, "the input row moved when the menu closed");
+    // The box is the input, a blank row, the footer, and the bottom edge. The menu's own rows
+    // follow the status row in the frame, so only the box's four rows are compared.
+    let box_rows = |rows: &[String], input: usize| rows[input..input + 4].to_vec();
+    assert_eq!(strip(&closed[input_closed + 3]), "▀".repeat(80), "the box is not four rows with the menu closed");
+    assert_eq!(strip(&open[input_open + 3]), "▀".repeat(80), "the box is not four rows with the menu open");
+    assert_eq!(box_rows(&open, input_open), box_rows(&closed, input_closed), "the rows below the top row changed when the menu closed");
+}
+
+#[test]
+fn the_box_centre_line_spans_the_full_width_at_a_narrow_width() {
+    let (_, rows, input) = menu_box_frame(20, true);
+    assert_eq!(strip(&rows[input - 1]), "│".repeat(20), "the centre line is not 20 cells: {:?}", strip(&rows[input - 1]));
+}
+
+#[test]
+fn the_box_centre_line_is_plain_glyphs_with_colour_off() {
+    let (tx, _rx) = channel();
+    let mut a = colour_app();
+    a.palette.on = false;
+    a.agent = "build".into();
+    type_keys(&mut a, &tx, "/");
+    let frame = a.frame(80, 14);
+    let rows: Vec<String> = frame.split("\r\n").map(str::to_string).collect();
+    let input = rows.iter().position(|r| strip(r).starts_with(&prompt_row("/"))).expect("no input row");
+    assert_eq!(rows[input - 1], "│".repeat(80), "the centre line has codes with colour off: {:?}", rows[input - 1]);
 }
 
 #[test]
@@ -8928,7 +8997,7 @@ fn the_box_rows_have_no_left_bar_and_the_input_keeps_its_column() {
 fn draw_box_wraps_its_body_rows_in_one_edge_above_and_one_below() {
     let a = colour_app();
     let body = vec!["one".to_string(), "two".to_string()];
-    let rows = crate::tui::boxes::draw_box(&a.palette, &body, 10);
+    let rows = crate::tui::boxes::draw_box(&a.palette, &body, 10, false);
     assert_eq!(rows.len(), 4, "a box of two body rows is not four rows: {rows:?}");
     assert_eq!(strip(&rows[0]), "▄".repeat(10));
     assert_eq!(strip(&rows[3]), "▀".repeat(10));
@@ -8940,7 +9009,7 @@ fn draw_box_wraps_its_body_rows_in_one_edge_above_and_one_below() {
 fn draw_box_returns_the_same_rows_for_the_same_input() {
     let a = colour_app();
     let body = vec!["one".to_string()];
-    assert_eq!(crate::tui::boxes::draw_box(&a.palette, &body, 10), crate::tui::boxes::draw_box(&a.palette, &body, 10));
+    assert_eq!(crate::tui::boxes::draw_box(&a.palette, &body, 10, false), crate::tui::boxes::draw_box(&a.palette, &body, 10, false));
 }
 
 #[test]
@@ -9367,7 +9436,8 @@ fn the_command_menu_sits_above_the_composer_with_an_accent_highlight() {
     // first edge row, and the menu's last row is the last drawn target.
     let screen = frame.split("\x1b[?7l").nth(1).unwrap_or("");
     let screen_rows: Vec<String> = strip(screen).split("\r\n").map(str::to_string).collect();
-    let block_top = screen_rows.iter().position(|r| r.starts_with('▄')).expect("no composer block") + 1;
+    // The box's top row is the top edge, or the centre line while the menu is open.
+    let block_top = screen_rows.iter().position(|r| r.starts_with(['▄', '│'])).expect("no composer block") + 1;
     let (out, _, _, targets) = a.overlay(80, 20).expect("command menu");
     let menu_last = targets.iter().map(|t| t.0).max().expect("menu rows");
     assert_eq!(menu_last + 1, block_top, "a blank row sits between the menu and the composer block");

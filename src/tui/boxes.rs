@@ -13,6 +13,10 @@ pub(crate) const EDGE: char = '\u{2580}';
 /// The top edge's glyph, U+2584 LOWER HALF BLOCK: an exact half cell, filled in the lower half.
 pub(crate) const TOP_EDGE: char = '\u{2584}';
 
+/// The centre line's glyph, U+2502 BOX DRAWINGS LIGHT VERTICAL: a thin line down the middle of the cell. It
+/// stands in for the top edge while the autocomplete menu is open, as a gap between the menu and the box.
+pub(crate) const CENTRE: char = '\u{2502}';
+
 /// The prompt box's horizontal padding in columns: the panel fill at the left of every body row. The input's
 /// column, the footer's column, and the input's wrap width all follow from it.
 pub(crate) const PAD: usize = 1;
@@ -22,12 +26,13 @@ pub(crate) fn indent() -> String {
     " ".repeat(PAD)
 }
 
-/// Draw a box `cols` cells wide: a top edge, each body row filled across the full width with the
-/// panel, and a bottom edge. The body rows are already painted and no wider than `cols`. The same
-/// palette, body, and width always give the same rows.
-pub(crate) fn draw_box(palette: &Palette, body: &[String], cols: usize) -> Vec<String> {
+/// Draw a box `cols` cells wide: a top row, each body row filled across the full width with the
+/// panel, and a bottom edge. The top row is the top edge, or the centre line when `gap` is set. The body
+/// rows are already painted and no wider than `cols`. The same palette, body, width, and flag always give
+/// the same rows.
+pub(crate) fn draw_box(palette: &Palette, body: &[String], cols: usize, gap: bool) -> Vec<String> {
     let mut rows = Vec::with_capacity(body.len() + 2);
-    rows.push(top_edge(palette, cols));
+    rows.push(if gap { centre_line(palette, cols) } else { top_edge(palette, cols) });
     rows.extend(body.iter().map(|row| fill_row(palette, row, cols)));
     rows.push(bottom_edge(palette, cols));
     rows
@@ -44,6 +49,20 @@ fn top_edge(palette: &Palette, cols: usize) -> String {
     format!(
         "{}{glyphs}\x1b[0m",
         foreground(palette, palette.panel_rgb())
+    )
+}
+
+/// The centre line: a thin light vertical in the window background colour, one cell per column across the
+/// full width. As with the top edge, no background is set, so the terminal's own background shows around it.
+/// Plain glyphs with colour off.
+fn centre_line(palette: &Palette, cols: usize) -> String {
+    let glyphs = CENTRE.to_string().repeat(cols);
+    if !palette.on {
+        return glyphs;
+    }
+    format!(
+        "{}{glyphs}\x1b[0m",
+        foreground(palette, palette.theme.rgb(crate::theme::Slot::Background))
     )
 }
 
