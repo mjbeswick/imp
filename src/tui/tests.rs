@@ -2658,6 +2658,13 @@ fn frame_line(out: &str, row: usize, x: usize) -> String {
     plain[..end].to_string()
 }
 
+/// The colour escape that opens a painted run of `text` in `slot`, so a test can find text that starts a run.
+fn fg_open(a: &App, slot: Slot, text: &str) -> String {
+    let painted = a.palette.paint_slot(slot, text);
+    let suffix = format!("{text}\x1b[0m");
+    format!("{}{text}", painted.strip_suffix(&suffix).expect("the run is not painted as one colour"))
+}
+
 /// A picker of `count` numbered items, titled `title`, open with its first item highlighted.
 fn numbered_picker(title: &str, count: usize) -> App {
     let mut a = colour_app();
@@ -6872,24 +6879,38 @@ fn a_toast_draws_no_left_border_line() {
 }
 
 #[test]
-fn a_toast_fills_with_its_variant_colour_and_its_text_reads_on_it() {
-    for (variant, slot) in [
-        (ToastVariant::Info, Slot::Accent),
-        (ToastVariant::Success, Slot::Success),
-        (ToastVariant::Warning, Slot::Warning),
-        (ToastVariant::Error, Slot::Error),
+fn a_toast_is_a_bordered_frame_with_its_variant_as_the_title_in_its_colour() {
+    for (variant, name, slot) in [
+        (ToastVariant::Info, "info", Slot::Accent),
+        (ToastVariant::Success, "success", Slot::Success),
+        (ToastVariant::Warning, "warning", Slot::Warning),
+        (ToastVariant::Error, "error", Slot::Error),
     ] {
         let mut a = colour_app();
         a.toast_as("copied 11 characters", variant);
+        let (paint, rect) = a.toast_overlay(80).expect("the toast is not drawn");
+        let (row, first, _) = rect;
+        let text = strip(&paint);
+        assert!(text.contains(&format!("╭─ {name} ")), "the {variant:?} toast has no titled top border: {text:?}");
+        assert!(text.contains("│ copied 11 characters"), "the toast message is not inside the frame: {text:?}");
+        assert!(text.contains("╰"), "the toast has no bottom border: {text:?}");
+        // The frame is one row down: the top border on row 2, the message on 3, the bottom border on 4.
+        assert!(paint.contains(&format!("\x1b[{row};{first}H")), "the frame is not at row {row}, column {first}");
+        assert!(paint.contains(&format!("\x1b[{};{first}H", row + 1)), "the message row is not under the top border");
+        assert!(paint.contains(&format!("\x1b[{};{first}H", row + 2)), "the bottom border is not under the message");
+        // Both the border and the title are in the variant colour.
+        assert!(paint.contains(&fg_open(&a, slot, &format!("╭─ {name} "))), "the {variant:?} title is not in its colour");
+        assert!(paint.contains(&a.palette.paint_slot(slot, "│")), "the {variant:?} border is not in its colour");
+    }
+}
+
+#[test]
+fn a_toast_frame_has_no_fill_behind_its_text() {
+    for variant in [ToastVariant::Info, ToastVariant::Success, ToastVariant::Warning, ToastVariant::Error] {
+        let mut a = colour_app();
+        a.toast_as("copied 11 characters", variant);
         let (paint, _) = a.toast_overlay(80).expect("the toast is not drawn");
-        let bg = a.palette.theme.rgb(slot);
-        let [r, g, b] = bg;
-        assert!(paint.contains(&format!("\x1b[48;2;{r};{g};{b}m")), "the {variant:?} toast is not filled with its colour");
-        let fg = if contrast([255; 3], bg) >= contrast([0; 3], bg) { [255; 3] } else { [0; 3] };
-        assert!(contrast(fg, bg) >= 4.5, "the {variant:?} toast text does not read on its fill");
-        let [x, y, z] = fg;
-        assert!(paint.contains(&format!("\x1b[38;2;{x};{y};{z}m")), "the {variant:?} toast text is not in a colour that reads on its fill");
-        assert!(strip(&paint).contains("copied 11 characters"), "the toast text is not drawn");
+        assert!(!paint.contains("\x1b[48;"), "the {variant:?} toast is filled with a background: {paint:?}");
     }
 }
 
@@ -6963,7 +6984,9 @@ fn a_failed_setting_save_raises_an_error_toast_with_its_text() {
     let out = a.frame(120, 10);
     let _ = std::fs::remove_file(&blocker);
     let [r, g, b] = a.palette.theme.rgb(Slot::Error);
-    assert!(out.contains(&format!("\x1b[48;2;{r};{g};{b}m")), "the error toast is not filled with the error colour");
+    // The toast is a frame in the error colour, with no fill behind it.
+    assert!(out.contains(&fg_open(&a, Slot::Error, "╭─ error ")), "the error toast frame is not in the error colour");
+    assert!(!out.contains(&format!("\x1b[48;2;{r};{g};{b}m")), "the error toast is filled with the error colour");
     let start: String = text.chars().take(20).collect();
     assert!(strip(&out).contains(&start), "the error text {text:?} is not drawn");
 }

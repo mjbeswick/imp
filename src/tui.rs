@@ -31,7 +31,17 @@ pub enum ToastVariant {
 }
 
 impl ToastVariant {
-    /// The theme slot of the toast's background. Matches `Palette::paint`'s
+    /// The variant's name, the toast frame's title.
+    fn name(self) -> &'static str {
+        match self {
+            ToastVariant::Info => "info",
+            ToastVariant::Success => "success",
+            ToastVariant::Warning => "warning",
+            ToastVariant::Error => "error",
+        }
+    }
+
+    /// The theme slot of the toast's colour. Matches `Palette::paint`'s
     /// mapping of the roles: info paints the accent.
     fn slot(self) -> crate::theme::Slot {
         use crate::theme::Slot;
@@ -690,25 +700,6 @@ impl Palette {
         } else {
             format!("\x1b[38;5;{fallback}m{text}\x1b[0m")
         }
-    }
-
-    /// A toast's text on its variant's fill: the fill is the slot's colour, and
-    /// the text is white or black, whichever reads better on it. Mono reverses.
-    pub(crate) fn toast_paint(&self, slot: crate::theme::Slot, text: &str) -> String {
-        if !self.on {
-            return self.styled("7", text.to_string());
-        }
-        use crate::theme::{contrast, from_256, to_256};
-        let rgb = self.theme.rgb(slot);
-        // The 256-colour fallback quantises the fill, so the contrast is judged on what shows.
-        let bg = if self.truecolor { rgb } else { from_256(to_256(rgb)) };
-        let fg = if contrast([255; 3], bg) >= contrast([0; 3], bg) { [255; 3] } else { [0; 3] };
-        let fg_seq = if self.truecolor {
-            format!("\x1b[38;2;{};{};{}m", fg[0], fg[1], fg[2])
-        } else {
-            format!("\x1b[38;5;{}m", to_256(fg))
-        };
-        format!("{}{fg_seq}{text}\x1b[0m", self.background(rgb))
     }
 
     /// Text in a theme slot, as an agent's colour names it. Plain with colour off.
@@ -3785,20 +3776,35 @@ impl App {
     /// its paint, and where it sits (row, first column, last column, 1-based).
     /// Wide at most 60 columns, six short of the screen. No border; the whole
     /// toast is filled with its variant colour.
+    /// The toast: a small bordered frame one row down at the top right. The variant's name is the title on
+    /// the top border; the border and the title are in the variant colour. The inside is the window's own
+    /// background, with no fill. The frame takes three rows: the top border, the message, and the bottom border.
     fn toast_overlay(&self, cols: usize) -> Option<(String, (usize, usize, usize))> {
         let (text, _) = self.status.toast.as_ref()?;
         let max = 60.min(cols.saturating_sub(6));
-        if max < 4 {
+        if max < 6 {
             return None;
         }
-        // A space before the text and one after it, at least.
-        let width = (text.chars().count() + 2).min(max);
-        let body = fit(text, width - 2);
-        let pad = " ".repeat(width - 1 - body.chars().count());
-        // One column of margin on the right; the row is the second of the screen.
+        // A border on each side, and a space before and after the text.
+        let width = (text.chars().count() + 4).min(max);
+        let inner = width - 2;
+        let body = fit(text, inner - 2);
+        let pad = " ".repeat(inner - 1 - body.chars().count());
+        // One column of margin on the right; the frame starts on the second row of the screen.
         let last = cols - 1;
         let first = last + 1 - width;
-        let paint = format!("\x1b[2;{first}H{}", self.palette.toast_paint(self.status.toast_variant.slot(), &format!(" {body}{pad}")));
+        let slot = self.status.toast_variant.slot();
+        // The top border: `╭─ name ` at the left, dashes after it, and `╮` at the right.
+        let name = fit(self.status.toast_variant.name(), width.saturating_sub(5));
+        let top = format!("╭─ {name} {}╮", "─".repeat(width.saturating_sub(name.chars().count() + 5)));
+        let bottom = format!("╰{}╯", "─".repeat(width - 2));
+        let edge = |glyph: &str| self.palette.paint_slot(slot, glyph);
+        let body_row = format!("{}{}{}", edge("│"), self.palette.paint(Role::User, &format!(" {body}{pad}")), edge("│"));
+        let paint = format!(
+            "\x1b[2;{first}H{}\x1b[3;{first}H{body_row}\x1b[4;{first}H{}",
+            edge(&top),
+            edge(&bottom)
+        );
         Some((paint, (2, first, last)))
     }
 
@@ -4293,7 +4299,8 @@ impl App {
         }
         // A click on the shown toast dismisses it, and the next one shows.
         if let (Key::Click(x, y), Some((row, first, last))) = (&key, self.toast_rect) {
-            if self.status.toast.is_some() && *y as usize == row && (first..=last).contains(&(*x as usize)) {
+            // The frame takes three rows: a click on any of them dismisses the toast.
+            if self.status.toast.is_some() && (row..row + 3).contains(&(*y as usize)) && (first..=last).contains(&(*x as usize)) {
                 self.next_toast();
                 return;
             }
