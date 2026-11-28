@@ -8430,7 +8430,7 @@ fn provider_rows_never_run_past_the_picker_width() {
         ("deepseek", "https://api.deepseek.com  deepseek-flash · no key"),
         ("openai", "https://api.openai.com/v1  gpt-4.1-mini · no key"),
         ("anthropic", "https://api.anthropic.com  claude-opus-5-5 · no key"),
-        ("gemini", "current · https://generativelanguage.googleapis.com  gemini-2.5-pro"),
+        ("gemini", "https://generativelanguage.googleapis.com  gemini-2.5-pro · active"),
         ("ollama", "http://localhost:11434/v1  llama3.2"),
         ("custom-custom", "http://localhost:4141/v1  local-model  openai"),
     ];
@@ -8555,8 +8555,82 @@ fn the_providers_list_marks_unconfigured_and_disabled_rows() {
     if !keyed {
         assert!(row("openai").desc.contains("no key"), "{:?}", row("openai").desc);
     }
-    // The active provider keeps the current marker.
-    assert!(row("deepseek").desc.contains("current"), "{:?}", row("deepseek").desc);
+    // The provider list has no current marker: the active provider shows its state, as the others do.
+    assert!(!row("deepseek").desc.contains("current"), "{:?}", row("deepseek").desc);
+    assert!(row("deepseek").desc.contains(" · "), "{:?}", row("deepseek").desc);
+}
+
+#[test]
+fn the_provider_picker_shows_no_current_text_or_marker() {
+    let (mut a, _config) = provider_app();
+    a.cfg.set_active("ollama").unwrap();
+    let (tx, _cmds) = channel();
+    a.run_command("provider", &tx);
+    let descs: Vec<String> = open_picker(&a).items.iter().map(|i| i.desc.clone()).collect();
+    assert!(descs.iter().all(|d| !d.contains("current")), "a row says current: {descs:?}");
+    let shown = strip(&a.frame(100, 30));
+    // The frame is one string with box borders between the cells, so split it into rows on those.
+    let rows: Vec<&str> = shown
+        .split(['│', '\n'])
+        .filter(|l| ["deepseek", "openai", "anthropic", "gemini", "ollama", "custom"].iter().any(|n| l.contains(n)))
+        .collect();
+    assert!(rows.len() >= 6, "not every provider row is drawn: {shown:?}");
+    for row in rows {
+        assert!(!row.contains("current"), "a drawn row says current: {row:?}");
+        assert!(!row.contains('■'), "a drawn row has the ■ mark: {row:?}");
+    }
+}
+
+#[test]
+fn each_provider_row_shows_its_state() {
+    let (mut a, _config) = provider_app();
+    a.cfg.set_active("ollama").unwrap();
+    a.cfg.set("provider.anthropic.enabled", "false").unwrap();
+    // A named profile whose key variable is unset has no key.
+    a.cfg.named = vec![crate::config::NamedProvider {
+        name: "work".into(),
+        base: "http://localhost:9999/v1".into(),
+        model: "work-model".into(),
+        models: Vec::new(),
+        key_env: "IMP_TEST_UNSET_PROVIDER_KEY_VAR".into(),
+        dialect: "openai".into(),
+        api_key: String::new(),
+    }];
+    let items = a.provider_items();
+    let state = |v: &str| {
+        let item = items.iter().find(|i| i.value == v).unwrap_or_else(|| panic!("no {v} row"));
+        item.desc.rsplit(" · ").next().unwrap_or_default().to_string()
+    };
+    assert_eq!(state("ollama"), "active", "the active keyless provider");
+    assert_eq!(state("custom"), "active", "an enabled keyless provider");
+    assert_eq!(state("anthropic"), "off", "a switched-off provider");
+    assert_eq!(state("work"), "no key", "a named provider with no key");
+}
+
+#[test]
+fn two_providers_can_be_active_and_neither_says_current() {
+    let (mut a, _config) = provider_app();
+    a.cfg.set_active("ollama").unwrap();
+    let items = a.provider_items();
+    let desc = |v: &str| items.iter().find(|i| i.value == v).unwrap_or_else(|| panic!("no {v} row")).desc.clone();
+    assert!(desc("ollama").ends_with("· active"), "{:?}", desc("ollama"));
+    assert!(desc("custom").ends_with("· active"), "{:?}", desc("custom"));
+    assert!(!desc("ollama").contains("current"), "{:?}", desc("ollama"));
+    assert!(!desc("custom").contains("current"), "{:?}", desc("custom"));
+}
+
+#[test]
+fn other_pickers_still_mark_their_current_entry() {
+    let mut a = app();
+    let (tx, _cmds) = channel();
+    a.cfg.set_permissions(crate::config::Permissions::Strict);
+    a.run_command("mode", &tx);
+    let picker = open_picker(&a);
+    assert!(picker.items[2].desc.starts_with("current"), "{:?}", picker.items[2].desc);
+    let shown = strip(&a.frame(100, 30));
+    let row = shown.split(['│', '\n']).find(|l| l.contains("current")).unwrap_or_default().to_string();
+    assert!(row.contains('■'), "the current mode has no ■ mark: {row:?}");
+    assert!(row.contains("strict"), "the marked row is not the current mode: {row:?}");
 }
 
 #[test]

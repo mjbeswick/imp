@@ -2723,7 +2723,8 @@ fn picker_row_text(picker: &Picker, at: usize, index: usize, inner: usize, more:
     } else {
         " "
     };
-    let square = if item.desc.starts_with("current") { "■" } else { " " };
+    // The provider picker has no current entry, so its rows never get the `■`.
+    let square = if picker.kind != PickKind::Provider && item.desc.starts_with("current") { "■" } else { " " };
     let marker = if bare { accent.to_string() } else { format!("{accent}{square} ") };
     let Some(start) = desc_column(picker, inner) else {
         return vec![format!("{marker}{}", shown_label(picker, item))];
@@ -5110,28 +5111,41 @@ impl App {
             if profile.key_var.is_none() && !self.cfg.provider_opted_in(&name) && name != self.cfg.active_name {
                 continue;
             }
-            let mut about = format!("{}  {}", profile.base_url, profile.model);
-            // Switched off wins over unconfigured: an off provider is not offered at all.
-            if self.cfg.provider_disabled(&name) {
-                about.push_str(" · off");
-            } else if !self.cfg.provider_configured(provider, crate::config::key_lookup()) {
-                about.push_str(" · no key");
-            }
+            let about = format!("{}  {}", profile.base_url, profile.model);
+            // Several providers can be active at once, so a row shows its state
+            // rather than a current marker. Switched off wins over unconfigured:
+            // an off provider is not offered at all.
+            let state = if self.cfg.provider_disabled(&name) {
+                "off"
+            } else if self.cfg.provider_configured(provider, crate::config::key_lookup()) {
+                "active"
+            } else {
+                "no key"
+            };
             items.push(PickItem {
-                desc: mark_current(name == self.cfg.active_name, &about),
+                desc: format!("{about} · {state}"),
                 label: name.clone(),
                 value: name.clone(),
                 actions: vec![('u', "use"), ('e', "configure"), ('x', "delete"), ('n', "new")],
             });
         }
+        let lookup = crate::config::key_lookup();
         for profile in &self.cfg.named {
+            // A named profile has a key when it needs none, stores one, or its key variable is set.
+            let keyed = profile.key_env.is_empty()
+                || !profile.api_key.trim().is_empty()
+                || lookup(&profile.key_env).is_some_and(|v| !v.trim().is_empty());
+            let state = if self.cfg.provider_disabled(&profile.name) {
+                "off"
+            } else if keyed {
+                "active"
+            } else {
+                "no key"
+            };
             items.push(PickItem {
                 label: profile.name.clone(),
                 value: profile.name.clone(),
-                desc: mark_current(
-                    profile.name == self.cfg.active_name,
-                    &format!("{}  {}  {}", profile.base, profile.model, profile.dialect),
-                ),
+                desc: format!("{}  {}  {} · {state}", profile.base, profile.model, profile.dialect),
                 actions: vec![('u', "use"), ('e', "configure"), ('x', "delete"), ('n', "new")],
             });
         }
