@@ -590,6 +590,43 @@ impl Session {
         Ok(id)
     }
 
+    /// Start a side question's request: the history, then the question, with no tools.
+    /// This is what `side_answer` sends.
+    pub fn side_request(cfg: &Config, history: &[Message], question: &str) -> (String, Vec<String>, Value) {
+        let mut messages = history.to_vec();
+        messages.push(Message::user(question));
+        let opts = RequestOptions {
+            model: cfg.model.clone(),
+            max_tokens: cfg.max_tokens,
+            thinking: cfg.thinking,
+            temperature: Some(0.2),
+            effort: cfg.effort.clone(),
+        };
+        let mut adapter = crate::providers::adapter(cfg.provider, &cfg.base_url, &cfg.api_key);
+        let wire = adapter.wire(&opts, &messages, &[]);
+        (wire.url, wire.headers, wire.body)
+    }
+
+    /// The answer to a `/btw` side question: one request with the history and no tools, sent through
+    /// `transport`. Nothing is written to any history or log, and no turn is touched.
+    pub fn side_answer(transport: &dyn Transport, cfg: &Config, history: &[Message], question: &str) -> Result<String, String> {
+        let (url, headers, body) = Session::side_request(cfg, history, question);
+        let headers: Vec<&str> = headers.iter().map(String::as_str).collect();
+        let mut adapter = crate::providers::adapter(cfg.provider, &cfg.base_url, &cfg.api_key);
+        let mut parser = SseParser::default();
+        let mut acc = Accum::default();
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let status = transport.post(&url, &headers, body.to_string().as_bytes(), &cancel, &mut |bytes| {
+            for ev in parser.push(bytes, adapter.as_mut()) {
+                acc.apply(ev);
+            }
+        })?;
+        if status != 200 {
+            return Err(format!("the side question failed with HTTP {status}"));
+        }
+        Ok(acc.content)
+    }
+
     /// Record a file's content before an edit or write, so a revert can put it back.
     fn record_undo(&self, path: &str) {
         let Some(log) = &self.log else {
@@ -3489,6 +3526,29 @@ mod tests {
         s.history.push(call);
         let r = s.revert_from(0).expect("revert");
         assert!(r.shell, "a shell command in the reverted turns was not reported");
+    }
+
+    #[test]
+    fn a_side_request_carries_no_tools_and_ends_with_the_question() {
+        let cfg = crate::config::Config::default();
+        let history = vec![crate::api::Message::user("earlier")];
+        let (_url, _headers, body) = Session::side_request(&cfg, &history, "what does it return?");
+        assert!(body.to_string().contains("what does it return?"), "the question is not in the request: {body}");
+        assert!(body.to_string().contains("earlier"), "the session's history is not in the request: {body}");
+        assert!(
+            body.get("tools").is_none_or(|t| t.as_array().is_some_and(|a| a.is_empty())),
+            "the side request carries tools: {body}"
+        );
+    }
+
+    #[test]
+    fn a_side_answer_returns_the_reply_and_leaves_the_history_alone() {
+        let (_s, fake) = scripted(vec![Script::Ok(text_reply("it returns the sum"))]);
+        let cfg = crate::config::Config::default();
+        let history = vec![crate::api::Message::user("earlier")];
+        let answer = Session::side_answer(&fake, &cfg, &history, "what does it return?");
+        assert_eq!(answer, Ok("it returns the sum".to_string()));
+        assert_eq!(history.len(), 1, "the side answer changed the history");
     }
 
     #[test]
