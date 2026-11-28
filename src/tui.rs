@@ -2292,6 +2292,14 @@ enum PickKind {
     Confirm,
     /// The `@` menu: skills, then files and folders under the session root.
     Mention,
+    /// `/effort` with its argument: the effort levels, each chosen as a command.
+    Effort,
+    /// `/change` with its argument: the OpenSpec change folders, each chosen as a command.
+    Change,
+    /// `/skill` with its argument: the skills, each queued as a command.
+    SkillName,
+    /// A scrollable viewer of lines, for `/help` and a long `/diff`: Enter and Esc close it.
+    Help,
 }
 
 #[derive(Clone)]
@@ -3609,11 +3617,13 @@ impl App {
             let _ = tx.send(Cmd::Reset);
             self.clear_entries();
             self.push(Role::Info, "new conversation");
+            self.toast("new conversation");
             return;
         };
         session.attach_log(crate::store::Log::create(&self.sessions_dir, &self.root, &session.cfg.model));
         if self.open(session) {
             self.push(Role::Info, "new conversation");
+            self.toast("new conversation");
         }
     }
 
@@ -4936,6 +4946,28 @@ impl App {
         }
     }
 
+    /// The effort levels, the current one marked.
+    fn effort_items(&self) -> Vec<PickItem> {
+        let now = self.cfg.effort.clone().unwrap_or_else(|| "default".into());
+        ["default", "low", "medium", "high"]
+            .iter()
+            .map(|level| PickItem {
+                label: level.to_string(),
+                value: level.to_string(),
+                desc: mark_current(*level == now, ""),
+                actions: Vec::new(),
+            })
+            .collect()
+    }
+
+    /// The OpenSpec change folders under the session root.
+    fn change_items(&self) -> Vec<PickItem> {
+        crate::store::change_names(&self.root)
+            .into_iter()
+            .map(|name| PickItem { label: name.clone(), value: name, desc: String::new(), actions: Vec::new() })
+            .collect()
+    }
+
     fn verbosity_items(&self) -> Vec<PickItem> {
         Verbosity::ALL
             .iter()
@@ -5114,6 +5146,9 @@ impl App {
                     _ => None,
                 }
             }
+            "effort" => Some(simple("effort", self.effort_items(), PickKind::Effort)),
+            "change" => Some(simple("change", self.change_items(), PickKind::Change)),
+            "skill" => Some(simple("skill", self.skill_items(), PickKind::SkillName)),
             "sessions" => Some((self.session_picker(), "/sessions ".into(), rest.to_string())),
             "cd" if rest.is_empty() => Some((
                 Picker::browse("cd", PickKind::Dir, &self.root),
@@ -5127,6 +5162,18 @@ impl App {
             )),
             _ => None,
         }
+    }
+
+    /// A scrollable viewer: each line of `text` is a row, and Enter or Esc closes it.
+    fn viewer(title: &str, text: &str) -> Picker {
+        let items = text
+            .lines()
+            .map(|line| {
+                let plain = unpaint(line);
+                PickItem { label: plain.clone(), value: plain, desc: String::new(), actions: Vec::new() }
+            })
+            .collect();
+        Picker::new(title, items, PickKind::Help)
     }
 
     fn sync_menu(&mut self) {
@@ -5316,6 +5363,20 @@ impl App {
                 false => format!("{:wide$}  +{} −{}", f.name, f.adds, f.dels),
             })
             .collect();
+        let total: usize = files.iter().filter(|f| !f.untracked).map(|f| f.rows.len()).sum();
+        if total > 40 {
+            let mut lines = summary;
+            for f in files.iter().filter(|f| !f.untracked) {
+                lines.push(format!("── {}", f.name));
+                lines.extend(f.rows.iter().cloned());
+            }
+            if !git {
+                lines.push("changes made by shell commands are not tracked; /diff git shows everything".into());
+            }
+            self.pending = Some(Pending::Pick(Self::viewer("diff", &lines.join("\n"))));
+            self.dirty = true;
+            return;
+        }
         self.push(Role::Info, summary.join("\n"));
         let mut room = 200usize;
         let mut cut = 0;
@@ -6180,8 +6241,9 @@ impl App {
                 let width = self.cols.load(Ordering::Relaxed) as usize;
                 let help = crate::help::commands(width.saturating_sub(2).max(40), true, self.palette.on);
                 // Shown output keeps its codes; help's cyan becomes the accent.
-                let accent = self.palette.paint(Role::Info, "").replace("\x1b[0m", "");
-                self.push(Role::Info, format!("{RAW}{}", help.replace("\x1b[36m", &accent)))
+                // The reference opens in the scrollable viewer; the transcript keeps no copy of it.
+                self.pending = Some(Pending::Pick(Self::viewer("help", &help)));
+                self.dirty = true;
             }
             "quit" | "exit" => self.quit = true,
             "keys reset" => self.reset_bindings(),
@@ -7311,6 +7373,12 @@ impl App {
                                 return;
                             }
                             PickKind::Command | PickKind::Mention => {}
+                            // An argument row runs its command with the value, and the typed argument clears below.
+                            PickKind::Effort => self.run_command(&format!("effort {}", choice.value), tx),
+                            PickKind::Change => self.run_command(&format!("change {}", choice.value), tx),
+                            PickKind::SkillName => self.run_command(&format!("skill {}", choice.value), tx),
+                            // The viewer closes on Enter; the picker was taken from `pending`, so nothing stays open.
+                            PickKind::Help => {}
                             PickKind::Image => {
                                 if choice.label.ends_with('/') {
                                     picker.current = std::path::PathBuf::from(&choice.value);

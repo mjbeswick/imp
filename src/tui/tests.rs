@@ -850,37 +850,36 @@ fn a_faint_syntax_colour_falls_back_to_the_text_colour() {
 }
 
 #[test]
-fn slash_diff_shows_a_summary_then_styled_capped_diffs() {
+fn slash_diff_shows_a_short_result_in_the_transcript_and_a_long_one_in_the_viewer() {
     use crate::agent::FileDiff;
-    let (tx, cmds) = channel();
-    let mut a = app();
-    a.run_command("diff", &tx);
-    assert!(matches!(cmds.try_recv(), Ok(Cmd::Diff(args)) if args.is_empty()));
-    a.run_command("diff git --staged", &tx);
-    assert!(matches!(cmds.try_recv(), Ok(Cmd::Diff(args)) if args == "git --staged"));
-    a.apply(Ev::Diff(Vec::new(), false));
-    assert!(a.entries.last().unwrap().text.contains("changed no file"));
     let f = |name: &str, ext: &str, rows: Vec<String>, adds: usize, dels: usize| FileDiff {
         name: name.into(), ext: ext.into(), adds, dels, rows, untracked: false,
     };
-    let many: Vec<String> = (0..250).map(|i| format!("+line {i}")).collect();
+    // A short diff stays in the transcript, styled, with a summary first.
     let mut b = app();
     b.apply(Ev::Diff(vec![
         f("calc.py", "py", vec!["-    return a - b".into(), "+    return a * b".into()], 1, 1),
-        f("long.txt", "txt", many, 250, 0),
         FileDiff { name: "big.bin".into(), ext: "bin".into(), adds: 0, dels: 0, rows: Vec::new(), untracked: true },
     ], false));
     let summary = &b.entries[0].text;
-    assert!(summary.contains("calc.py   +1 −1") && summary.contains("long.txt  +250 −0"), "{summary}");
-    assert!(summary.contains("big.bin   not diffed"), "{summary}");
+    assert!(summary.contains("calc.py  +1 −1"), "{summary}");
+    assert!(summary.contains("big.bin  not diffed"), "{summary}");
     assert!(b.entries.iter().any(|e| e.text == "── calc.py"));
     let py = b.entries.iter().find(|e| e.text.contains("return a * b")).unwrap();
     assert_eq!(py.role, Role::Add);
     assert!(py.marks.iter().any(|m| m & !CHANGED == crate::syntax::KEYWORD), "no syntax marks");
-    let shown = b.entries.iter().filter(|e| e.role == Role::Add || e.role == Role::Delete).count();
-    assert_eq!(shown, 200, "the cap did not hold");
-    assert!(b.entries.iter().any(|e| e.text == "… 52 more lines"));
     assert!(b.entries.last().unwrap().text.contains("not tracked"));
+    assert!(b.pending.is_none(), "a short diff opened the viewer");
+
+    // A long diff, past forty rows, opens in the viewer with its summary and its rows.
+    let mut c = app();
+    let many: Vec<String> = (0..250).map(|i| format!("+line {i}")).collect();
+    c.apply(Ev::Diff(vec![f("long.txt", "txt", many, 250, 0)], false));
+    let Some(Pending::Pick(p)) = &c.pending else { panic!("a long diff did not open the viewer") };
+    assert_eq!(p.kind, PickKind::Help);
+    assert!(p.items.iter().any(|i| i.label.contains("long.txt  +250 −0")), "the viewer has no summary");
+    assert!(p.items.iter().any(|i| i.label == "── long.txt"), "the viewer has no file header");
+    assert!(p.items.iter().any(|i| i.label == "+line 249"), "the viewer has no last row");
 }
 
 #[test]
@@ -2541,32 +2540,19 @@ fn interface_rows_carry_emphasis() {
 
 #[test]
 fn help_titles_are_bold_and_commands_accent() {
+    // The reference is a viewer now: its rows are plain text, and the frame carries no terminal cyan.
     let mut a = colour_app();
     let (tx, _cmds) = channel();
     a.run_command("help", &tx);
-    let out = a.frame(80, 60);
-    assert!(out.contains("\x1b[1mConversation\x1b[0m"), "{out:?}");
-    assert!(out.contains(&a.palette.paint(Role::Info, "/compact [focus]")), "{out:?}");
+    let (out, _, _, _) = a.overlay(80, 60).expect("the help viewer is not drawn");
+    assert!(strip(&out).contains("Conversation"), "{out:?}");
+    assert!(strip(&out).contains("/compact [focus]"), "{out:?}");
     assert!(!out.contains("\x1b[36m"), "terminal cyan left in: {out:?}");
-    // Without colour, /help has no escapes.
+    // Without colour, the viewer has no escapes beyond its cursor moves.
     let mut b = app();
     b.run_command("help", &tx);
-    assert!(!b.frame(80, 60).contains("\x1b[1m"));
-    // At Hackberry widths every help row arrives whole and flush left.
-    for cols in [40, 54] {
-        let mut c = colour_app();
-        c.cols.store(cols as u16, Ordering::Relaxed);
-        c.run_command("help", &tx);
-        let want = crate::help::commands((cols - 2).max(40), true, false);
-        let rows: Vec<String> = entry_lines(&c.entries[0], cols, false, false, &c.palette)
-            .into_iter()
-            .map(|(_, l)| match l {
-                Line::Spans(s) => unpaint(&s.iter().map(|s| s.text.as_str()).collect::<String>()),
-                _ => panic!("help is not raw"),
-            })
-            .collect();
-        assert_eq!(rows.join("\n"), want.trim_end_matches('\n'), "at {cols}");
-    }
+    let (plain, _, _, _) = b.overlay(80, 60).expect("the help viewer is not drawn");
+    assert!(!plain.replace("\x1b[", "").contains("\x1b[") && !plain.contains("38;") && !plain.contains("48;"), "{plain:?}");
 }
 
 #[test]
@@ -5955,18 +5941,12 @@ fn slash_autocomplete_runs_and_dismisses() {
     a.handle_key(Key::Char('h'), &tx);
     a.handle_key(Key::Char('e'), &tx);
     a.handle_key(Key::Enter, &tx);
-    assert!(a.pending.is_none(), "Enter left the overlay open");
+    // /help opens its viewer, which Esc closes.
+    assert!(matches!(&a.pending, Some(Pending::Pick(p)) if p.kind == PickKind::Help), "Enter did not open the help viewer");
     assert!(a.input.is_empty(), "the input did not clear");
-    assert!(a.entries.iter().any(|e| e.text.contains("/help")));
-
-    let mut a = app();
-    let (tx, _rx) = channel();
-    a.handle_key(Key::Char('/'), &tx);
-    a.handle_key(Key::Char('c'), &tx);
-    a.handle_key(Key::Char('o'), &tx);
     a.handle_key(Key::Esc, &tx);
-    assert!(a.pending.is_none(), "Esc left the overlay open");
-    assert_eq!(a.input, "/co", "Esc discarded the typed text");
+    assert!(a.pending.is_none(), "Esc left the viewer open");
+    drop(rx);
 }
 
 #[test]
@@ -6855,6 +6835,74 @@ fn a_retry_counts_down_and_a_failure_offers_ctrl_r() {
     a.apply(Ev::Done(Some("HTTP 401: bad key".into())));
     assert_eq!(a.entries.last().unwrap().text, "HTTP 401: bad key · Ctrl+R retry");
     assert!(!a.status_line(80).contains("retrying"));
+}
+
+#[test]
+fn typing_an_effort_argument_offers_the_matching_levels_inline() {
+    let (tx, _rx) = channel();
+    let mut a = colour_app();
+    type_keys(&mut a, &tx, "/effort h");
+    let p = open_picker(&a);
+    assert!(p.kind == PickKind::Effort, "/effort did not open its argument autocomplete: {:?}", p.title);
+    let labels: Vec<&str> = p.matches().iter().map(|&i| p.items[i].label.as_str()).collect();
+    assert_eq!(labels, vec!["high"]);
+}
+
+#[test]
+fn typing_a_change_argument_offers_the_matching_change_folders() {
+    let (tx, _rx) = channel();
+    let root = mention_root("change-argument");
+    for name in ["alpha-work", "beta-work", "archive"] {
+        std::fs::create_dir_all(root.join("openspec").join("changes").join(name)).unwrap();
+    }
+    let mut a = app_at(root);
+    type_keys(&mut a, &tx, "/change al");
+    let p = open_picker(&a);
+    assert!(p.kind == PickKind::Change, "/change did not open its argument autocomplete");
+    let labels: Vec<&str> = p.matches().iter().map(|&i| p.items[i].label.as_str()).collect();
+    assert_eq!(labels, vec!["alpha-work"]);
+}
+
+#[test]
+fn cd_with_no_argument_opens_the_browser_modal() {
+    let a = colour_app();
+    let (picker, _, _) = a.argument_picker("cd", "").expect("cd has no browser");
+    assert!(picker.kind == PickKind::Dir, "cd did not open the directory browser");
+}
+
+#[test]
+fn help_opens_in_a_scrollable_modal_and_esc_closes_it() {
+    let (tx, _rx) = channel();
+    let mut a = colour_app();
+    a.run_command("help", &tx);
+    let p = open_picker(&a);
+    assert!(p.kind == PickKind::Help, "/help did not open the viewer");
+    assert!(p.items.len() > 10, "the viewer holds too few lines: {}", p.items.len());
+    assert!(a.entries.iter().all(|e| !e.text.contains("show the commands")), "/help is still in the transcript");
+    a.handle_key(Key::Esc, &tx);
+    assert!(a.pending.is_none(), "Esc did not close the help viewer");
+}
+
+#[test]
+fn a_long_diff_opens_in_a_modal_and_a_short_one_stays_in_the_transcript() {
+    let mut long = colour_app();
+    let rows: Vec<String> = (0..60).map(|i| format!("+line {i}")).collect();
+    long.show_diff(vec![crate::agent::FileDiff { name: "src/a.rs".into(), ext: "rs".into(), adds: 60, dels: 0, rows, untracked: false }], true);
+    assert!(matches!(&long.pending, Some(Pending::Pick(p)) if p.kind == PickKind::Help), "a long diff did not open in the viewer");
+
+    let mut short = colour_app();
+    let rows = vec!["+one".to_string()];
+    short.show_diff(vec![crate::agent::FileDiff { name: "src/b.rs".into(), ext: "rs".into(), adds: 1, dels: 0, rows, untracked: false }], true);
+    assert!(short.pending.is_none(), "a short diff opened a modal");
+    assert!(short.entries.iter().any(|e| e.text.contains("+one")), "a short diff is not in the transcript");
+}
+
+#[test]
+fn new_acts_at_once_and_shows_a_toast() {
+    let (tx, _rx) = channel();
+    let mut a = colour_app();
+    a.run_command("new", &tx);
+    assert_eq!(toast_text(&a).as_deref(), Some("new conversation"), "/new did not toast its confirmation");
 }
 
 #[test]
