@@ -555,18 +555,6 @@ impl Palette {
         }
     }
 
-    /// Fill a picker line with the panel background. The panel is derived from
-    /// the theme's text colour: near-white under dark text (a light theme),
-    /// near-black under light text. Mono has no fill. The fill is re-applied
-    /// after each reset, so it reaches the end of the line.
-    pub(crate) fn panel(&self, line: &str) -> String {
-        if !self.on {
-            return line.to_string();
-        }
-        let bg = self.background(self.panel_rgb());
-        format!("{bg}{}\x1b[0m", line.replace("\x1b[0m", &format!("\x1b[0m{bg}")))
-    }
-
     /// The panel colour: derived from the theme's text colour, so the picker
     /// and the composer share one fill.
     fn panel_rgb(&self) -> [u8; 3] {
@@ -863,29 +851,6 @@ fn chip_targets(row: usize, text: &str) -> Vec<(usize, usize, usize, Target)> {
         } else {
             i += 1;
         }
-    }
-    out
-}
-
-/// Click targets in a picker's title row such as `1/40 · esc`, which starts
-/// at column `x`: each key replays itself.
-fn footer_targets(row: usize, x: usize, text: &str) -> Vec<(usize, usize, usize, Target)> {
-    let mut out = Vec::new();
-    let mut col = x;
-    for part in text.split(" · ") {
-        let len = part.chars().count();
-        let key = match part.split(' ').next().unwrap_or("") {
-            "Enter" => Some(Key::Enter),
-            "Esc" | "esc" => Some(Key::Esc),
-            "Tab/→" => Some(Key::Tab),
-            "←" => Some(Key::Left),
-            k if k.chars().count() == 1 => k.chars().next().map(Key::Char),
-            _ => None,
-        };
-        if let Some(key) = key {
-            out.push((row, col, col + len - 1, Target::Key(key)));
-        }
-        col += len + 3;
     }
     out
 }
@@ -2660,7 +2625,7 @@ fn picker_row_text(picker: &Picker, at: usize, index: usize, inner: usize, more:
     // select background alone marks it.
     let bare = matches!(picker.kind, PickKind::Command | PickKind::Mention);
     let no_bar = bare || picker.kind == PickKind::Model;
-    let accent = if at == picker.index && !no_bar { "▎" } else { " " };
+    let accent = if at == picker.index && !no_bar { "▶" } else { " " };
     let square = if item.desc.starts_with("current") { "■" } else { " " };
     let marker = if bare { accent.to_string() } else { format!("{accent}{square} ") };
     let Some(start) = desc_column(picker, inner) else {
@@ -8155,14 +8120,12 @@ impl App {
         if width < 4 || rows < 8 {
             return None;
         }
-        // No margins: the content fills the box to its right edge, as the picker does.
-        let inner = width;
+        let inner = width - 2;
         let key_env = fields.get(3).map(|f| f.1.clone()).unwrap_or_default();
         let stored = !key_env.is_empty() && crate::config::load_keys().iter().any(|(n, _)| *n == key_env);
-        // A blank row, the title row, and a blank row, as the picker draws them.
-        let mut block: Vec<String> = vec![" ".repeat(width), self.modal_title_row(&format!("   provider {name}"), true, "esc", inner), " ".repeat(width)];
-        // Where the caret is drawn, as (row in the block, column in the row).
-        let mut at_caret = (block.len(), 0usize);
+        // Where the caret is drawn, as (row in the frame, column in the row). The top border is row 0.
+        let mut at_caret = (0usize, 0usize);
+        let mut items: Vec<String> = Vec::new();
         for (i, (label, text)) in fields.iter().enumerate() {
             let active = i == at;
             let marker = if active { "▸" } else { " " };
@@ -8180,20 +8143,19 @@ impl App {
             } else {
                 let (row, col) = text_row(&prefix, text, active.then_some(caret));
                 if active {
-                    at_caret = (block.len(), col);
+                    at_caret = (1 + items.len(), col);
                 }
                 row
             };
-            block.push(self.boxed(&row, inner, active));
+            items.push(self.boxed(&row, inner, active));
         }
         let keys = match fields.get(at).map(|f| f.0.as_str()) {
             Some("dialect") => "↑↓ field · ←→ choose · Enter next · Esc cancel",
             Some("model") => "↑↓ field · Tab models · Enter next · Esc cancel",
             _ => "↑↓ field · ←→ caret · Enter next · Esc cancel",
         };
-        // A blank row, then the keys line as the footer, as the picker's footer sits.
-        block.push(" ".repeat(width));
-        block.push(self.modal_hint(keys, inner));
+        // The keys sit on the bottom border, as the picker's do.
+        let (block, _) = self.modal_frame(&format!("provider {name}"), "", None, items, &[(keys.to_string(), None)], width);
         let height = block.len();
         let body = self.body_rows.clamp(1, rows.saturating_sub(1).max(1));
         let x = (cols.saturating_sub(width)) / 2 + 1;
@@ -8209,7 +8171,7 @@ impl App {
         let inner_for = |picker: &Picker| {
             let label = picker.items.iter().map(|i| i.label.chars().count()).max().unwrap_or(0);
             let desc = picker.items.iter().map(|i| i.desc.chars().count()).max().unwrap_or(0);
-            modal_width(cols, 6 + label + desc)
+            modal_width(cols, 8 + label + desc)
         };
         match self.pending.as_mut() {
             Some(Pending::Pick(picker)) => {
@@ -8236,6 +8198,19 @@ impl App {
             Some(Pending::ConfirmDelete { picker, .. }) => &**picker,
             _ => return None,
         };
+        let matches = picker.matches();
+        // The bottom border's hints: the choice when rows show, the close key, then each row action's Ctrl key.
+        // A narrow frame drops the actions first, so the close key stays.
+        let mut hints: Vec<(String, Option<Key>)> = Vec::new();
+        if !matches.is_empty() {
+            hints.push(("Enter choose".into(), Some(Key::Enter)));
+        }
+        hints.push(("Esc close".into(), Some(Key::Esc)));
+        for (key, label) in picker.row_actions() {
+            hints.push((format!("{label} ctrl+{key}"), Some(Key::Ctrl(key))));
+        }
+        // The bottom border needs its hints in full: the frame is at least as wide as they are.
+        let keys_w = 8 + hints.iter().map(|(t, _)| t.chars().count()).sum::<usize>() + 3 * hints.len().saturating_sub(1);
         // The modal grows to its widest row: label, gap, description, and the frame and marker.
         let longest_label = picker.items.iter().map(|i| i.label.chars().count()).max().unwrap_or(0);
         // A session's change name at the right needs its room, with two columns before it.
@@ -8246,16 +8221,15 @@ impl App {
             .max()
             .unwrap_or(0);
         // A row is marker (2), label column (label + 2), gap (2), description, and the
-        // two frame columns: 8 more than the label and description together.
-        let width = modal_width(cols, 8 + longest_label + longest_desc);
+        // two side columns of the frame: 10 more than the label and description together.
+        let width = modal_width(cols, (10 + longest_label + longest_desc).max(keys_w));
         if width < 4 || rows < 5 {
             return None;
         }
-        // No margins: the content fills the box to its right edge.
-        let inner = width;
-        let matches = picker.matches();
-        // The box has a fixed height: one padding row, the title row, and the
-        // window's item rows. Short lists pad with blank rows, which take no click.
+        // The frame's two side columns sit inside the modal's width; the rows fill the rest.
+        let inner = width - 2;
+        // The frame has a fixed height: the top border, the filter, the rule, the window's item rows, and
+        // the bottom border. Short lists pad with blank rows, which take no click.
         let window = picker.window.max(1);
         let mut lines = picker_lines(picker, &matches, window, inner, true);
         while lines.len() < window {
@@ -8266,7 +8240,7 @@ impl App {
         let x = (cols.saturating_sub(width)) / 2 + 1;
         let y = (body.saturating_sub(height)) / 2 + 1;
 
-        // A session list shows no position: the title row carries no count.
+        // A session list shows no position: the top border carries no count.
         let position = if matches.len() > window && picker.kind != PickKind::Session {
             format!("{}/{}", picker.index + 1, matches.len())
         } else {
@@ -8277,38 +8251,29 @@ impl App {
             // Browsers name where they are, keeping the deepest part.
             let room = inner.saturating_sub(picker.title.chars().count() + position.len() + 9);
             format!("{} {}", picker.title, tail(&tilde(&picker.current), room))
-        } else if picker.kind == PickKind::Session && picker.title == SESSION_TITLE {
-            // The session title row is the search prompt; the cursor sits at its left.
-            "search sessions".to_string()
         } else {
             picker.title.clone()
         };
-        // The title row: the filter, or the title as a placeholder, at the left;
-        // the row actions, the position, and `esc` at the right.
-        let mut right_parts: Vec<String> = Vec::new();
+        // The top border carries the note and the counter at its right.
+        let mut count_parts: Vec<String> = Vec::new();
         let note = picker.note();
         if !note.is_empty() {
-            right_parts.push(note);
+            count_parts.push(note);
         }
         if !position.is_empty() {
-            right_parts.push(position);
+            count_parts.push(position);
         }
-        right_parts.push("esc".into());
-        // A long hint is cut so the title row keeps its inner width.
-        let right = fit(&right_parts.join(" · "), inner.saturating_sub(12));
-        // The text starts three columns in, so it lines up with the row labels.
-        let indent = "   ";
-        let right_w = right.chars().count();
-        let (left, placeholder) = if picker.filter.is_empty() {
-            (format!("{indent}{title}"), true)
+        let count = count_parts.join(" · ");
+        // The filter prompt: `>` and the typed filter, or a muted placeholder. A session list names its search.
+        let head = if picker.filter.is_empty() {
+            let placeholder = if picker.kind == PickKind::Session && picker.title == SESSION_TITLE { "search sessions" } else { "type to filter" };
+            format!("{} {}", self.palette.paint(Role::Info, ">"), self.palette.paint(Role::Thinking, placeholder))
         } else {
-            (format!("{indent}{}", picker.filter), false)
+            format!("{} {}", self.palette.paint(Role::Info, ">"), self.palette.paint(Role::User, &picker.filter))
         };
-        let title_row = self.modal_title_row(&left, placeholder, &right, inner);
-        // Padding above the title row, a blank gap under it, painted with the panel.
-        let mut block: Vec<String> = vec![" ".repeat(width), title_row, " ".repeat(width)];
 
         let column = desc_column(picker, inner);
+        let mut item_rows: Vec<String> = Vec::new();
         for (text, at, selected) in &lines {
             // The row's state, from its item, styles the whole row after it is clipped.
             let state = matches.get(*at).map_or("", |&i| picker.items[i].desc.as_str());
@@ -8328,19 +8293,12 @@ impl App {
                 });
                 styled_state(state, self.paint_picker_row(&plain, column, *selected, muted, label))
             };
-            block.push(row);
+            item_rows.push(row);
         }
-        // The bottom row: the footer bar when the picker has row actions, else a
-        // blank padding row. Either way the box keeps its height.
-        let actions = picker.row_actions();
-        let footer = self.footer_bar(&actions, inner);
-        block.push(match &footer {
-            Some((bar, _)) => bar.clone(),
-            None => " ".repeat(width),
-        });
+        let (block, hint_spans) = self.modal_frame(&title, &count, Some(head), item_rows, &hints, width);
         let out = self.place_modal(&block, x, y);
-        // The filter text follows the indent and the one-column margin.
-        let cursor = (x + indent.len() + picker.filter.chars().count()).min(x + width - 2);
+        // The filter text follows the frame's side, the `> ` prompt, and stays inside the frame.
+        let cursor = (x + 3 + picker.filter.chars().count()).min(x + width - 2);
         // Only an open picker takes clicks; a delete confirmation keeps to keys.
         let mut targets = Vec::new();
         if matches!(self.pending, Some(Pending::Pick(_))) {
@@ -8349,17 +8307,11 @@ impl App {
                     if *at == usize::MAX || matches.get(*at).is_some_and(|&i| is_heading(&picker.items[i])) {
                         continue;
                     }
-                    targets.push((y + 3 + row, x, x + inner - 1, Target::Row(*at)));
+                    targets.push((y + 3 + row, x + 1, x + inner, Target::Row(*at)));
                 }
             }
-            // The title row's keys are clickable: `esc`. The footer's actions
-            // replay their Ctrl keys.
-            let start = (x + inner).saturating_sub(right_w + 1);
-            targets.extend(footer_targets(y + 1, start, &right));
-            if let Some((_, spans)) = &footer {
-                for (from, to, key) in spans {
-                    targets.push((y + 3 + window, x + from, x + to, Target::Key(Key::Ctrl(*key))));
-                }
+            for (from, to, key) in hint_spans {
+                targets.push((y + 3 + window, x + from, x + to, Target::Key(key)));
             }
         }
         Some((out, cursor, y + 1, targets))
@@ -8430,68 +8382,61 @@ impl App {
         Some((out, 0, 0, targets))
     }
 
-    /// The footer bar of a picker's row actions, as a row `inner` wide: the
-    /// first action at the left, the rest at the right in order, each as its
-    /// name and its Ctrl key with the key muted. Also returns each action's
-    /// clickable span as box columns and its key, or `None` without actions.
-    fn footer_bar(&self, actions: &[(char, &'static str)], inner: usize) -> Option<(String, Vec<(usize, usize, char)>)> {
-        let (first, rest) = actions.split_first()?;
-        let indent = 3;
-        let plain = |(key, label): &(char, &str)| format!("{label} ctrl+{key}");
-        let paint = |(key, label): &(char, &str)| format!("{label} {}", self.palette.paint(Role::Thinking, &format!("ctrl+{key}")));
-        let left_plain = plain(first);
-        let left_w = left_plain.chars().count();
-        let mut spans = vec![(indent, indent + left_w - 1, first.0)];
-        // The bar keeps one column of gap and one at the right. A narrow box drops
-        // whole actions from the end, so no name is cut.
-        let room = inner.saturating_sub(indent + left_w + 2);
-        let width_of = |list: &[(char, &str)]| list.iter().map(|a| plain(a).chars().count()).sum::<usize>() + 3 * list.len().saturating_sub(1);
-        let mut kept = rest.len();
-        while kept > 0 && width_of(&rest[..kept]) > room {
-            kept -= 1;
-        }
-        let shown = &rest[..kept];
-        let right_w = width_of(shown);
-        let mut col = inner.saturating_sub(right_w + 1);
-        for action in shown {
-            let w = plain(action).chars().count();
-            spans.push((col, col + w - 1, action.0));
-            col += w + 3;
-        }
-        let right: Vec<String> = shown.iter().map(|a| paint(a)).collect();
-        let gap = inner.saturating_sub(indent + left_w + right_w + 1);
-        let line = format!("{}{}{}{} ", " ".repeat(indent), paint(first), " ".repeat(gap), right.join(" · "));
-        Some((line, spans))
-    }
 
-    /// The title row of a modal: `left` at the left, muted when it is a placeholder,
-    /// and `right` at the right in the muted role, with one blank column after it.
-    /// The left text is cut so `right` keeps its room.
-    fn modal_title_row(&self, left: &str, placeholder: bool, right: &str, inner: usize) -> String {
-        let right_w = right.chars().count();
-        let left = fit(left, inner.saturating_sub(right_w + 1));
-        // One blank column stays to the right of `esc`; the item rows do not leave it.
-        let gap = " ".repeat(inner.saturating_sub(left.chars().count() + right_w + 1));
-        // The placeholder is muted; typed text is in the text colour.
-        let left = self.palette.paint(if placeholder { Role::Thinking } else { Role::User }, &left);
-        format!("{left}{gap}{}{}", self.palette.paint(Role::Thinking, right), " ")
-    }
-
-    /// A modal's footer line of keys: muted, in the title's column, cut to the inner width.
-    fn modal_hint(&self, keys: &str, inner: usize) -> String {
-        let text = fit(&format!("   {keys}"), inner);
-        let pad = " ".repeat(inner.saturating_sub(text.chars().count()));
-        self.palette.paint(Role::Thinking, &format!("{text}{pad}"))
-    }
-
-    /// Place a modal's rows from `(x, y)` down, each on the panel. Each row is an
-    /// absolute cursor move, so the transcript beneath is left alone.
+    /// Place each row of a modal block at its column. The frame is drawn on the terminal's own background,
+    /// with no panel fill.
     fn place_modal(&self, block: &[String], x: usize, y: usize) -> String {
         let mut out = String::new();
         for (i, line) in block.iter().enumerate() {
-            out.push_str(&format!("\x1b[{};{}H{}", y + i, x, self.palette.panel(line)));
+            out.push_str(&format!("\x1b[{};{}H{line}", y + i, x));
         }
         out
+    }
+
+    /// The bordered frame every modal shares, `width` columns wide. The title sits at the left of the top
+    /// border and the counter at its right. An optional filter row and a rule follow, then the rows between
+    /// side lines, each already `width - 2` columns, and the key hints on the bottom border. Returns the
+    /// frame's rows and each hint's span, as (from, to, key) in columns from the frame's left edge.
+    fn modal_frame(&self, title: &str, count: &str, head: Option<String>, rows: Vec<String>, hints: &[(String, Option<Key>)], width: usize) -> (Vec<String>, Vec<(usize, usize, Key)>) {
+        let inner = width.saturating_sub(2);
+        let muted = |text: &str| self.palette.paint(Role::Thinking, text);
+        // The top border: `╭─ title ` at the left, ` count ─╮` at the right, and dashes between.
+        let right = if count.is_empty() { "─╮".to_string() } else { format!(" {count} ─╮") };
+        let right_w = right.chars().count();
+        let title = fit(title, width.saturating_sub(right_w + 4));
+        let left = format!("╭─ {title} ");
+        let fill = width.saturating_sub(left.chars().count() + right_w);
+        let mut block = vec![muted(&format!("{left}{}{right}", "─".repeat(fill)))];
+        if let Some(head) = head {
+            let used = unpaint(&head).chars().count();
+            block.push(format!("{}{head}{}{}", muted("│"), " ".repeat(inner.saturating_sub(used)), muted("│")));
+            block.push(muted(&format!("├{}┤", "─".repeat(inner))));
+        }
+        for row in rows {
+            block.push(format!("{}{row}{}", muted("│"), muted("│")));
+        }
+        // The bottom border: `╰─ ` and the hints joined by ` · `, then dashes and `╯`. A hint that does not
+        // fit is dropped, with those after it.
+        let mut line = muted("╰─ ");
+        let mut col = 3usize;
+        let mut spans = Vec::new();
+        for (i, (text, key)) in hints.iter().enumerate() {
+            let sep = if i == 0 { "" } else { " · " };
+            let start = col + sep.chars().count();
+            let end = start + text.chars().count();
+            if end + 2 > width {
+                break;
+            }
+            line.push_str(&muted(sep));
+            line.push_str(&muted(text));
+            col = end;
+            if let Some(key) = key {
+                spans.push((start, end - 1, key.clone()));
+            }
+        }
+        let fill = width.saturating_sub(col + 2);
+        block.push(format!("{line}{}", muted(&format!(" {}╯", "─".repeat(fill)))));
+        (block, spans)
     }
 
     /// Fit one row of text to the interior width and pad it with spaces.
@@ -8524,7 +8469,7 @@ impl App {
             None => self.palette.paint(Role::User, text),
         };
         for c in head.chars() {
-            if c == '▎' || c == '■' {
+            if c == '▶' || c == '■' {
                 if !run.is_empty() {
                     out.push_str(&paint_run(&run));
                     run.clear();
