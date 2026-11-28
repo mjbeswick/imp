@@ -752,6 +752,47 @@ enum Target {
     Tool(usize),
     /// A sent message at this entry: its actions open on a click.
     Message(usize),
+    /// The running count above the prompt: a click opens the Background list.
+    Background,
+}
+
+/// A child agent the Background modal lists while it runs: its `task` call, its name, its current step, when it
+/// started, and its output so far.
+#[derive(Clone, Debug)]
+pub struct ChildRow {
+    pub call: String,
+    pub name: String,
+    pub step: String,
+    pub started: std::time::Instant,
+    pub lines: Vec<String>,
+}
+
+/// A job's last non-empty output line, cut to fit a Background row.
+fn last_line(path: &std::path::Path) -> String {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return String::new();
+    };
+    text.lines().rev().find(|l| !l.trim().is_empty()).map(|l| fit(l, 80)).unwrap_or_default()
+}
+
+/// The last `max` lines of a text file, joined, or nothing when it cannot be read.
+fn tail_text(path: &std::path::Path, max: usize) -> String {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return String::new();
+    };
+    let lines: Vec<&str> = text.lines().collect();
+    lines[lines.len().saturating_sub(max)..].join("\n")
+}
+
+/// A background job the Background modal lists: its command, its elapsed seconds, its last output line, and
+/// its log file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JobRow {
+    pub id: u64,
+    pub command: String,
+    pub elapsed: u64,
+    pub last: String,
+    pub log: std::path::PathBuf,
 }
 
 /// The copy label at a reply's or code block's right edge.
@@ -1176,6 +1217,10 @@ pub enum Ev {
     Info(String),
     /// Background commands running, as the worker last counted them.
     Jobs(usize),
+    /// A child agent's life, from the worker.
+    Child(crate::agent::ChildEvent),
+    /// The background jobs running now, with their time and last line. Sent when they change.
+    JobRows(Vec<JobRow>),
     Error(String),
     Models(Vec<String>),
     /// A command shape the user allowed, for this session or for good.
@@ -1252,6 +1297,7 @@ impl Hooks for WorkerHooks {
 
     fn ui(&mut self, event: Ui) {
         let ev = match event {
+            Ui::Child(child) => Ev::Child(child),
             Ui::Content(t) => Ev::Token(t),
             Ui::Reasoning(t) => Ev::Think(t),
             Ui::ToolStart {
@@ -2031,6 +2077,12 @@ pub struct App {
     confirm_open: Option<(bool, Vec<String>, Option<std::path::PathBuf>)>,
     /// The sent message whose actions are open, by its entry index.
     message_at: Option<usize>,
+    /// The child agents running now, as the Background list shows them.
+    children_run: Vec<ChildRow>,
+    /// The background jobs running now.
+    job_rows: Vec<JobRow>,
+    /// Whether the open viewer came from the Background list, so Escape returns to it.
+    bg_back: bool,
     /// The provider's models, catalog first and then whatever it reported.
     available_models: Vec<String>,
     /// Messages parked for this session, never persisted.
@@ -2313,6 +2365,8 @@ enum PickKind {
     Help,
     /// The actions of a sent message: Jump, Revert, Copy, and Fork.
     Message,
+    /// `/background`: the running child agents and jobs, each row drilling into its transcript or log.
+    Background,
     /// The confirmation of Revert: No first, then Yes.
     Revert,
 }
@@ -3349,6 +3403,9 @@ impl App {
             models_path: crate::config::dirs_state().join("imp").join("models"),
             confirm_open: None,
             message_at: None,
+            children_run: Vec::new(),
+            job_rows: Vec::new(),
+            bg_back: false,
             available_models: crate::providers::catalog(provider),
             bell_pending: false,
             status: Status {
@@ -3877,6 +3934,16 @@ impl App {
 
     fn apply(&mut self, ev: Ev) {
         match ev {
+            Ev::Child(event) => {
+                self.child_event(event);
+                self.refresh_background();
+            }
+            Ev::JobRows(rows) => {
+                self.status.jobs = rows.len();
+                self.job_rows = rows;
+                self.refresh_background();
+                self.dirty = true;
+            }
             Ev::Reverted { from, files, shell } => {
                 // The messages from user message `from` onward are gone, with their rows.
                 if let Some(i) = self.entries.iter().enumerate().filter(|(_, e)| e.role == Role::User).nth(from).map(|(i, _)| i) {
@@ -4390,6 +4457,7 @@ impl App {
                 }
                 Some(Target::Tool(i)) => self.toggle_row(i),
                 Some(Target::Message(i)) => self.open_message_actions(i),
+                Some(Target::Background) => self.open_background(),
                 Some(Target::Row(i)) => {
                     if let Some(Pending::Pick(picker)) = &mut self.pending {
                         picker.index = i;
@@ -5223,6 +5291,71 @@ impl App {
     /// The user message's ordinal among the user messages before entry `i`: what the worker counts.
     fn user_ordinal(&self, i: usize) -> usize {
         self.entries[..i].iter().filter(|e| e.role == Role::User).count()
+    }
+
+    /// The Background modal: each running child agent, then each running job, or a line that nothing runs.
+    fn open_background(&mut self) {
+        self.bg_back = false;
+        let items = self.background_items();
+        self.pending = Some(Pending::Pick(Picker::new("background", items, PickKind::Background)));
+        self.dirty = true;
+    }
+
+    /// The Background rows now: a child agent's name, its step, its elapsed time, and its last output line; a job's
+    /// command, its elapsed time, and its last output line.
+    fn background_items(&self) -> Vec<PickItem> {
+        let mut items: Vec<PickItem> = self
+            .children_run
+            .iter()
+            .map(|c| PickItem {
+                label: c.name.clone(),
+                value: format!("agent:{}", c.call),
+                desc: format!("{} · {}s · {}", c.step, c.started.elapsed().as_secs(), c.lines.last().cloned().unwrap_or_default()),
+                actions: Vec::new(),
+            })
+            .collect();
+        items.extend(self.job_rows.iter().map(|j| PickItem {
+            label: j.command.clone(),
+            value: format!("job:{}", j.id),
+            desc: format!("{}s · {}", j.elapsed, j.last),
+            actions: Vec::new(),
+        }));
+        if items.is_empty() {
+            items.push(PickItem { label: "nothing is running".into(), value: String::new(), desc: String::new(), actions: Vec::new() });
+        }
+        items
+    }
+
+    /// Rebuild the open Background list from the running work, keeping its highlight where it can.
+    fn refresh_background(&mut self) {
+        let items = self.background_items();
+        if let Some(Pending::Pick(picker)) = &mut self.pending {
+            if picker.kind == PickKind::Background {
+                picker.items = items;
+                picker.index = picker.index.min(picker.items.len().saturating_sub(1));
+                self.dirty = true;
+            }
+        }
+    }
+
+    /// Track a child agent's start, steps, output, and end.
+    fn child_event(&mut self, event: crate::agent::ChildEvent) {
+        use crate::agent::ChildEvent;
+        match event {
+            ChildEvent::Start { call, name } => self.children_run.push(ChildRow { call, name, step: String::new(), started: std::time::Instant::now(), lines: Vec::new() }),
+            ChildEvent::Step { call, step } => {
+                if let Some(row) = self.children_run.iter_mut().find(|c| c.call == call) {
+                    row.step = step.clone();
+                    row.lines.push(format!("▸ {step}"));
+                }
+            }
+            ChildEvent::Output { call, line } => {
+                if let Some(row) = self.children_run.iter_mut().find(|c| c.call == call) {
+                    row.lines.push(format!("  {line}"));
+                }
+            }
+            ChildEvent::End { call } => self.children_run.retain(|c| c.call != call),
+        }
     }
 
     /// Scroll the transcript so entry `i` is at its top, and stop following the end.
@@ -6306,6 +6439,7 @@ impl App {
 
     fn run_command(&mut self, cmd: &str, tx: &Sender<Cmd>) {
         match cmd {
+            "background" => self.open_background(),
             "help" => {
                 let width = self.cols.load(Ordering::Relaxed) as usize;
                 let help = crate::help::commands(width.saturating_sub(2).max(40), true, self.palette.on);
@@ -7468,6 +7602,25 @@ impl App {
                                 self.dirty = true;
                                 return;
                             }
+                            PickKind::Background => {
+                                // A row drills into the child's steps or the job's log; Escape returns here.
+                                if let Some(id) = choice.value.strip_prefix("agent:") {
+                                    let lines = self.children_run.iter().find(|c| c.call == id).map(|c| c.lines.join("\n")).unwrap_or_default();
+                                    let name = self.children_run.iter().find(|c| c.call == id).map(|c| c.name.clone()).unwrap_or_default();
+                                    self.pending = Some(Pending::Pick(Self::viewer(&name, &lines)));
+                                } else if let Some(id) = choice.value.strip_prefix("job:") {
+                                    let log = id.parse::<u64>().ok().and_then(|id| self.job_rows.iter().find(|j| j.id == id)).map(|j| j.log.clone());
+                                    let text = log.map(|p| tail_text(&p, 300)).unwrap_or_default();
+                                    self.pending = Some(Pending::Pick(Self::viewer("job log", &text)));
+                                } else {
+                                    self.pending = Some(Pending::Pick(picker));
+                                    self.dirty = true;
+                                    return;
+                                }
+                                self.bg_back = true;
+                                self.dirty = true;
+                                return;
+                            }
                             PickKind::Revert => {
                                 if choice.value == "yes" {
                                     if let Some(i) = self.message_at.take() {
@@ -7502,6 +7655,11 @@ impl App {
                         return;
                     }
                     Key::Esc => {
+                        if picker.kind == PickKind::Help && self.bg_back {
+                            self.bg_back = false;
+                            self.open_background();
+                            return;
+                        }
                         if self.onboard {
                             self.push(Role::Info, "no key entered; nothing saved");
                             self.quit = true;
@@ -7892,6 +8050,7 @@ impl App {
         }
         // A muted row above the composer counts the background commands while any runs.
         let running = self.running_row();
+        let has_running = running.is_some();
         if let Some(row) = running {
             composer.insert(0, row);
         }
@@ -8044,8 +8203,12 @@ impl App {
             screen.push(row);
         }
 
-        // The composer's rows, the running row included, sit under the body.
+        // The composer's rows, the running row included, sit under the body. The running count opens the
+        // Background list on a click.
         let first = body_rows + 1;
+        if has_running {
+            self.targets.push((first, 0, cols, Target::Background));
+        }
         for (i, row) in composer.iter().enumerate() {
             screen.push(row.clone());
             if matches!(self.pending, Some(Pending::Confirm { .. } | Pending::Question { .. })) {
@@ -9831,13 +9994,19 @@ fn spawn_worker(session: Session, sessions_dir: std::path::PathBuf) -> Worker {
         move || {
         // Commands that arrived during a goal round, run after it.
         let mut queued: std::collections::VecDeque<Cmd> = Default::default();
-        // The running count last sent, so the row follows only changes.
-        let mut jobs_sent = 0;
+        // The running jobs last sent, so the count and the Background list follow only changes.
+        let mut jobs_sent: Vec<JobRow> = Vec::new();
         loop {
-            let running = worker_session.jobs.running_now();
-            if running != jobs_sent {
-                jobs_sent = running;
-                let _ = ev_tx.send(Ev::Jobs(running));
+            let rows: Vec<JobRow> = worker_session
+                .jobs
+                .running_rows()
+                .into_iter()
+                .map(|(id, command, elapsed, log)| JobRow { id, command, elapsed: elapsed.as_secs(), last: last_line(&log), log })
+                .collect();
+            if rows != jobs_sent {
+                let _ = ev_tx.send(Ev::Jobs(rows.len()));
+                let _ = ev_tx.send(Ev::JobRows(rows.clone()));
+                jobs_sent = rows;
             }
             // A second's wait, so a due check-in can start a turn while idle.
             let next = if let Some(cmd) = queued.pop_front() { Ok(cmd) } else { match cmd_rx.recv_timeout(Duration::from_secs(1)) {

@@ -7026,6 +7026,91 @@ fn jump_scrolls_the_transcript_to_the_message() {
     assert!(top.iter().any(|r| r.contains("the message to jump to")), "Jump did not bring the message to the top: {top:?}");
 }
 
+/// A running child agent and a running job, as the worker reports them.
+fn running_child_and_job(a: &mut App, log: std::path::PathBuf) {
+    a.apply(Ev::Child(crate::agent::ChildEvent::Start { call: "c1".into(), name: "explore".into() }));
+    a.apply(Ev::Child(crate::agent::ChildEvent::Step { call: "c1".into(), step: "read src/tui.rs".into() }));
+    a.apply(Ev::JobRows(vec![JobRow { id: 7, command: "cargo test".into(), elapsed: 12, last: "running 3 tests".into(), log }]));
+}
+
+#[test]
+fn the_background_modal_lists_running_agents_and_jobs_with_their_step_time_and_last_line() {
+    let (tx, _rx) = channel();
+    let mut a = colour_app();
+    let log = std::env::temp_dir().join(format!("imp-bg-{}.log", std::process::id()));
+    running_child_and_job(&mut a, log.clone());
+    a.run_command("background", &tx);
+    let p = open_picker(&a);
+    assert!(p.kind == PickKind::Background, "/background did not open the Background modal");
+    let agent = p.items.iter().find(|i| i.label == "explore").expect("no agent row");
+    assert!(agent.desc.contains("read src/tui.rs"), "the agent row has no current step: {:?}", agent.desc);
+    let job = p.items.iter().find(|i| i.label == "cargo test").expect("no job row");
+    assert!(job.desc.contains("12s") && job.desc.contains("running 3 tests"), "the job row lacks its time or last line: {:?}", job.desc);
+    let _ = std::fs::remove_file(log);
+}
+
+#[test]
+fn background_with_nothing_running_says_so() {
+    let (tx, _rx) = channel();
+    let mut a = colour_app();
+    a.run_command("background", &tx);
+    let (out, _, _, _) = a.overlay(80, 20).expect("the Background modal is not drawn");
+    assert!(strip(&out).contains("nothing is running"), "the empty list does not say so: {out:?}");
+}
+
+#[test]
+fn enter_opens_an_agents_steps_or_a_jobs_log_and_esc_returns_to_the_list() {
+    let (tx, _rx) = channel();
+    let mut a = colour_app();
+    let log = std::env::temp_dir().join(format!("imp-bg-drill-{}.log", std::process::id()));
+    std::fs::write(&log, "first line\nsecond line\n").unwrap();
+    running_child_and_job(&mut a, log.clone());
+    a.run_command("background", &tx);
+    // The agent is the first row: Enter opens its steps.
+    a.handle_key(Key::Enter, &tx);
+    let p = open_picker(&a);
+    assert!(p.kind == PickKind::Help, "Enter did not open the agent's transcript");
+    assert!(p.items.iter().any(|i| i.label.contains("read src/tui.rs")), "the agent's steps are not shown");
+    a.handle_key(Key::Esc, &tx);
+    assert!(open_picker(&a).kind == PickKind::Background, "Escape did not return to the Background list");
+    // The job is the second row: Enter opens its log.
+    if let Some(Pending::Pick(p)) = &mut a.pending {
+        p.index = 1;
+    }
+    a.handle_key(Key::Enter, &tx);
+    let p = open_picker(&a);
+    assert!(p.items.iter().any(|i| i.label == "second line"), "Enter did not open the job's log");
+    a.handle_key(Key::Esc, &tx);
+    assert!(open_picker(&a).kind == PickKind::Background, "Escape did not return from the job's log");
+    let _ = std::fs::remove_file(log);
+}
+
+#[test]
+fn a_finished_job_drops_out_of_the_open_background_list() {
+    let (tx, _rx) = channel();
+    let mut a = colour_app();
+    let log = std::env::temp_dir().join(format!("imp-bg-end-{}.log", std::process::id()));
+    running_child_and_job(&mut a, log.clone());
+    a.run_command("background", &tx);
+    assert!(open_picker(&a).items.iter().any(|i| i.label == "cargo test"));
+    a.apply(Ev::JobRows(Vec::new()));
+    let p = open_picker(&a);
+    assert!(p.kind == PickKind::Background, "the list closed when a job ended");
+    assert!(p.items.iter().all(|i| i.label != "cargo test"), "the finished job's row is still listed");
+    let _ = std::fs::remove_file(log);
+}
+
+#[test]
+fn a_click_on_the_running_count_opens_the_background_modal() {
+    let (tx, _rx) = channel();
+    let mut a = colour_app();
+    let log = std::env::temp_dir().join(format!("imp-bg-click-{}.log", std::process::id()));
+    running_child_and_job(&mut a, log.clone());
+    click_row_with(&mut a, &tx, "1 command");
+    assert!(open_picker(&a).kind == PickKind::Background, "the running count did not open the Background modal");
+    let _ = std::fs::remove_file(log);
+}
+
 #[test]
 fn a_toast_starts_on_the_second_row_at_the_top_right() {
     let mut a = colour_app();
