@@ -8751,8 +8751,7 @@ fn the_composer_is_a_full_width_panel_with_edges_and_no_glyph() {
     let rows: Vec<&str> = frame.split("\r\n").collect();
     let at = rows.iter().position(|r| strip(r).starts_with("  hello")).expect("no thin bar row");
     assert!(rows[at].contains(&a.palette.panel_bg()), "no panel fill on the input row: {:?}", rows[at]);
-    assert_eq!(strip(rows[at - 2]).trim_end(), "🮄".repeat(80), "no top edge above the blank row: {frame:?}");
-    assert_eq!(strip(rows[at - 1]).trim(), "", "no blank row above: {frame:?}");
+    assert_eq!(strip(rows[at - 1]).trim_end(), "🮄".repeat(80), "no top edge above the input: {frame:?}");
     assert_eq!(strip(rows[at + 1]).trim(), "", "no blank row below the input: {frame:?}");
     assert!(!strip(&frame).contains("> "), "a prompt glyph is drawn: {frame:?}");
 }
@@ -8794,7 +8793,7 @@ fn every_box_row_is_filled_across_the_full_width() {
     let at = rows.iter().position(|r| strip(r).starts_with("  hello")).expect("no text row");
     let fill = a.palette.panel_bg();
     assert!(!fill.is_empty(), "colour is off in this test");
-    // The box is blank, input, blank, footer: each row is filled to the right edge.
+    // The box is input, blank, footer, with its top edge above: each row is filled to the right edge.
     for row in at - 1..=at + 2 {
         assert!(rows[row].contains(&fill), "row {row} has no panel fill: {:?}", rows[row]);
         assert_eq!(visible_cells(rows[row]), 80, "row {row} does not reach the right edge: {:?}", strip(rows[row]));
@@ -8838,7 +8837,7 @@ fn box_frame(cols: usize) -> (Vec<String>, usize, usize) {
 #[test]
 fn the_box_top_edge_is_a_full_row_of_upper_five_eighths_glyphs() {
     let (rows, input, _) = box_frame(80);
-    assert_eq!(strip(&rows[input - 2]), "🮄".repeat(80), "the top edge is not a full row of 🮄: {:?}", strip(&rows[input - 2]));
+    assert_eq!(strip(&rows[input - 1]), "🮄".repeat(80), "the top edge is not a full row of 🮄: {:?}", strip(&rows[input - 1]));
 }
 
 #[test]
@@ -8862,7 +8861,7 @@ fn the_top_edge_has_the_window_colour_as_its_glyph_and_the_panel_as_its_cell_bac
     let [pr, pg, pb] = a.palette.panel_rgb();
     // Inverted: the window colour is the glyph's foreground and the panel the cell background.
     let want = format!("\x1b[38;2;{wr};{wg};{wb}m\x1b[48;2;{pr};{pg};{pb}m🮄");
-    assert!(rows[input - 2].starts_with(&want), "the top edge is not inverted: {:?}", rows[input - 2]);
+    assert!(rows[input - 1].starts_with(&want), "the top edge is not inverted: {:?}", rows[input - 1]);
 }
 
 #[test]
@@ -8884,7 +8883,7 @@ fn the_bottom_edge_has_the_panel_as_its_glyph_and_no_fill_behind_it() {
 #[test]
 fn a_narrow_box_still_draws_full_width_edges_and_full_width_rows() {
     let (rows, input, footer) = box_frame(12);
-    assert_eq!(strip(&rows[input - 2]), "🮄".repeat(12), "the narrow top edge is short: {:?}", strip(&rows[input - 2]));
+    assert_eq!(strip(&rows[input - 1]), "🮄".repeat(12), "the narrow top edge is short: {:?}", strip(&rows[input - 1]));
     assert_eq!(strip(&rows[footer + 1]), "🮄".repeat(12), "the narrow bottom edge is short: {:?}", strip(&rows[footer + 1]));
     for row in input - 1..=footer {
         assert_eq!(strip(&rows[row]).chars().count(), 12, "box row {row} is not 12 cells wide: {:?}", strip(&rows[row]));
@@ -8928,8 +8927,8 @@ fn the_box_rows_keep_the_input_column_and_draw_no_bar_glyph() {
     let frame = a.frame(80, 14);
     let rows: Vec<String> = frame.split("\r\n").map(strip).collect();
     let at = rows.iter().position(|r| r.starts_with("  hello")).expect("no input row with the heavy bar");
-    // The blank top row, the input, the blank row below it, and the footer.
-    for row in at - 1..=at + 2 {
+    // The input, the blank row below it, and the footer.
+    for row in at..=at + 2 {
         let plain = &rows[row];
         assert!(plain.starts_with("  "), "row {row} is not indented to the input column: {plain:?}");
         assert!(!plain.starts_with('▏') && !plain.starts_with('│'), "row {row} keeps an old glyph: {plain:?}");
@@ -8950,6 +8949,32 @@ fn the_status_row_follows_the_bottom_edge_under_the_box() {
     assert!(strip(rows[at + 2]).starts_with("  Build normal"), "the footer is not inside the box: {frame:?}");
     assert!(strip(rows[at + 3]).starts_with('🮄'), "the bottom edge is not under the footer: {:?}", strip(rows[at + 3]));
     assert!(strip(rows[at + 4]).contains("ctrl+p commands"), "the status row does not follow the bottom edge: {:?}", strip(rows[at + 4]));
+}
+
+#[test]
+fn the_input_row_follows_the_top_edge_directly() {
+    let mut a = colour_app();
+    a.agent = "build".into();
+    a.input = "hello".into();
+    a.cursor = 5;
+    let frame = a.frame(80, 14);
+    let rows: Vec<&str> = frame.split("\r\n").collect();
+    let at = rows.iter().position(|r| strip(r).starts_with("  hello")).expect("no input row");
+    assert_eq!(strip(rows[at - 1]).trim_end(), "🮄".repeat(80), "the input is not directly under the top edge: {frame:?}");
+}
+
+#[test]
+fn one_blank_row_sits_between_the_input_and_the_footer() {
+    let mut a = colour_app();
+    a.agent = "build".into();
+    a.input = "hello".into();
+    a.cursor = 5;
+    let frame = a.frame(80, 14);
+    let rows: Vec<&str> = frame.split("\r\n").collect();
+    let at = rows.iter().position(|r| strip(r).starts_with("  hello")).expect("no input row");
+    assert_eq!(strip(rows[at + 1]).trim(), "", "the blank row below the input is missing: {frame:?}");
+    assert!(strip(rows[at + 2]).starts_with("  Build normal"), "the footer does not follow one blank row: {frame:?}");
+    assert!(strip(rows[at + 3]).starts_with('🮄'), "the bottom edge does not follow the footer: {frame:?}");
 }
 
 #[test]
@@ -9140,8 +9165,8 @@ fn the_composer_box_rows_keep_the_column_and_capitalise_the_agent() {
     let frame = a.frame(60, 14);
     let plain: Vec<String> = strip(&frame).split("\r\n").map(str::to_string).collect();
     let at = plain.iter().position(|r| r.starts_with("  hello")).expect("no input row");
-    // The box is top edge, blank, input, blank, footer, bottom edge; the status row follows it.
-    for row in [at - 1, at, at + 1, at + 2] {
+    // The box is top edge, input, blank, footer, bottom edge; the status row follows it.
+    for row in [at, at + 1, at + 2] {
         assert!(plain[row].starts_with("  "), "row {row} is not indented to the input column: {plain:?}");
     }
     assert_eq!(plain[at + 1].trim_end(), "", "the blank row below the input: {plain:?}");

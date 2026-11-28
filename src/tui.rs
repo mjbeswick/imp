@@ -8667,9 +8667,9 @@ impl App {
         if let Some(row) = self.pending_row(cols) {
             return vec![row];
         }
-        // The box's two edges, blank rows, and footer sit outside the input budget; the
+        // The box's two edges, its blank row, and its footer sit outside the input budget; the
         // transcript keeps at least one row.
-        let budget = (space / 2).clamp(1, 8).min(space.saturating_sub(5).max(1));
+        let budget = (space / 2).clamp(1, 8).min(space.saturating_sub(4).max(1));
         // A shell draft hides the `!`; the footer names the shell instead.
         let shell = self.input.starts_with('!');
         let (text, cursor) = if shell {
@@ -8736,13 +8736,12 @@ impl App {
         self.prompt_box(input, footer, cols)
     }
 
-    /// The prompt box: a blank row, the input rows, a blank row, and the footer,
-    /// drawn by `boxes::draw_box`, which adds the top and bottom edges and fills
-    /// every row with the panel. The footer starts in the input's column. The
-    /// caller passes the footer, built for the box's width.
+    /// The prompt box: the input rows directly under the top edge, a blank row,
+    /// and the footer, drawn by `boxes::draw_box`, which adds the top and bottom
+    /// edges and fills every row with the panel. The footer starts in the input's
+    /// column. The caller passes the footer, built for the box's width.
     fn prompt_box(&self, input: Vec<String>, footer: String, cols: usize) -> Vec<String> {
-        let mut body = vec![String::new()];
-        body.extend(input);
+        let mut body = input;
         body.push(String::new());
         body.push(format!("{}{footer}", boxes::INDENT));
         boxes::draw_box(&self.palette, &body, cols)
