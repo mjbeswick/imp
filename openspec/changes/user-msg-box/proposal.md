@@ -1,15 +1,15 @@
-# User messages sit in a half-cell box
+# User messages sit in a half-cell box, with no prefix
 
 ## Why
 
-The messages the user types appear in the transcript as plain text. The user wants them in a box with the same half-cell
-top and bottom edges as the prompt box, so the sent message reads as part of the same family.
+The messages the user types appear in the transcript as plain text with a `>` prefix. The user wants them in a box with
+the same half-cell top and bottom edges as the prompt box, and without the prefix.
 
 ## What Changes
 
 - Each user message in the transcript is drawn in a box with a half-cell top edge and a half-cell bottom edge, using the
   shared box function.
-- The `>` prefix stays.
+- The `>` prefix is removed.
 
 ## Capabilities
 
@@ -19,7 +19,7 @@ None.
 
 ### Modified Capabilities
 
-- `tui`: a new requirement for the box around user messages.
+- `tui`: a new requirement for the box around user messages, with no prefix.
 
 ## Impact
 
