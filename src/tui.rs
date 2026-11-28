@@ -1221,6 +1221,10 @@ pub enum Ev {
     Child(crate::agent::ChildEvent),
     /// The background jobs running now, with their time and last line. Sent when they change.
     JobRows(Vec<JobRow>),
+    /// The session's history as of the last change, for a `/btw` side question.
+    Context(Vec<crate::api::Message>),
+    /// A `/btw` side question's answer, or why it failed.
+    Side(Result<String, String>),
     Error(String),
     Models(Vec<String>),
     /// A command shape the user allowed, for this session or for good.
@@ -2083,6 +2087,10 @@ pub struct App {
     job_rows: Vec<JobRow>,
     /// Whether the open viewer came from the Background list, so Escape returns to it.
     bg_back: bool,
+    /// Sends a side question's answer back, from its own thread.
+    side_tx: Option<Sender<Ev>>,
+    /// The session's history as of its last change: the context a side question carries.
+    context: Vec<crate::api::Message>,
     /// The provider's models, catalog first and then whatever it reported.
     available_models: Vec<String>,
     /// Messages parked for this session, never persisted.
@@ -3406,6 +3414,8 @@ impl App {
             children_run: Vec::new(),
             job_rows: Vec::new(),
             bg_back: false,
+            side_tx: None,
+            context: Vec::new(),
             available_models: crate::providers::catalog(provider),
             bell_pending: false,
             status: Status {
@@ -3584,7 +3594,7 @@ impl App {
                 None => self.worker.as_ref(),
                 Some(p) => p.worker.as_ref(),
             };
-            let Some((_, rx, _)) = worker else { continue };
+            let Some((_, rx, _, _)) = worker else { continue };
             let mut events = Vec::new();
             let mut gone = false;
             loop {
@@ -3626,7 +3636,7 @@ impl App {
             return;
         }
         if let Some(Some(p)) = self.panes.get(index) {
-            if let Some((tx, _, _)) = &p.worker {
+            if let Some((tx, _, _, _)) = &p.worker {
                 let _ = tx.send(Cmd::Quit);
             }
         }
@@ -3934,6 +3944,15 @@ impl App {
 
     fn apply(&mut self, ev: Ev) {
         match ev {
+            Ev::Context(history) => self.context = history,
+            Ev::Side(result) => match result {
+                Ok(answer) if self.pending.is_none() => {
+                    self.pending = Some(Pending::Pick(Self::viewer("btw", &answer)));
+                    self.dirty = true;
+                }
+                Ok(answer) => self.toast(format!("btw: {}", answer.lines().next().unwrap_or(""))),
+                Err(e) => self.toast(format!("btw: {e}")),
+            },
             Ev::Child(event) => {
                 self.child_event(event);
                 self.refresh_background();
@@ -6440,6 +6459,24 @@ impl App {
     fn run_command(&mut self, cmd: &str, tx: &Sender<Cmd>) {
         match cmd {
             "background" => self.open_background(),
+            "btw" => self.push(Role::Info, "/btw needs a question; nothing was sent"),
+            other if other.starts_with("btw ") => {
+                let question = other["btw ".len()..].trim().to_string();
+                match self.side_tx.clone() {
+                    Some(tx) if !question.is_empty() => {
+                        // One request with the context and no tools, on its own thread: the turn keeps running.
+                        let cfg = self.cfg.clone();
+                        let context = self.context.clone();
+                        std::thread::spawn(move || {
+                            let answer = crate::agent::Session::side_answer(&crate::transport::Live, &cfg, &context, &question);
+                            let _ = tx.send(Ev::Side(answer));
+                        });
+                        self.toast("btw: asking");
+                    }
+                    Some(_) => self.push(Role::Info, "/btw needs a question; nothing was sent"),
+                    None => self.push(Role::Error, "/btw is not available here"),
+                }
+            }
             "help" => {
                 let width = self.cols.load(Ordering::Relaxed) as usize;
                 let help = crate::help::commands(width.saturating_sub(2).max(40), true, self.palette.on);
@@ -9942,7 +9979,7 @@ fn context_usage(session: &Session) -> Ev {
 /// Run the interface until the user quits. Returns the final session id.
 /// A worker thread for one session: its command sender, its event receiver,
 /// and the id of the session it is logging to.
-type Worker = (Sender<Cmd>, Receiver<Ev>, std::sync::Arc<std::sync::Mutex<String>>);
+type Worker = (Sender<Cmd>, Receiver<Ev>, std::sync::Arc<std::sync::Mutex<String>>, Sender<Ev>);
 
 /// One line naming what woke the session: a check-in or a job's end.
 fn wake_summary(note: &str) -> String {
@@ -9969,6 +10006,8 @@ fn wake_summary(note: &str) -> String {
 fn spawn_worker(session: Session, sessions_dir: std::path::PathBuf) -> Worker {
     let (cmd_tx, cmd_rx) = channel::<Cmd>();
     let (ev_tx, ev_rx) = channel::<Ev>();
+    // A side question runs on its own thread and answers here, so a turn never waits for it.
+    let side_tx = ev_tx.clone();
     let mut worker_session = session;
     // Skill instructions queued by `/skill`, sent with the next prompt only.
     let mut pending_skills: Vec<String> = Vec::new();
@@ -9996,7 +10035,13 @@ fn spawn_worker(session: Session, sessions_dir: std::path::PathBuf) -> Worker {
         let mut queued: std::collections::VecDeque<Cmd> = Default::default();
         // The running jobs last sent, so the count and the Background list follow only changes.
         let mut jobs_sent: Vec<JobRow> = Vec::new();
+        // The history length last sent, so the context for side questions follows only changes.
+        let mut context_sent = usize::MAX;
         loop {
+            if worker_session.history.len() != context_sent {
+                context_sent = worker_session.history.len();
+                let _ = ev_tx.send(Ev::Context(worker_session.history.clone()));
+            }
             let rows: Vec<JobRow> = worker_session
                 .jobs
                 .running_rows()
@@ -10478,7 +10523,7 @@ fn spawn_worker(session: Session, sessions_dir: std::path::PathBuf) -> Worker {
         }
         }
     });
-    (cmd_tx, ev_rx, session_id)
+    (cmd_tx, ev_rx, session_id, side_tx)
 }
 
 pub fn run(session: Session, cfg: Config, fresh: Fresh, missing_key: Option<String>) -> Result<Option<String>, String> {
@@ -10509,6 +10554,7 @@ pub fn run(session: Session, cfg: Config, fresh: Fresh, missing_key: Option<Stri
     session.steer = app.steer.clone();
     session.hold = app.hold.clone();
     app.worker = Some(spawn_worker(session, sessions_dir));
+    app.side_tx = app.worker.as_ref().map(|w| w.3.clone());
     app.fresh = Some(fresh);
     if let Some(note) = crate::config::unknown_note(&app.cfg.unknown) {
         app.push(Role::Info, note);
@@ -10603,13 +10649,13 @@ pub fn run(session: Session, cfg: Config, fresh: Fresh, missing_key: Option<Stri
     workers.extend(app.panes.iter().flatten().map(|p| (&p.cancel, &p.worker)));
     for (cancel, worker) in &workers {
         cancel.store(true, Ordering::Relaxed);
-        if let Some((tx, _, _)) = worker {
+        if let Some((tx, _, _, _)) = worker {
             let _ = tx.send(Cmd::Quit);
         }
     }
     let deadline = Instant::now() + Duration::from_secs(1);
     for (_, worker) in workers {
-        if let Some((_, rx, _)) = worker {
+        if let Some((_, rx, _, _)) = worker {
             // Disconnected means the worker ended and dropped its session.
             while rx.recv_timeout(deadline.saturating_duration_since(Instant::now())).is_ok() {}
         }

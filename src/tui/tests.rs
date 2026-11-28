@@ -346,7 +346,8 @@ fn worker_app() -> (App, Receiver<Cmd>, Sender<Ev>) {
     let mut a = app();
     let (cmd_tx, cmd_rx) = channel();
     let (ev_tx, ev_rx) = channel();
-    a.worker = Some((cmd_tx, ev_rx, Default::default()));
+    let (side_tx, _side_rx) = channel();
+    a.worker = Some((cmd_tx, ev_rx, Default::default(), side_tx));
     (a, cmd_rx, ev_tx)
 }
 
@@ -1309,7 +1310,7 @@ fn backspace_on_an_empty_draft_removes_the_last_image() {
         Vec::new(),
         std::sync::Arc::new(std::sync::atomic::AtomicU16::new(80)),
     );
-    let (tx, rx, _) = spawn_worker(session, dir.join("sessions"));
+    let (tx, rx, _, _) = spawn_worker(session, dir.join("sessions"));
     let image = |name: &str| crate::api::Image { file: format!("{name}.png"), name: name.into(), mime: "image/png".into(), bytes: 2048 };
     tx.send(Cmd::Attach(vec![image("one"), image("two")])).unwrap();
     tx.send(Cmd::Detach).unwrap();
@@ -1346,7 +1347,7 @@ fn a_due_check_in_runs_a_turn_in_the_worker() {
         crate::transport::Script::Ok(crate::transport::text_reply("the copy is 64% done")),
     ])));
     session.check_in_now();
-    let (_tx, rx, _) = spawn_worker(session, dir.join("sessions"));
+    let (_tx, rx, _, _) = spawn_worker(session, dir.join("sessions"));
     let deadline = Instant::now() + Duration::from_secs(10);
     let (mut woke, mut text, mut done) = (None, String::new(), false);
     while !done && Instant::now() < deadline {
@@ -1378,7 +1379,7 @@ fn a_goal_runs_rounds_in_the_worker_until_met() {
         crate::transport::Script::Ok(crate::transport::text_reply("fixed one; one left")),
         crate::transport::Script::Ok(crate::transport::text_reply("all green\nGOAL MET 13 tests OK")),
     ])));
-    let (tx, rx, _) = spawn_worker(session, dir.join("sessions"));
+    let (tx, rx, _, _) = spawn_worker(session, dir.join("sessions"));
     tx.send(Cmd::Goal("all tests pass".into())).unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);
     let (mut rounds, mut end, mut dones) = (Vec::new(), None, 0);
@@ -3793,8 +3794,8 @@ fn a_saved_unread_session_that_is_not_open_gets_a_dot() {
 
 fn worker_for(id: &str) -> Worker {
     let (ctx, _crx) = channel::<Cmd>();
-    let (_etx, erx) = channel::<Ev>();
-    (ctx, erx, std::sync::Arc::new(std::sync::Mutex::new(id.to_string())))
+    let (etx, erx) = channel::<Ev>();
+    (ctx, erx, std::sync::Arc::new(std::sync::Mutex::new(id.to_string())), etx)
 }
 
 #[test]
@@ -6742,7 +6743,7 @@ fn reload_rereads_the_config() {
         Vec::new(),
         std::sync::Arc::new(std::sync::atomic::AtomicU16::new(80)),
     );
-    let (tx, rx, _) = spawn_worker(session, dir.join("sessions"));
+    let (tx, rx, _, _) = spawn_worker(session, dir.join("sessions"));
     std::fs::write(&path, "max_steps = 5\nallow_sudo = true\ntypo = 1\n").unwrap();
     tx.send(Cmd::Reload).unwrap();
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -7109,6 +7110,40 @@ fn a_click_on_the_running_count_opens_the_background_modal() {
     click_row_with(&mut a, &tx, "1 command");
     assert!(open_picker(&a).kind == PickKind::Background, "the running count did not open the Background modal");
     let _ = std::fs::remove_file(log);
+}
+
+#[test]
+fn btw_with_no_question_sends_nothing_and_says_so() {
+    let (tx, rx) = channel();
+    let mut a = colour_app();
+    a.run_command("btw", &tx);
+    assert!(rx.try_recv().is_err(), "/btw with no question sent something");
+    assert!(a.entries.iter().any(|e| e.text.contains("needs a question")), "/btw with no question did not say so");
+}
+
+#[test]
+fn a_btw_answer_shows_in_a_modal_and_joins_no_history() {
+    let (tx, _rx) = channel();
+    let mut a = colour_app();
+    let before = a.entries.len();
+    a.apply(Ev::Side(Ok("it returns the sum".into())));
+    let p = open_picker(&a);
+    assert!(p.kind == PickKind::Help, "the answer did not open in the viewer");
+    assert!(p.items.iter().any(|i| i.label == "it returns the sum"), "the answer is not in the modal");
+    assert_eq!(a.entries.len(), before, "the answer joined the transcript");
+    a.handle_key(Key::Esc, &tx);
+    assert!(a.pending.is_none(), "Esc did not close the answer");
+}
+
+#[test]
+fn a_btw_question_leaves_the_main_turn_running_and_sends_no_command() {
+    let (tx, rx) = channel();
+    let mut a = colour_app();
+    a.status.streaming = true;
+    a.run_command("btw what does this return?", &tx);
+    assert!(a.status.streaming, "/btw stopped the main turn");
+    assert!(rx.try_recv().is_err(), "/btw sent a command to the worker");
+    assert!(a.entries.iter().all(|e| !e.text.contains("what does this return")), "the question joined the transcript");
 }
 
 #[test]
@@ -8944,7 +8979,8 @@ fn goal_app() -> (App, Sender<Cmd>, Receiver<Cmd>) {
     let (mut a, _config) = provider_app();
     let (tx, rx) = channel::<Cmd>();
     let (_ev_tx, ev_rx) = channel::<Ev>();
-    a.worker = Some((tx.clone(), ev_rx, std::sync::Arc::new(std::sync::Mutex::new(String::new()))));
+    let (side_tx, _side_rx) = channel();
+    a.worker = Some((tx.clone(), ev_rx, std::sync::Arc::new(std::sync::Mutex::new(String::new())), side_tx));
     (a, tx, rx)
 }
 
