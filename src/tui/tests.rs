@@ -1,5 +1,5 @@
 use super::*;
-use crate::theme::Slot;
+use crate::theme::{contrast, Slot};
 
 #[test]
 fn mouse_reporting_follows_the_setting() {
@@ -6767,17 +6767,46 @@ fn a_retry_counts_down_and_a_failure_offers_ctrl_r() {
 }
 
 #[test]
-fn a_toast_draws_at_the_top_right_with_its_variant_border() {
+fn a_toast_starts_on_the_second_row_at_the_top_right() {
     let mut a = colour_app();
     a.toast_as("copied 11 characters", ToastVariant::Success);
     let out = a.frame(60, 10);
-    let border = a.palette.paint(Role::Success, "▌");
-    let at = out.find(&border).expect("the success border is not drawn");
-    let head = &out[..at];
-    let cup = head.rfind("\x1b[1;").expect("the toast is not on the first row");
-    let col: usize = head[cup + 4..].split('H').next().unwrap().parse().unwrap();
-    assert!(col > 30, "the toast starts at column {col}, not at the top right");
+    let (row, first, _) = a.toast_rect.expect("the toast is not drawn");
+    assert_eq!(row, 2, "the toast is on row {row}, not the second row");
+    assert!(first > 30, "the toast starts at column {first}, not at the top right");
+    assert!(out.contains(&format!("\x1b[2;{first}H")), "the toast is not placed at row 2, column {first}");
     assert!(strip(&out).contains("copied 11 characters"), "the toast text is not drawn");
+}
+
+#[test]
+fn a_toast_draws_no_left_border_line() {
+    let mut a = colour_app();
+    a.toast_as("copied 11 characters", ToastVariant::Success);
+    a.frame(60, 10);
+    let (paint, _) = a.toast_overlay(60).expect("the toast is not drawn");
+    assert!(!paint.contains('▌'), "the toast still draws a left border line");
+}
+
+#[test]
+fn a_toast_fills_with_its_variant_colour_and_its_text_reads_on_it() {
+    for (variant, slot) in [
+        (ToastVariant::Info, Slot::Accent),
+        (ToastVariant::Success, Slot::Success),
+        (ToastVariant::Warning, Slot::Warning),
+        (ToastVariant::Error, Slot::Error),
+    ] {
+        let mut a = colour_app();
+        a.toast_as("copied 11 characters", variant);
+        let (paint, _) = a.toast_overlay(80).expect("the toast is not drawn");
+        let bg = a.palette.theme.rgb(slot);
+        let [r, g, b] = bg;
+        assert!(paint.contains(&format!("\x1b[48;2;{r};{g};{b}m")), "the {variant:?} toast is not filled with its colour");
+        let fg = if contrast([255; 3], bg) >= contrast([0; 3], bg) { [255; 3] } else { [0; 3] };
+        assert!(contrast(fg, bg) >= 4.5, "the {variant:?} toast text does not read on its fill");
+        let [x, y, z] = fg;
+        assert!(paint.contains(&format!("\x1b[38;2;{x};{y};{z}m")), "the {variant:?} toast text is not in a colour that reads on its fill");
+        assert!(strip(&paint).contains("copied 11 characters"), "the toast text is not drawn");
+    }
 }
 
 #[test]
@@ -6849,8 +6878,8 @@ fn a_failed_setting_save_raises_an_error_toast_with_its_text() {
     let text = toast_text(&a).expect("the failed save raised no toast");
     let out = a.frame(120, 10);
     let _ = std::fs::remove_file(&blocker);
-    let border = a.palette.paint(Role::Error, "▌");
-    assert!(out.contains(&border), "the toast border is not in the error colour");
+    let [r, g, b] = a.palette.theme.rgb(Slot::Error);
+    assert!(out.contains(&format!("\x1b[48;2;{r};{g};{b}m")), "the error toast is not filled with the error colour");
     let start: String = text.chars().take(20).collect();
     assert!(strip(&out).contains(&start), "the error text {text:?} is not drawn");
 }

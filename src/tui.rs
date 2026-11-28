@@ -20,7 +20,7 @@ const MOUSE_ON: &str = "\x1b[?1000h\x1b[?1002h\x1b[?1006h";
 /// How long a toast stays on screen once it is shown.
 const TOAST: Duration = Duration::from_secs(5);
 
-/// The variant of a toast: its left border takes the colour.
+/// The variant of a toast: its background takes the colour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ToastVariant {
     #[default]
@@ -31,13 +31,15 @@ pub enum ToastVariant {
 }
 
 impl ToastVariant {
-    /// The colour role of the toast's left border.
-    fn role(self) -> Role {
+    /// The theme slot of the toast's background. Matches `Palette::paint`'s
+    /// mapping of the roles: info paints the accent.
+    fn slot(self) -> crate::theme::Slot {
+        use crate::theme::Slot;
         match self {
-            ToastVariant::Info => Role::Info,
-            ToastVariant::Success => Role::Success,
-            ToastVariant::Warning => Role::Warning,
-            ToastVariant::Error => Role::Error,
+            ToastVariant::Info => Slot::Accent,
+            ToastVariant::Success => Slot::Success,
+            ToastVariant::Warning => Slot::Warning,
+            ToastVariant::Error => Slot::Error,
         }
     }
 }
@@ -703,6 +705,25 @@ impl Palette {
         } else {
             format!("\x1b[38;5;{fallback}m{text}\x1b[0m")
         }
+    }
+
+    /// A toast's text on its variant's fill: the fill is the slot's colour, and
+    /// the text is white or black, whichever reads better on it. Mono reverses.
+    pub(crate) fn toast_paint(&self, slot: crate::theme::Slot, text: &str) -> String {
+        if !self.on {
+            return self.styled("7", text.to_string());
+        }
+        use crate::theme::{contrast, from_256, to_256};
+        let rgb = self.theme.rgb(slot);
+        // The 256-colour fallback quantises the fill, so the contrast is judged on what shows.
+        let bg = if self.truecolor { rgb } else { from_256(to_256(rgb)) };
+        let fg = if contrast([255; 3], bg) >= contrast([0; 3], bg) { [255; 3] } else { [0; 3] };
+        let fg_seq = if self.truecolor {
+            format!("\x1b[38;2;{};{};{}m", fg[0], fg[1], fg[2])
+        } else {
+            format!("\x1b[38;5;{}m", to_256(fg))
+        };
+        format!("{}{fg_seq}{text}\x1b[0m", self.background(rgb))
     }
 
     /// Text in a theme slot, as an agent's colour names it. Plain with colour off.
@@ -3772,25 +3793,25 @@ impl App {
         due
     }
 
-    /// The overlay for the shown toast at the top right: its paint, and where it sits
-    /// (row, first column, last column, 1-based). Wide at most 60 columns, six short of the screen.
+    /// The overlay for the shown toast at the top right, one row below the top:
+    /// its paint, and where it sits (row, first column, last column, 1-based).
+    /// Wide at most 60 columns, six short of the screen. No border; the whole
+    /// toast is filled with its variant colour.
     fn toast_overlay(&self, cols: usize) -> Option<(String, (usize, usize, usize))> {
         let (text, _) = self.status.toast.as_ref()?;
         let max = 60.min(cols.saturating_sub(6));
         if max < 4 {
             return None;
         }
-        // The border and a space before the text; one space after it, at least.
-        let width = (text.chars().count() + 3).min(max);
-        let inner = width - 2;
-        let body = fit(text, inner - 1);
-        let pad = " ".repeat(inner - body.chars().count());
-        // One column of margin on the right; the row is the first of the screen.
+        // A space before the text and one after it, at least.
+        let width = (text.chars().count() + 2).min(max);
+        let body = fit(text, width - 2);
+        let pad = " ".repeat(width - 1 - body.chars().count());
+        // One column of margin on the right; the row is the second of the screen.
         let last = cols - 1;
         let first = last + 1 - width;
-        let border = self.palette.paint(self.status.toast_variant.role(), "▌");
-        let paint = format!("\x1b[1;{first}H{border}{}{pad}", self.palette.paint(Role::Assistant, &format!(" {body}")));
-        Some((paint, (1, first, last)))
+        let paint = format!("\x1b[2;{first}H{}", self.palette.toast_paint(self.status.toast_variant.slot(), &format!(" {body}{pad}")));
+        Some((paint, (2, first, last)))
     }
 
     /// Keep `text` for Ctrl+V and say how much was copied.
