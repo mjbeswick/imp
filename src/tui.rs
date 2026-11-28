@@ -479,8 +479,6 @@ pub enum Role {
     Success,
     Code,
     Link,
-    /// Caution, such as the reasoning effort in the composer footer.
-    Warning,
 }
 
 pub(crate) struct Palette {
@@ -666,7 +664,6 @@ impl Palette {
             Role::Border => Slot::Border,
             Role::Code => Slot::Code,
             Role::Link => Slot::Link,
-            Role::Warning => Slot::Warning,
         };
         let [r, g, b] = self.theme.rgb(slot);
         let fallback = crate::theme::to_256([r, g, b]);
@@ -8618,9 +8615,9 @@ impl App {
         }
         if let (Some(s), true, None) = (&self.status.suggestion, self.input.is_empty(), &self.pending) {
             let hint = fit(s, cols.saturating_sub(self.prompt_width() + 1));
-            let row = format!("{}\x1b[7m \x1b[0m{}", boxes::indent(), self.palette.paint(Role::Thinking, &hint));
-            let footer = self.footer(cols.saturating_sub(self.prompt_width()));
-            return self.prompt_box(vec![row], footer, cols, self.autocomplete_open());
+            let label = self.palette.paint_slot(self.accent_slot(), &self.prompt_label());
+            let row = format!("{label}\x1b[7m \x1b[0m{}", self.palette.paint(Role::Thinking, &hint));
+            return self.prompt_box(vec![row], cols);
         }
         if let Some(rows) = self.labelled_command(cols, space) {
             return rows;
@@ -8684,7 +8681,7 @@ impl App {
             }
             marks(&mut body, line.len());
             // Every row of the box starts with the indent that keeps the input's column.
-            plain.push(format!("{}{body}", boxes::indent()));
+            plain.push(format!("{}{body}", self.prompt_lead(i)));
         }
         let mut start = plain.len().saturating_sub(budget);
         if caret_row < start {
@@ -8692,27 +8689,16 @@ impl App {
         }
         let end = (start + budget).min(plain.len());
         let input: Vec<String> = plain[start..end].iter().map(|row| self.paint_composer_row(row)).collect();
-        // The footer is inside the box, so the box is the last thing the composer draws.
-        let footer = self.footer(cols.saturating_sub(self.prompt_width()));
-        self.prompt_box(input, footer, cols, self.autocomplete_open())
+        self.prompt_box(input, cols)
     }
 
-    /// The prompt box: the input rows directly under the top edge, a blank row,
-    /// and the footer, drawn by `boxes::draw_box`, which adds the top and bottom
-    /// edges and fills every row with the panel. The footer starts in the input's
-    /// column. The caller passes the footer, built for the box's width.
-    /// `menu` is whether the autocomplete menu is open above the box: its top row is then the divider,
-    /// not the top edge. The box keeps its rows either way.
-    fn prompt_box(&self, input: Vec<String>, footer: String, cols: usize, menu: bool) -> Vec<String> {
-        let mut body = input;
-        body.push(String::new());
-        body.push(format!("{}{footer}", boxes::indent()));
-        boxes::draw_box(&self.palette, &body, cols, menu)
-    }
-
-    /// Whether the autocomplete menu is open: the command or `@` picker, with a match to draw.
-    fn autocomplete_open(&self) -> bool {
-        matches!(&self.pending, Some(Pending::Pick(picker)) if matches!(picker.kind, PickKind::Command | PickKind::Mention) && !picker.matches().is_empty())
+    /// The prompt: a full-width rule in the agent's colour, then the input rows. The rule is the agent's colour
+    /// (red in yolo, green for a shell draft). There is no panel fill and no edge.
+    fn prompt_box(&self, input: Vec<String>, cols: usize) -> Vec<String> {
+        let mut rows = Vec::with_capacity(input.len() + 1);
+        rows.push(self.palette.paint_slot(self.accent_slot(), &"─".repeat(cols)));
+        rows.extend(input);
+        rows
     }
 
     /// The slot of the agent name in the footer. Yolo is the error slot and a shell
@@ -8739,30 +8725,6 @@ impl App {
         boxes::fill_row(&self.palette, painted, cols)
     }
 
-    /// The footer under the input: the agent, the mode, the model and its
-    /// provider, and the effort. A shell draft names the shell in place of the agent.
-    fn footer(&self, cols: usize) -> String {
-        let agent = if self.input.starts_with('!') { "shell".to_string() } else { self.next_agent().to_string() };
-        let agent = capitalise(&agent);
-        let mode = self.cfg.live_permissions().as_str();
-        let model = self.model_label();
-        let provider = format!("{:?}", self.cfg.provider).to_lowercase();
-        let effort = self.cfg.effort.clone().unwrap_or_else(|| "default".into());
-        let plain = format!("{agent} {mode} · {model} {provider} · {effort}");
-        if plain.chars().count() > cols {
-            return self.palette.paint(Role::Thinking, &fit(&plain, cols));
-        }
-        let sep = self.palette.paint(Role::Thinking, " · ");
-        format!(
-            "{} {}{sep}{} {}{sep}{}",
-            self.palette.paint_slot(self.accent_slot(), &agent),
-            self.palette.paint(Role::Assistant, mode),
-            self.palette.paint(Role::Assistant, &model),
-            self.palette.paint(Role::Thinking, &provider),
-            self.palette.paint(Role::Warning, &effort),
-        )
-    }
-
     /// The model the footer names: the served name when it differs, and the
     /// named provider it came from.
     fn model_label(&self) -> String {
@@ -8784,6 +8746,8 @@ impl App {
         // The indent, which is plain: the box draws no bar.
         let cut = row.char_indices().nth(self.prompt_width()).map_or(row.len(), |(i, _)| i);
         let (prefix, fitted) = row.split_at(cut);
+        // The label on the first row is in the agent's colour; the blank columns under it are plain.
+        let prefix = if prefix.trim().is_empty() { prefix.to_string() } else { self.palette.paint_slot(self.accent_slot(), prefix) };
         let fitted = fitted.to_string();
         // A selection that runs on from the row before, or was cut off the
         // front, starts reversed.
@@ -8820,9 +8784,20 @@ impl App {
         colour_slot(self.agent_colour(self.next_agent()))
     }
 
-    /// Columns the box indent takes at the input's left edge: the one padding column.
+    /// The prompt's label: the agent's name, or `shell` for a shell draft, then ` > `.
+    fn prompt_label(&self) -> String {
+        let name = if self.input.starts_with('!') { "shell" } else { self.next_agent() };
+        format!("{name} > ")
+    }
+
+    /// Columns the prompt's label takes at the input's left edge.
     fn prompt_width(&self) -> usize {
-        boxes::PAD
+        self.prompt_label().chars().count()
+    }
+
+    /// The plain lead of input row `i`: the label on the first row, and blank columns under it on the others.
+    fn prompt_lead(&self, i: usize) -> String {
+        if i == 0 { self.prompt_label() } else { " ".repeat(self.prompt_width()) }
     }
 
     /// Attach an image from the system clipboard, if one is there. Says once
@@ -9033,7 +9008,9 @@ impl App {
             Some(p) => format!("{} ({p}%)", compact_tokens(self.status.tokens)),
             None => compact_tokens(self.status.tokens),
         };
-        let mut right = vec![tokens];
+        // The model, the mode, and the effort follow the tokens: the footer's line moved here.
+        let effort = self.cfg.effort.clone().unwrap_or_else(|| "default".into());
+        let mut right = vec![tokens, self.model_label(), self.cfg.live_permissions().as_str().to_string(), effort];
         if self.cfg.provider == crate::providers::Provider::DeepSeek {
             let cost = crate::pricing::cost(
                 &self.cfg.model,
@@ -9201,12 +9178,6 @@ fn fit_path(path: &str, room: usize) -> Option<String> {
         }
     }
     (room >= 8).then(|| tail(last, room))
-}
-
-/// The first letter in upper case: `build` shows as `Build`.
-fn capitalise(name: &str) -> String {
-    let mut chars = name.chars();
-    chars.next().map_or_else(String::new, |first| first.to_uppercase().chain(chars).collect())
 }
 
 /// The draft as drawn rows: byte ranges in `text`, broken at the last space

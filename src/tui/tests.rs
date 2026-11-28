@@ -300,7 +300,7 @@ fn enter_queues_during_a_turn_and_ctrl_q_does_nothing() {
     assert_eq!(a.queued, vec!["also add tests"], "Enter did not queue");
     assert!(a.input.is_empty());
     let shown = strip(&a.frame(60, 10));
-    assert!(shown.contains("\r\n  "), "no accent bar during a turn: {shown:?}");
+    assert!(shown.contains("⋯ also add tests"), "the queued message is not drawn: {shown:?}");
     assert!(!shown.contains('»'), "a queue glyph is drawn: {shown:?}");
     a.input = "draft".into();
     a.cursor = a.input.len();
@@ -750,19 +750,18 @@ fn the_prompt_names_the_agent_and_the_status_line_the_mode() {
     let mut a = app();
     a.agents = vec![("build".into(), String::new())];
     a.agent = "build".into();
-    assert!(strip(&a.frame(60, 10)).contains("  "), "the block has no accent bar");
+    assert!(strip(&a.frame(60, 10)).contains("build > "), "the label names no agent");
     a.agents.push(("plan".into(), String::new()));
     a.input = "x".repeat(70);
     a.cursor = a.input.len();
     let rows: Vec<String> = strip(&a.frame(60, 12)).split("\r\n").map(String::from).collect();
-    let first = rows.iter().position(|r| r.starts_with(&prompt_row("xxx"))).expect("no input row");
-    assert!(rows[first + 1].starts_with(&prompt_row("x")), "the next row is not aligned: {rows:?}");
-    assert!(rows.iter().any(|r| r.starts_with(&prompt_row("Build normal ·"))), "the footer names no agent: {rows:?}");
+    let first = rows.iter().position(|r| r.starts_with("build > xxx")).expect("no input row");
+    assert!(rows[first + 1].starts_with("        x"), "the next row is not aligned under the text: {rows:?}");
     a.agent_next = Some("plan".into());
-    assert!(strip(&a.frame(60, 12)).contains("Plan normal ·"), "the footer names no next agent");
-    assert!(a.status_line(80).ends_with("0 (0%) · $0.00 · ctrl+p commands"), "{}", a.status_line(80));
+    assert!(strip(&a.frame(60, 12)).contains("plan > "), "the label names no next agent");
+    assert!(a.status_line(80).ends_with("0 (0%) · deepseek-flash · normal · default · $0.00 · ctrl+p commands"), "{}", a.status_line(80));
     a.cfg.set_permissions(crate::config::Permissions::Strict);
-    assert!(strip(&a.frame(60, 12)).contains("Plan strict ·"), "the footer does not show the mode");
+    assert!(strip(&a.frame(60, 12)).contains("· strict ·"), "the status row does not show the mode");
     assert!(a.status_line(54).chars().count() <= 54);
 }
 
@@ -1637,16 +1636,16 @@ fn ctrl_n_switches_sessions_and_keeps_drafts() {
     let (tx, _rx) = channel();
     a.handle_key(Key::Ctrl('n'), &tx);
     assert_eq!(a.panes.len(), 1, "one session must not switch");
-    assert!(a.status_line(80).ends_with("0 (0%) · $0.00 · ctrl+p commands"), "{}", a.status_line(80));
+    assert!(a.status_line(80).ends_with("0 (0%) · deepseek-flash · normal · default · $0.00 · ctrl+p commands"), "{}", a.status_line(80));
     a.push(Role::User, "fix the parser");
     a.input = "draft one".into();
     a.cursor = a.input.len();
     a.run_command("new", &tx);
     a.input = "draft two".into();
-    assert!(a.status_line(80).contains("  2/2"), "{}", a.status_line(80));
+    assert!(a.status_line(120).contains("  2/2"), "{}", a.status_line(120));
     a.handle_key(Key::Ctrl('n'), &tx);
     assert_eq!((a.at, a.input.as_str()), (0, "draft one"));
-    assert!(a.status_line(80).contains("  1/2"), "{}", a.status_line(80));
+    assert!(a.status_line(120).contains("  1/2"), "{}", a.status_line(120));
 }
 
 #[test]
@@ -2245,23 +2244,13 @@ fn turns_are_spaced() {
 }
 
 #[test]
-fn a_quiet_screen_has_no_rule() {
-    let mut a = app();
-    a.push(Role::User, "first");
-    let frame = strip(&a.frame(80, 24));
-    assert!(!frame.contains("────"), "a bare rule: {frame:?}");
-    let short = strip(&a.frame(80, 7));
-    assert!(!short.contains("────"), "a rule on a 7-row screen: {short:?}");
-}
-
-#[test]
-fn yolo_draws_no_rule_and_names_the_mode_in_the_footer() {
+fn yolo_draws_the_rule_in_the_error_colour_and_names_the_mode() {
     let mut a = app();
     a.cfg.set_permissions(crate::config::Permissions::Yolo);
     a.push(Role::User, "first");
     let frame = strip(&a.frame(80, 24));
-    assert!(!frame.contains("────"), "a rule in yolo: {frame:?}");
-    assert!(frame.contains("Default yolo ·"), "the footer does not show yolo: {frame:?}");
+    assert!(frame.contains(&"─".repeat(80)), "no rule in yolo: {frame:?}");
+    assert!(frame.contains("· yolo ·"), "the status row does not show yolo: {frame:?}");
 }
 
 #[test]
@@ -2269,7 +2258,7 @@ fn an_empty_transcript_shows_a_welcome_row() {
     let mut a = app();
     let frame = strip(&a.frame(120, 24));
     let status = frame.lines().last().unwrap_or("");
-    assert!(status.ends_with("0 (0%) · $0.00 · ctrl+p commands"), "{frame:?}");
+    assert!(status.ends_with("0 (0%) · deepseek-flash · normal · default · $0.00 · ctrl+p commands"), "{frame:?}");
     assert!(!frame.contains("/ for commands"), "the slash hint is drawn: {frame:?}");
     assert_eq!(frame.matches(tilde(&a.root).as_str()).count(), 1, "{frame:?}");
     a.push(Role::User, "hello");
@@ -2285,10 +2274,10 @@ fn an_empty_transcript_shows_a_welcome_row() {
 fn the_status_line_starts_with_the_directory_when_it_fits() {
     let a = app();
     let root = tilde(&a.root);
-    let wide = a.status_line(100);
+    let wide = a.status_line(130);
     assert!(wide.starts_with(&format!("{root}  ")), "{wide}");
-    assert_eq!(wide.chars().count(), 100, "{wide}");
-    assert!(wide.ends_with("0 (0%) · $0.00 · ctrl+p commands"), "{wide}");
+    assert_eq!(wide.chars().count(), 130, "{wide}");
+    assert!(wide.ends_with("0 (0%) · deepseek-flash · normal · default · $0.00 · ctrl+p commands"), "{wide}");
     // Too narrow for the directory: the figures keep their order from the first.
     let narrow = a.status_line(30);
     assert!(narrow.starts_with("0 (0%)"), "{narrow}");
@@ -2300,30 +2289,31 @@ fn the_status_line_shortens_a_long_directory() {
     a.agents.clear();
     let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap());
     a.root = home.join("Projects/imp/src/providers");
-    let left = "0 (0%) · $0.00 · ctrl+p commands";
+    let left = "0 (0%) · deepseek-flash · normal · default · $0.00 · ctrl+p commands";
     let at = |a: &App, cols: usize| {
         let line = a.status_line(cols);
         assert!(line.ends_with(left) && line.chars().count() <= cols, "{line}");
         line
     };
     // The directory is at the left and shortens as it narrows, while the figures stay whole.
-    assert!(at(&a, 100).starts_with("~/Projects/imp/src/providers  "));
-    assert!(at(&a, 60).starts_with("~/P/i/src/providers  "), "{}", a.status_line(60));
-    assert!(at(&a, 50).starts_with("…/providers  "), "{}", a.status_line(50));
+    assert!(at(&a, 130).starts_with("~/Projects/imp/src/providers  "));
+    assert!(at(&a, 100).starts_with("~/Projects/imp/src/providers  "), "{}", a.status_line(100));
+    assert!(at(&a, 85).starts_with("…/providers  "), "{}", a.status_line(85));
     // Too narrow for any form of the directory, it is left out and the figures stay.
-    assert_eq!(at(&a, 40).trim_start(), left, "the directory is dropped before the figures");
+    assert_eq!(at(&a, 70).trim_start(), left, "the directory is dropped before the figures");
 }
 
 #[test]
 fn a_waiting_prompt_draws_no_rule() {
     let mut a = colour_app();
     let (tx, _rx) = channel();
-    let idle = a.frame(80, 20);
     a.run_command("rename", &tx);
     let asking = a.frame(80, 20);
-    assert!(!strip(&asking).contains("────"), "a rule above the prompt: {asking:?}");
-    assert!(!strip(&idle).contains("────"), "{idle:?}");
     assert!(strip(&asking).contains("▌ new title: "), "{asking:?}");
+    // The rename prompt takes the composer's place, so no rule is drawn above it.
+    let rows: Vec<String> = strip(&asking).split("\r\n").map(str::to_string).collect();
+    let at = rows.iter().position(|r| r.contains("▌ new title: ")).expect("no rename row");
+    assert!(!rows[at - 1].starts_with('─'), "a rule above the prompt: {rows:?}");
 
     let mut plain = app();
     plain.run_command("rename", &tx);
@@ -2333,25 +2323,25 @@ fn a_waiting_prompt_draws_no_rule() {
 }
 
 #[test]
-fn yolo_paints_the_footer_name_in_the_error_colour() {
+fn yolo_paints_the_label_in_the_error_colour() {
     let mut a = colour_app();
     let (tx, _rx) = channel();
-    let error = a.palette.paint(Role::Error, "Default");
+    let error = a.palette.paint_slot(Slot::Error, "default > ");
     let normal = a.frame(80, 20);
     assert!(!normal.contains(&error), "{normal:?}");
     a.run_command("mode yolo", &tx);
     let yolo = a.frame(80, 20);
-    assert!(yolo.contains(&error), "footer name: {yolo:?}");
+    assert!(yolo.contains(&error), "label: {yolo:?}");
     a.run_command("mode normal", &tx);
     assert!(!a.frame(80, 20).contains(&error), "yolo colour stayed");
 
     let mut plain = app();
     plain.agents.clear();
     plain.cfg.set_permissions(crate::config::Permissions::Yolo);
-    // Only the footer names it; no colour appears.
+    // Only the text names it; no colour appears.
     let after = plain.frame(80, 20);
     assert!(!after.contains("38;"), "colour with colour off");
-    assert!(strip(&after).contains("Default yolo ·"), "{after:?}");
+    assert!(strip(&after).contains("· yolo ·"), "{after:?}");
 }
 
 #[test]
@@ -2889,15 +2879,10 @@ fn composer_rows_fit_the_terminal() {
         let visible = strip(line);
         assert!(visible.chars().count() <= 40, "{visible:?}");
     }
-    assert!(
-        !out.lines().filter(|l| l.contains('x') || l.contains('y')).any(|l| l.contains('…')),
-        "a wrapped row was cut instead of wrapped"
-    );
-    let draft_x = out.lines().filter(|line| {
-        let line = strip(line);
-        line.starts_with(&prompt_row("x"))
-    }).map(|line| line.matches('x').count()).sum::<usize>();
-    assert_eq!(draft_x, 90, "the draft lost characters");
+    assert!(!out.lines().filter(|l| l.contains('x') || l.contains('y')).any(|l| l.contains('…')), "a wrapped row was cut instead of wrapped");
+    // The draft scrolls to the caret on a short screen, so not every row is drawn. No drawn row is wider than
+    // the wrap width: forty columns less the label `default > ` (10) and one column of right margin.
+    assert!(out.lines().all(|line| strip(line).matches('x').count() <= 29), "a row is wider than the wrap width: {out:?}");
 }
 
 #[test]
@@ -2930,17 +2915,13 @@ fn a_wide_draft_is_drawn_across_rows() {
     let mut a = app();
     a.input = "word ".repeat(24);
     a.cursor = a.input.len();
+    let label = a.prompt_label();
     let out = strip(&a.frame(54, 12));
     let lines: Vec<&str> = out.lines().map(|l| l.trim_end_matches('\r')).collect();
-    assert!(
-        lines.iter().all(|l| l.chars().count() <= 54),
-        "a row is wider than the terminal: {out:?}"
-    );
-    assert!(out.contains(&prompt_row("word word")), "the first row lost its bar: {out:?}");
-    assert!(
-        lines.iter().any(|l| l.starts_with(&prompt_row("word"))),
-        "no continuation row: {out:?}"
-    );
+    assert!(lines.iter().all(|l| l.chars().count() <= 54), "a row is wider than the terminal: {out:?}");
+    assert!(out.contains(&format!("{label}word word")), "the first row lost its label: {out:?}");
+    let lead = " ".repeat(label.chars().count());
+    assert!(lines.iter().any(|l| l.starts_with(&format!("{lead}word"))), "no continuation row: {out:?}");
     assert!(out.matches("word").count() >= 20, "the draft lost words: {out:?}");
 }
 
@@ -3312,7 +3293,6 @@ fn status_reports_tokens_and_cost() {
     let shown = if cost < 0.1 { format!("${cost:.3}") } else { format!("${cost:.2}") };
     assert!(line.contains(&shown), "{line}");
     assert!(!line.contains("cache"), "{line}");
-    assert!(!line.contains("normal"), "{line}");
 }
 
 #[test]
@@ -3361,7 +3341,7 @@ fn an_unknown_model_shows_tokens_but_no_cost() {
     a.status.miss = 10;
     a.status.output = 5;
     let line = a.status_line(120);
-    assert!(line.contains("100 (0%) · ctrl+p"), "{line}");
+    assert!(line.contains("100 (0%) · gpt-4.1-mini · normal · default · ctrl+p"), "{line}");
     assert!(!line.contains('$'), "{line}");
 }
 
@@ -3370,7 +3350,7 @@ fn status_shows_the_served_model_when_it_differs() {
     let mut a = app();
     a.status.served = "deepseek-flash-2026-11".into();
     let frame = strip(&a.frame(120, 20));
-    assert!(frame.contains("deepseek-flash (deepseek-flash-2026-11) deepseek"), "{frame}");
+    assert!(frame.contains("deepseek-flash (deepseek-flash-2026-11) · normal"), "{frame}");
     a.status.served = "deepseek-flash".into();
     assert!(!strip(&a.frame(120, 20)).contains("deepseek-flash ("), "{frame}");
 }
@@ -6497,9 +6477,8 @@ fn a_shell_draft_names_the_shell_in_the_footer() {
     let mut a = app();
     a.input = "!ls".into();
     a.cursor = 3;
-    let out = a.frame(60, 12);
-    assert!(out.contains(&prompt_row("ls")), "the input lost its left edge: {out:?}");
-    assert!(out.contains("Shell normal ·"), "the footer names no shell: {out:?}");
+    let out = strip(&a.frame(60, 12));
+    assert!(out.contains("shell > ls"), "the input names no shell: {out:?}");
     assert!(out.contains("shell · local"), "no shell status: {out:?}");
 }
 
@@ -7208,10 +7187,10 @@ fn esc_closes_the_form_and_keeps_the_values() {
 fn the_status_line_names_auto_and_not_normal() {
     let mut a = app();
     a.cfg.set_permissions(crate::config::Permissions::Auto);
-    assert!(a.status_line(100).ends_with("0 (0%) · $0.00 · ctrl+p commands"), "{}", a.status_line(100));
-    assert!(strip(&a.frame(100, 20)).contains("Default auto ·"), "the footer does not show auto");
+    assert!(a.status_line(100).ends_with("0 (0%) · deepseek-flash · auto · default · $0.00 · ctrl+p commands"), "{}", a.status_line(100));
+    assert!(strip(&a.frame(100, 20)).contains("· auto ·"), "the status row does not show auto");
     a.cfg.set_permissions(crate::config::Permissions::Normal);
-    assert!(!strip(&a.frame(100, 20)).contains("auto ·"), "auto stayed in the footer");
+    assert!(a.status_line(120).contains("deepseek-flash · normal · default"), "the mode is not in the status bar");
 }
 
 fn open_question_with_queue(a: &mut App, queued: &[&str]) -> Receiver<Option<Vec<String>>> {
@@ -8878,88 +8857,9 @@ fn a_title_filter_with_no_hits_offers_a_text_search() {
 // Composer style: the block, its footer, the status bar, the running row,
 // Ctrl+P, and the command menu.
 
-#[test]
-fn the_composer_is_a_full_width_panel_with_edges_and_no_glyph() {
-    let mut a = colour_app();
-    a.agent = "build".into();
-    a.input = "hello".into();
-    a.cursor = 5;
-    let frame = a.frame(80, 14);
-    let rows: Vec<&str> = frame.split("\r\n").collect();
-    let at = rows.iter().position(|r| strip(r).starts_with(&prompt_row("hello"))).expect("no thin bar row");
-    assert!(rows[at].contains(&a.palette.panel_bg()), "no panel fill on the input row: {:?}", rows[at]);
-    assert_eq!(strip(rows[at - 1]).trim_end(), "▄".repeat(80), "no top edge above the input: {frame:?}");
-    assert_eq!(strip(rows[at + 1]).trim(), "", "no blank row below the input: {frame:?}");
-    assert!(!strip(&frame).contains("> "), "a prompt glyph is drawn: {frame:?}");
-}
-
-#[test]
-fn the_composer_fill_is_the_theme_panel_in_every_theme() {
-    let sum = |c: [u8; 3]| c.iter().map(|&v| v as u32).sum::<u32>();
-    for t in crate::theme::THEMES.iter().filter(|t| t.name != "mono") {
-        let mut a = colour_app();
-        a.palette = a.palette.with_theme(t);
-        a.agent = "build".into();
-        a.input = "hello".into();
-        a.cursor = 5;
-        let frame = a.frame(80, 14);
-        let rows: Vec<&str> = frame.split("\r\n").collect();
-        let at = rows.iter().position(|r| strip(r).starts_with(&prompt_row("hello"))).expect("no input row");
-        let [r, g, b] = t.panel();
-        let fill = format!("\x1b[48;2;{r};{g};{b}m");
-        assert!(rows[at].contains(&fill), "{}: the composer is not the theme panel: {:?}", t.name, rows[at]);
-        // The fill is a shade of the window it sits on, not a fixed grey.
-        let window = sum(t.rgb(crate::theme::Slot::Background));
-        assert_eq!(sum(t.panel()) > window, !t.is_light(), "{}: the composer fill is not a shade of its window", t.name);
-    }
-}
-
 /// The cells a frame row covers: its visible text, with the fill's padding.
 fn visible_cells(row: &str) -> usize {
     strip(row).trim_end_matches('\r').chars().count()
-}
-
-#[test]
-fn every_box_row_is_filled_across_the_full_width() {
-    let mut a = colour_app();
-    a.agent = "build".into();
-    a.input = "hello".into();
-    a.cursor = 5;
-    let frame = a.frame(80, 14);
-    let rows: Vec<&str> = frame.split("\r\n").collect();
-    let at = rows.iter().position(|r| strip(r).starts_with(&prompt_row("hello"))).expect("no text row");
-    let fill = a.palette.panel_bg();
-    assert!(!fill.is_empty(), "colour is off in this test");
-    // The box is input, blank, footer, with its top edge above: each body row is filled to the right edge.
-    // The top edge has no fill: its upper half is the terminal's own background, so only its width is checked.
-    assert_eq!(visible_cells(rows[at - 1]), 80, "the top edge does not reach the right edge: {:?}", strip(rows[at - 1]));
-    for row in at..=at + 2 {
-        assert!(rows[row].contains(&fill), "row {row} has no panel fill: {:?}", rows[row]);
-        assert_eq!(visible_cells(rows[row]), 80, "row {row} does not reach the right edge: {:?}", strip(rows[row]));
-    }
-}
-
-#[test]
-fn the_footer_row_is_filled_across_the_full_width_at_100_by_30() {
-    // The user's footer shape: a longer model name, in a 100 by 30 terminal.
-    let mut a = colour_app();
-    a.agent = "build".into();
-    a.cfg.model = "local-model".into();
-    a.input = "hello there".into();
-    a.cursor = a.input.len();
-    let frame = a.frame(100, 30);
-    let rows: Vec<&str> = frame.split("\r\n").collect();
-    let at = rows.iter().position(|r| strip(r).starts_with(&prompt_row("hello there"))).expect("no input row");
-    let footer = rows.iter().position(|r| strip(r).contains("Build normal")).expect("no footer row");
-    assert_eq!(footer, at + 2, "the footer is not the box's last row: {frame:?}");
-    assert!(strip(rows[footer]).contains("local-model"), "the footer names the long model: {:?}", strip(rows[footer]));
-    let fill = a.palette.panel_bg();
-    // The top edge has no fill, so only its width is checked; the body and footer rows keep the panel fill.
-    assert_eq!(visible_cells(rows[at - 1]), 100, "the top edge is not filled to the right edge: {:?}", strip(rows[at - 1]));
-    for row in at..=footer {
-        assert!(rows[row].contains(&fill), "row {row} has no panel fill: {:?}", rows[row]);
-        assert_eq!(visible_cells(rows[row]), 100, "row {row} is not filled to the right edge: {:?}", strip(rows[row]));
-    }
 }
 
 /// The prompt box's rows after a draw at `cols`, with the input row and the footer row's indices.
@@ -8973,12 +8873,6 @@ fn box_frame(cols: usize) -> (Vec<String>, usize, usize) {
     let input = rows.iter().position(|r| strip(r).starts_with(&prompt_row("hello"))).expect("no input row");
     let footer = rows.iter().position(|r| strip(r).starts_with(&prompt_row("Build"))).expect("no footer row");
     (rows, input, footer)
-}
-
-#[test]
-fn the_box_top_edge_is_a_full_row_of_lower_half_block_glyphs() {
-    let (rows, input, _) = box_frame(80);
-    assert_eq!(strip(&rows[input - 1]), "▄".repeat(80), "the top edge is not a full row of ▄: {:?}", strip(&rows[input - 1]));
 }
 
 #[test]
@@ -9017,56 +8911,6 @@ fn menu_box_frame(cols: usize, menu: bool) -> (App, Vec<String>, usize) {
 }
 
 #[test]
-fn the_box_top_row_is_a_divider_while_the_menu_is_open() {
-    let (a, rows, input) = menu_box_frame(80, true);
-    assert_eq!(strip(&rows[input - 1]), "─".repeat(80), "the top row is not a full row of ─: {:?}", strip(&rows[input - 1]));
-    assert!(!rows[input - 1].contains('▄') && !rows[input - 1].contains('│'), "the top row still draws an edge or a centre line: {:?}", rows[input - 1]);
-    // The glyph is in the window background colour, the theme's window slot, on the panel background.
-    let [r, g, b] = a.palette.theme.rgb(crate::theme::Slot::Background);
-    assert!(rows[input - 1].starts_with(&format!("{}\x1b[38;2;{r};{g};{b}m─", a.palette.panel_bg())), "the divider is not the window colour on the panel: {:?}", rows[input - 1]);
-}
-
-#[test]
-fn the_box_top_row_returns_to_the_top_edge_when_the_menu_closes() {
-    let (a, rows, input) = menu_box_frame(80, false);
-    assert_eq!(strip(&rows[input - 1]), "▄".repeat(80), "the top row is not the ▄ edge with the menu closed: {:?}", strip(&rows[input - 1]));
-    let [pr, pg, pb] = a.palette.panel_rgb();
-    assert!(rows[input - 1].starts_with(&format!("\x1b[38;2;{pr};{pg};{pb}m▄")), "the top edge is not the panel colour: {:?}", rows[input - 1]);
-}
-
-#[test]
-fn the_box_keeps_its_height_and_its_rows_below_the_top_row_with_the_menu_open_or_closed() {
-    let (_, open, input_open) = menu_box_frame(80, true);
-    let (_, closed, input_closed) = menu_box_frame(80, false);
-    assert_eq!(input_open, input_closed, "the input row moved when the menu closed");
-    // The box is the input, a blank row, the footer, and the bottom edge. The menu's own rows
-    // follow the status row in the frame, so only the box's four rows are compared.
-    let box_rows = |rows: &[String], input: usize| rows[input..input + 4].to_vec();
-    assert_eq!(strip(&closed[input_closed + 3]), "▀".repeat(80), "the box is not four rows with the menu closed");
-    assert_eq!(strip(&open[input_open + 3]), "▀".repeat(80), "the box is not four rows with the menu open");
-    assert_eq!(box_rows(&open, input_open), box_rows(&closed, input_closed), "the rows below the top row changed when the menu closed");
-}
-
-#[test]
-fn the_box_divider_spans_the_full_width_at_a_narrow_width() {
-    let (_, rows, input) = menu_box_frame(20, true);
-    assert_eq!(strip(&rows[input - 1]), "─".repeat(20), "the divider is not 20 cells: {:?}", strip(&rows[input - 1]));
-}
-
-#[test]
-fn the_box_divider_is_plain_glyphs_with_colour_off() {
-    let (tx, _rx) = channel();
-    let mut a = colour_app();
-    a.palette.on = false;
-    a.agent = "build".into();
-    type_keys(&mut a, &tx, "/");
-    let frame = a.frame(80, 14);
-    let rows: Vec<String> = frame.split("\r\n").map(str::to_string).collect();
-    let input = rows.iter().position(|r| strip(r).starts_with(&prompt_row("/"))).expect("no input row");
-    assert_eq!(rows[input - 1], "─".repeat(80), "the divider has codes with colour off: {:?}", rows[input - 1]);
-}
-
-#[test]
 fn the_autocomplete_has_a_half_cell_top_edge_above_its_first_row() {
     let (tx, _rx) = channel();
     let mut a = colour_app();
@@ -9089,65 +8933,6 @@ fn the_autocomplete_draws_no_side_lines_under_its_top_edge() {
     a.frame(80, 20);
     let (out, _, _, _) = a.overlay(80, 20).expect("command menu");
     assert!(!overlay_rows(&out).iter().any(|r| r.contains('│')), "a side line is drawn: {out:?}");
-}
-
-#[test]
-fn the_box_bottom_edge_is_directly_below_the_footer_and_above_the_status_row() {
-    let (rows, _, footer) = box_frame(80);
-    assert_eq!(strip(&rows[footer + 1]), "▀".repeat(80), "the bottom edge is not a full row of ▀: {:?}", strip(&rows[footer + 1]));
-    assert!(strip(&rows[footer + 2]).contains("ctrl+p commands"), "the status row does not follow the bottom edge: {:?}", strip(&rows[footer + 2]));
-}
-
-#[test]
-fn the_top_edge_has_the_panel_as_its_glyph_colour_and_the_terminal_background_behind_it() {
-    let mut a = colour_app();
-    a.palette.truecolor = true;
-    a.agent = "build".into();
-    a.input = "hello".into();
-    a.cursor = 5;
-    let frame = a.frame(80, 14);
-    let rows: Vec<String> = frame.split("\r\n").map(str::to_string).collect();
-    let input = rows.iter().position(|r| strip(r).starts_with(&prompt_row("hello"))).expect("no input row");
-    let [pr, pg, pb] = a.palette.panel_rgb();
-    // The panel is the glyph's foreground (the lower half) and no background is set, so the upper half is the terminal's own.
-    let want = format!("\x1b[38;2;{pr};{pg};{pb}m▄");
-    assert!(rows[input - 1].starts_with(&want), "the top edge is not the panel colour on the terminal background: {:?}", rows[input - 1]);
-    assert!(!rows[input - 1].contains("\x1b[48;"), "the top edge sets a background colour: {:?}", rows[input - 1]);
-}
-
-#[test]
-fn the_bottom_edge_has_the_panel_as_its_glyph_and_no_fill_behind_it() {
-    let mut a = colour_app();
-    a.palette.truecolor = true;
-    a.agent = "build".into();
-    a.input = "hello".into();
-    a.cursor = 5;
-    let frame = a.frame(80, 14);
-    let rows: Vec<String> = frame.split("\r\n").map(str::to_string).collect();
-    let footer = rows.iter().position(|r| strip(r).starts_with(&prompt_row("Build"))).expect("no footer row");
-    let [pr, pg, pb] = a.palette.panel_rgb();
-    let bottom = &rows[footer + 1];
-    assert!(bottom.starts_with(&format!("\x1b[38;2;{pr};{pg};{pb}m▀")), "the bottom edge is not in the panel colour: {bottom:?}");
-    assert!(!bottom.contains("\x1b[48;"), "the bottom edge is filled behind the glyph: {bottom:?}");
-}
-
-#[test]
-fn a_narrow_box_still_draws_full_width_edges_and_full_width_rows() {
-    let (rows, input, footer) = box_frame(12);
-    assert_eq!(strip(&rows[input - 1]), "▄".repeat(12), "the narrow top edge is short: {:?}", strip(&rows[input - 1]));
-    assert_eq!(strip(&rows[footer + 1]), "▀".repeat(12), "the narrow bottom edge is short: {:?}", strip(&rows[footer + 1]));
-    for row in input - 1..=footer {
-        assert_eq!(strip(&rows[row]).chars().count(), 12, "box row {row} is not 12 cells wide: {:?}", strip(&rows[row]));
-    }
-}
-
-#[test]
-fn the_box_rows_have_no_left_bar_and_the_input_keeps_its_column() {
-    let (rows, input, footer) = box_frame(80);
-    for row in input - 1..=footer {
-        assert!(!strip(&rows[row]).contains('┃'), "box row {row} keeps the heavy bar: {:?}", strip(&rows[row]));
-    }
-    assert!(strip(&rows[input]).starts_with(&prompt_row("hello")), "the input moved off its column: {:?}", strip(&rows[input]));
 }
 
 #[test]
@@ -9198,78 +8983,7 @@ fn draw_box_returns_the_same_rows_for_the_same_input() {
 }
 
 #[test]
-fn the_box_rows_keep_the_input_column_and_draw_no_bar_glyph() {
-    let mut a = colour_app();
-    a.agent = "build".into();
-    a.input = "hello".into();
-    a.cursor = 5;
-    let frame = a.frame(80, 14);
-    let rows: Vec<String> = frame.split("\r\n").map(strip).collect();
-    let at = rows.iter().position(|r| r.starts_with(&prompt_row("hello"))).expect("no input row with the heavy bar");
-    // The input, the blank row below it, and the footer.
-    for row in at..=at + 2 {
-        let plain = &rows[row];
-        assert!(plain.starts_with(&prompt_row("")), "row {row} is not indented to the input column: {plain:?}");
-        assert!(!plain.starts_with('▏') && !plain.starts_with('│'), "row {row} keeps an old glyph: {plain:?}");
-    }
-    // The input starts in the padding column, the one column the box indents by.
-    assert_eq!(rows[at].chars().position(|c| c == 'h'), Some(crate::tui::boxes::PAD), "the input moved: {:?}", rows[at]);
-}
-
-#[test]
-fn the_status_row_follows_the_bottom_edge_under_the_box() {
-    let mut a = colour_app();
-    a.agent = "build".into();
-    a.input = "hello".into();
-    a.cursor = 5;
-    let frame = a.frame(80, 14);
-    let rows: Vec<&str> = frame.split("\r\n").collect();
-    let at = rows.iter().position(|r| strip(r).starts_with(&prompt_row("hello"))).expect("no text row");
-    assert!(strip(rows[at + 2]).starts_with(&prompt_row("Build normal")), "the footer is not inside the box: {frame:?}");
-    assert!(strip(rows[at + 3]).starts_with('▀'), "the bottom edge is not under the footer: {:?}", strip(rows[at + 3]));
-    assert!(strip(rows[at + 4]).contains("ctrl+p commands"), "the status row does not follow the bottom edge: {:?}", strip(rows[at + 4]));
-}
-
-#[test]
-fn the_input_row_follows_the_top_edge_directly() {
-    let mut a = colour_app();
-    a.agent = "build".into();
-    a.input = "hello".into();
-    a.cursor = 5;
-    let frame = a.frame(80, 14);
-    let rows: Vec<&str> = frame.split("\r\n").collect();
-    let at = rows.iter().position(|r| strip(r).starts_with(&prompt_row("hello"))).expect("no input row");
-    assert_eq!(strip(rows[at - 1]).trim_end(), "▄".repeat(80), "the input is not directly under the top edge: {frame:?}");
-}
-
-#[test]
-fn one_blank_row_sits_between_the_input_and_the_footer() {
-    let mut a = colour_app();
-    a.agent = "build".into();
-    a.input = "hello".into();
-    a.cursor = 5;
-    let frame = a.frame(80, 14);
-    let rows: Vec<&str> = frame.split("\r\n").collect();
-    let at = rows.iter().position(|r| strip(r).starts_with(&prompt_row("hello"))).expect("no input row");
-    assert_eq!(strip(rows[at + 1]).trim(), "", "the blank row below the input is missing: {frame:?}");
-    assert!(strip(rows[at + 2]).starts_with(&prompt_row("Build normal")), "the footer does not follow one blank row: {frame:?}");
-    assert!(strip(rows[at + 3]).starts_with('▀'), "the bottom edge does not follow the footer: {frame:?}");
-}
-
-#[test]
-fn the_composer_bar_stays_on_the_box_rows_of_a_two_line_draft() {
-    let mut a = colour_app();
-    a.input = "line one\nline two".into();
-    a.cursor = a.input.len();
-    let frame = a.frame(40, 14);
-    let rows: Vec<&str> = frame.split("\r\n").collect();
-    let two = rows.iter().position(|r| strip(r).starts_with(&prompt_row("line two"))).expect("no second text row");
-    assert_eq!(strip(rows[two + 1]).trim(), "", "the blank row below the input is missing: {frame:?}");
-    assert_eq!(visible_cells(rows[two + 1]), 40, "the blank row is not filled to the edge: {frame:?}");
-    assert!(strip(rows[two + 4]).contains("ctrl+p commands"), "the status row does not follow the bottom edge: {frame:?}");
-}
-#[test]
-fn switching_agents_changes_the_footer_name_to_the_next_agents_colour() {
+fn switching_agents_changes_the_label_to_the_next_agents_colour() {
     let mut a = colour_app();
     a.agents.push(("explore".into(), "explore profile".into()));
     a.agent = "build".into();
@@ -9278,9 +8992,9 @@ fn switching_agents_changes_the_footer_name_to_the_next_agents_colour() {
     a.cursor = 5;
     let frame = a.frame(60, 14);
     let rows: Vec<&str> = frame.split("\r\n").collect();
-    let at = rows.iter().position(|r| strip(r).starts_with(&prompt_row("hello"))).expect("no text row");
-    // explore's colour is the hash of its name: success. The footer names it in the same colour.
-    assert!(rows[at + 2].contains(&a.palette.paint_slot(Slot::Success, "Explore")), "the footer name did not switch: {:?}", rows[at + 2]);
+    let at = rows.iter().position(|r| strip(r).starts_with("explore > hello")).expect("no input row");
+    // explore's colour is the hash of its name: success. The label names it in the same colour.
+    assert!(rows[at].contains(&a.palette.paint_slot(Slot::Success, "explore > ")), "the label did not switch: {:?}", rows[at]);
 }
 
 #[test]
@@ -9311,10 +9025,10 @@ fn a_shell_draft_names_the_shell_in_success_whichever_agent_is_active() {
     let mut a = tool_build_app("!ls");
     let frame = a.frame(60, 14);
     let rows: Vec<&str> = frame.split("\r\n").collect();
-    let at = rows.iter().position(|r| strip(r).starts_with(&prompt_row("ls"))).expect("no shell row");
-    // The footer names the shell in success, not the agent's tool colour.
-    assert!(rows[at + 2].contains(&a.palette.paint_slot(Slot::Success, "Shell")), "the footer is not success: {:?}", rows[at + 2]);
-    assert!(!rows[at + 2].contains(&a.palette.paint_slot(Slot::Tool, "Build")), "the footer kept the agent colour: {:?}", rows[at + 2]);
+    let at = rows.iter().position(|r| strip(r).starts_with("shell > ls")).expect("no shell row");
+    // The label names the shell in the shell colour, not the agent's tool colour.
+    assert!(rows[at].contains(&a.palette.paint_slot(shell_slot(), "shell > ")), "the label is not the shell colour: {:?}", rows[at]);
+    assert!(!rows[at].contains(&a.palette.paint_slot(Slot::Tool, "build > ")), "the label kept the agent colour: {:?}", rows[at]);
 }
 
 #[test]
@@ -9323,10 +9037,10 @@ fn yolo_uses_the_error_colour_whichever_agent_is_active() {
     a.cfg.set_permissions(crate::config::Permissions::Yolo);
     let frame = a.frame(60, 14);
     let rows: Vec<&str> = frame.split("\r\n").collect();
-    let at = rows.iter().position(|r| strip(r).starts_with(&prompt_row("hello"))).expect("no yolo row");
-    // The footer names the agent in the error colour, not its own.
-    assert!(rows[at + 2].contains(&a.palette.paint_slot(Slot::Error, "Build")), "the yolo footer is not error: {:?}", rows[at + 2]);
-    assert!(!rows[at + 2].contains(&a.palette.paint_slot(Slot::Tool, "Build")), "the yolo footer kept the agent colour: {:?}", rows[at + 2]);
+    let at = rows.iter().position(|r| strip(r).starts_with("build > hello")).expect("no yolo row");
+    // The label names the agent in the error colour, not its own.
+    assert!(rows[at].contains(&a.palette.paint_slot(Slot::Error, "build > ")), "the yolo label is not error: {:?}", rows[at]);
+    assert!(!rows[at].contains(&a.palette.paint_slot(Slot::Tool, "build > ")), "the yolo label kept the agent colour: {:?}", rows[at]);
 }
 
 #[test]
@@ -9335,45 +9049,73 @@ fn yolo_wins_over_a_shell_draft() {
     a.cfg.set_permissions(crate::config::Permissions::Yolo);
     let frame = a.frame(60, 14);
     let rows: Vec<&str> = frame.split("\r\n").collect();
-    let at = rows.iter().position(|r| strip(r).starts_with(&prompt_row("ls"))).expect("no shell row");
-    assert!(rows[at + 2].contains(&a.palette.paint_slot(Slot::Error, "Shell")), "yolo did not win over the shell draft: {:?}", rows[at + 2]);
+    let at = rows.iter().position(|r| strip(r).starts_with("shell > ls")).expect("no shell row");
+    assert!(rows[at].contains(&a.palette.paint_slot(Slot::Error, "shell > ")), "yolo did not win over the shell draft: {:?}", rows[at]);
 }
 
 #[test]
-fn normal_mode_keeps_the_agent_colour_on_the_footer_name() {
+fn normal_mode_keeps_the_agent_colour_on_the_label() {
     let mut a = tool_build_app("hello");
     let frame = a.frame(60, 14);
     let rows: Vec<&str> = frame.split("\r\n").collect();
-    let at = rows.iter().position(|r| strip(r).starts_with(&prompt_row("hello"))).expect("no text row");
-    assert!(rows[at + 2].contains(&a.palette.paint_slot(Slot::Tool, "Build")), "the footer name is not the agent colour: {:?}", rows[at + 2]);
+    let at = rows.iter().position(|r| strip(r).starts_with("build > hello")).expect("no input row");
+    assert!(rows[at].contains(&a.palette.paint_slot(Slot::Tool, "build > ")), "the label is not the agent colour: {:?}", rows[at]);
 }
 
 #[test]
-fn the_footer_names_the_agent_mode_model_provider_and_effort() {
+fn the_prompt_is_a_full_width_rule_in_the_agent_colour_above_the_input() {
+    let mut a = tool_build_app("hello");
+    let frame = a.frame(60, 14);
+    let rows: Vec<&str> = frame.split("\r\n").collect();
+    let at = rows.iter().position(|r| strip(r).starts_with("build > hello")).expect("no input row");
+    assert_eq!(strip(rows[at - 1]), "─".repeat(60), "the rule is not a full-width line: {:?}", rows[at - 1]);
+    assert!(rows[at - 1].contains(&a.palette.paint_slot(Slot::Tool, &"─".repeat(60))), "the rule is not the agent colour: {:?}", rows[at - 1]);
+}
+
+#[test]
+fn the_prompt_draws_no_panel_fill_and_no_half_cell_edges() {
+    let mut a = app();
+    a.input = "hello".into();
+    a.cursor = 5;
+    let frame = a.frame(60, 14);
+    assert!(!frame.contains('▄') && !frame.contains('▀'), "a half-cell edge is drawn around the prompt: {frame:?}");
+}
+
+#[test]
+fn the_status_row_follows_the_input_directly() {
+    let mut a = app();
+    a.input = "hello".into();
+    a.cursor = 5;
+    let frame = a.frame(80, 14);
+    let rows: Vec<String> = strip(&frame).split("\r\n").map(str::to_string).collect();
+    let at = rows.iter().position(|r| r.starts_with("default > hello")).expect("no input row");
+    assert!(rows[at + 1].contains("ctrl+p commands"), "the status row does not follow the input: {rows:?}");
+}
+
+#[test]
+fn the_status_row_shows_the_model_mode_and_effort_after_the_tokens() {
     let mut a = colour_app();
-    a.agent = "build".into();
-    let frame = a.frame(90, 14);
-    assert!(strip(&frame).contains("Build normal · deepseek-flash deepseek · default"), "{frame:?}");
-    // build's colour is the hash of its name: info, drawn in the code slot.
-    assert!(frame.contains(&a.palette.paint_slot(Slot::User, "Build")), "agent not in its colour: {frame:?}");
-    assert!(frame.contains(&a.palette.paint(Role::Thinking, "deepseek")), "provider not muted: {frame:?}");
-    assert!(frame.contains(&a.palette.paint(Role::Warning, "default")), "effort not in the warning colour: {frame:?}");
     a.cfg.effort = Some("high".into());
-    a.cfg.set_permissions(crate::config::Permissions::Strict);
-    assert!(strip(&a.frame(90, 14)).contains("Build strict · deepseek-flash deepseek · high"));
-    a.status.served = "deepseek-flash-2026-11".into();
-    assert!(strip(&a.frame(90, 14)).contains("deepseek-flash (deepseek-flash-2026-11) deepseek"));
-    // A shell draft names the shell in the footer and keeps the input at the edge.
-    a.status.served.clear();
-    a.input = "!ls".into();
-    a.cursor = a.input.len();
-    let shell = strip(&a.frame(90, 14));
-    assert!(shell.contains(&prompt_row("ls")), "the input does not keep its left edge: {shell:?}");
-    assert!(shell.contains("Shell strict · deepseek-flash"), "{shell:?}");
+    let row = strip(&a.status_line(160));
+    let model = a.model_label();
+    let mode = a.cfg.live_permissions().as_str();
+    let at = |text: &str| row.find(text).unwrap_or_else(|| panic!("{text:?} missing from the status row: {row:?}"));
+    assert!(at(&model) > at("0 (0%)"), "the model is not after the token count: {row:?}");
+    assert!(at(mode) > at(&model), "the mode is not after the model: {row:?}");
+    assert!(at("high") > at(mode), "the effort is not after the mode: {row:?}");
+    assert!(at("ctrl+p commands") > at("high"), "the hint is not last: {row:?}");
 }
 
 #[test]
-fn the_status_bar_shows_tokens_with_share_and_cost_without_the_cache_or_model() {
+fn the_status_row_cuts_the_model_mode_and_effort_to_its_width() {
+    let mut a = colour_app();
+    a.cfg.effort = Some("high".into());
+    let row = a.status_line(60);
+    assert!(row.chars().count() <= 60, "the status row is wider than its width: {row:?}");
+}
+
+#[test]
+fn the_status_bar_shows_tokens_with_share_and_cost_without_the_cache() {
     let mut a = app();
     a.cfg.context_window = Some(1_000_000);
     a.status.tokens = 262_200;
@@ -9381,10 +9123,10 @@ fn the_status_bar_shows_tokens_with_share_and_cost_without_the_cache_or_model() 
     assert!(line.contains("262.2K (26%)"), "{line}");
     assert!(line.contains("$0.00"), "no cost: {line}");
     assert!(line.contains("ctrl+p commands"), "no hint: {line}");
-    assert!(!line.contains("deepseek-flash"), "the model is still in the status bar: {line}");
+    assert!(line.contains("deepseek-flash · normal · default"), "the model, mode, and effort are not in the status bar: {line}");
     assert!(!line.contains("hit") && !line.contains("cached"), "cache share: {line}");
     a.cfg.set_permissions(crate::config::Permissions::Normal);
-    assert!(!a.status_line(120).contains("normal"), "the mode is in the status bar");
+    assert!(a.status_line(120).contains("deepseek-flash · normal · default"), "the mode is not in the status bar");
 }
 
 #[test]
@@ -9394,7 +9136,7 @@ fn a_running_command_shows_a_row_above_the_composer_only_while_it_runs() {
     let frame = strip(&a.frame(60, 14));
     let rows: Vec<&str> = frame.split("\r\n").collect();
     let at = rows.iter().position(|r| r.trim() == "1 command").expect("no running row");
-    assert!(rows[at + 1].starts_with('▄'), "the row is not above the composer: {rows:?}");
+    assert!(rows[at + 1].starts_with('─'), "the row is not above the prompt's rule: {rows:?}");
     a.status.jobs = 2;
     assert!(strip(&a.frame(60, 14)).contains("2 commands"));
     // The worker's count reaches the row through its event.
@@ -9436,51 +9178,6 @@ fn the_command_menu_has_no_title_or_footer_and_keeps_its_keys() {
 }
 
 #[test]
-fn the_composer_box_rows_keep_the_column_and_capitalise_the_agent() {
-    let mut a = colour_app();
-    a.agent = "build".into();
-    a.input = "hello".into();
-    a.cursor = 5;
-    let frame = a.frame(60, 14);
-    let plain: Vec<String> = strip(&frame).split("\r\n").map(str::to_string).collect();
-    let at = plain.iter().position(|r| r.starts_with(&prompt_row("hello"))).expect("no input row");
-    // The box is top edge, input, blank, footer, bottom edge; the status row follows it.
-    for row in [at, at + 1, at + 2] {
-        assert!(plain[row].starts_with(&prompt_row("")), "row {row} is not indented to the input column: {plain:?}");
-    }
-    assert_eq!(plain[at + 1].trim_end(), "", "the blank row below the input: {plain:?}");
-    assert!(plain[at + 2].starts_with(&prompt_row("Build normal · ")), "the agent is not capitalised: {plain:?}");
-    assert!(plain[at + 3].starts_with('▀'), "the bottom edge is not under the footer: {plain:?}");
-    assert!(plain[at + 4].contains("ctrl+p commands"), "the status row does not follow the bottom edge: {plain:?}");
-}
-
-#[test]
-fn the_input_text_starts_in_column_one_with_one_column_of_panel_fill() {
-    let mut a = colour_app();
-    a.agent = "build".into();
-    a.input = "hello".into();
-    a.cursor = 5;
-    let frame = a.frame(80, 14);
-    let plain: Vec<String> = strip(&frame).split("\r\n").map(str::to_string).collect();
-    let input = plain.iter().find(|r| r.contains("hello")).expect("no input row");
-    // Column zero is the panel's one column of padding; the first text character is in column one.
-    assert_eq!(input.chars().position(|c| c == 'h'), Some(1), "the input is not in column one: {input:?}");
-    assert!(input.starts_with(' '), "column zero is not panel fill: {input:?}");
-}
-
-#[test]
-fn the_footer_starts_in_column_one_under_the_input() {
-    let mut a = colour_app();
-    a.agent = "build".into();
-    a.input = "hello".into();
-    a.cursor = 5;
-    let frame = a.frame(90, 14);
-    let plain: Vec<String> = strip(&frame).split("\r\n").map(str::to_string).collect();
-    let footer = plain.iter().find(|r| r.contains("Build normal")).expect("no footer row");
-    assert_eq!(footer.chars().position(|c| c == 'B'), Some(1), "the footer is not in column one: {footer:?}");
-}
-
-#[test]
 fn the_input_wraps_one_column_short_of_the_right_edge() {
     let mut a = colour_app();
     a.agent = "build".into();
@@ -9489,29 +9186,8 @@ fn the_input_wraps_one_column_short_of_the_right_edge() {
     let frame = a.frame(40, 30);
     let plain: Vec<String> = strip(&frame).split("\r\n").map(str::to_string).collect();
     let first = plain.iter().find(|r| r.contains('x')).expect("no input row");
-    // Forty columns: column zero is padding, one column is the right padding, so 38 text characters per row.
-    assert_eq!(first.chars().filter(|&c| c == 'x').count(), 38, "the row is not one column short of the right edge: {first:?}");
-    assert_eq!(first.chars().count(), 40, "the body row is not the full width: {first:?}");
-    assert!(first.ends_with(' '), "the last column is not panel fill: {first:?}");
-}
-
-#[test]
-fn the_input_and_footer_start_in_one_column_with_the_footer_colours() {
-    let mut a = colour_app();
-    a.agent = "build".into();
-    a.input = "hello".into();
-    a.cursor = 5;
-    let frame = a.frame(90, 14);
-    let plain: Vec<String> = strip(&frame).split("\r\n").map(str::to_string).collect();
-    let input = plain.iter().find(|r| r.starts_with(&prompt_row("hello"))).expect("no input row");
-    let footer = plain.iter().find(|r| r.contains("Build normal")).expect("no footer row");
-    let column = |row: &str, ch: char| row.chars().position(|c| c == ch);
-    assert_eq!(column(input, 'h'), Some(crate::tui::boxes::PAD), "{input:?}");
-    assert_eq!(column(footer, 'B'), Some(crate::tui::boxes::PAD), "the footer is not aligned with the input: {footer:?}");
-    // build's colour is info, drawn in the code slot, the same as its bar.
-    assert!(frame.contains(&a.palette.paint_slot(Slot::User, "Build")), "the agent is not in its colour");
-    assert!(frame.contains(&a.palette.paint(Role::Warning, "default")), "the effort is not in the warning colour");
-    assert!(frame.contains(&a.palette.paint(Role::Thinking, "deepseek")), "the provider is not muted");
+    // Forty columns less the label `build > ` (8) and one column of right margin: 31 text characters per row.
+    assert_eq!(first.chars().filter(|&c| c == 'x').count(), 31, "the row is not one column short of the right edge: {first:?}");
 }
 
 #[test]
