@@ -1,0 +1,17 @@
+# Tasks
+
+## 1. Tests first
+
+- [ ] 1.1 Test: the model picker's selected row has no left accent bar and its highlight spans the width. Confirm it fails before the change.
+- [ ] 1.2 Test: another picker's selected row keeps its left accent bar. Confirm it passes before the change and after it.
+
+## 2. Implementation
+
+- [ ] 2.1 Draw the model picker's selected row without the left accent bar (`src/tui.rs`).
+
+## 3. Existing tests and validation
+
+- [ ] 3.1 Update model picker tests that asserted the bar.
+- [ ] 3.2 Run `cargo test` and `openspec validate --all --strict`.
+- [ ] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
+- [ ] 3.4 Open the model picker in a real terminal and check the selected row.
