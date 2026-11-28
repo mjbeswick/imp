@@ -9244,10 +9244,10 @@ impl App {
         colour_slot(self.agent_colour(self.next_agent()))
     }
 
-    /// The prompt's label: the agent's name, or `shell` for a shell draft, then ` > `.
+    /// The prompt's label: the agent's name, or `shell` for a shell draft, then `>` with no space before it.
     fn prompt_label(&self) -> String {
         let name = if self.input.starts_with('!') { "shell" } else { self.next_agent() };
-        format!("{name} > ")
+        format!("{name}> ")
     }
 
     /// Columns the prompt's label takes at the input's left edge.

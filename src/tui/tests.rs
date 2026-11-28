@@ -763,15 +763,15 @@ fn the_prompt_names_the_agent_and_the_status_line_the_mode() {
     let mut a = app();
     a.agents = vec![("build".into(), String::new())];
     a.agent = "build".into();
-    assert!(strip(&a.frame(60, 10)).contains("build > "), "the label names no agent");
+    assert!(strip(&a.frame(60, 10)).contains("build> "), "the label names no agent");
     a.agents.push(("plan".into(), String::new()));
     a.input = "x".repeat(70);
     a.cursor = a.input.len();
     let rows: Vec<String> = strip(&a.frame(60, 12)).split("\r\n").map(String::from).collect();
-    let first = rows.iter().position(|r| r.starts_with("build > xxx")).expect("no input row");
-    assert!(rows[first + 1].starts_with("        x"), "the next row is not aligned under the text: {rows:?}");
+    let first = rows.iter().position(|r| r.starts_with("build> xxx")).expect("no input row");
+    assert!(rows[first + 1].starts_with("       x"), "the next row is not aligned under the text: {rows:?}");
     a.agent_next = Some("plan".into());
-    assert!(strip(&a.frame(60, 12)).contains("plan > "), "the label names no next agent");
+    assert!(strip(&a.frame(60, 12)).contains("plan> "), "the label names no next agent");
     assert!(a.status_line(80).ends_with("0 (0%) · deepseek-flash · normal · default · $0.00 · ctrl+p commands"), "{}", a.status_line(80));
     a.cfg.set_permissions(crate::config::Permissions::Strict);
     assert!(strip(&a.frame(60, 12)).contains("· strict ·"), "the status row does not show the mode");
@@ -2338,7 +2338,7 @@ fn a_waiting_prompt_draws_no_rule() {
 fn yolo_paints_the_label_in_the_error_colour() {
     let mut a = colour_app();
     let (tx, _rx) = channel();
-    let error = a.palette.paint_slot(Slot::Error, "default > ");
+    let error = a.palette.paint_slot(Slot::Error, "default> ");
     let normal = a.frame(80, 20);
     assert!(!normal.contains(&error), "{normal:?}");
     a.run_command("mode yolo", &tx);
@@ -2887,8 +2887,8 @@ fn composer_rows_fit_the_terminal() {
     }
     assert!(!out.lines().filter(|l| l.contains('x') || l.contains('y')).any(|l| l.contains('…')), "a wrapped row was cut instead of wrapped");
     // The draft scrolls to the caret on a short screen, so not every row is drawn. No drawn row is wider than
-    // the wrap width: forty columns less the label `default > ` (10) and one column of right margin.
-    assert!(out.lines().all(|line| strip(line).matches('x').count() <= 29), "a row is wider than the wrap width: {out:?}");
+    // the wrap width: forty columns less the label `default> ` (9) and one column of right margin.
+    assert!(out.lines().all(|line| strip(line).matches('x').count() <= 30), "a row is wider than the wrap width: {out:?}");
 }
 
 #[test]
@@ -6478,7 +6478,7 @@ fn a_shell_draft_names_the_shell_in_the_footer() {
     a.input = "!ls".into();
     a.cursor = 3;
     let out = strip(&a.frame(60, 12));
-    assert!(out.contains("shell > ls"), "the input names no shell: {out:?}");
+    assert!(out.contains("shell> ls"), "the input names no shell: {out:?}");
     assert!(out.contains("shell · local"), "no shell status: {out:?}");
 }
 
@@ -9429,9 +9429,9 @@ fn switching_agents_changes_the_label_to_the_next_agents_colour() {
     a.cursor = 5;
     let frame = a.frame(60, 14);
     let rows: Vec<&str> = frame.split("\r\n").collect();
-    let at = rows.iter().position(|r| strip(r).starts_with("explore > hello")).expect("no input row");
+    let at = rows.iter().position(|r| strip(r).starts_with("explore> hello")).expect("no input row");
     // explore's colour is the hash of its name: success. The label names it in the same colour.
-    assert!(rows[at].contains(&a.palette.paint_slot(Slot::Success, "explore > ")), "the label did not switch: {:?}", rows[at]);
+    assert!(rows[at].contains(&a.palette.paint_slot(Slot::Success, "explore> ")), "the label did not switch: {:?}", rows[at]);
 }
 
 #[test]
@@ -9462,10 +9462,10 @@ fn a_shell_draft_names_the_shell_in_success_whichever_agent_is_active() {
     let mut a = tool_build_app("!ls");
     let frame = a.frame(60, 14);
     let rows: Vec<&str> = frame.split("\r\n").collect();
-    let at = rows.iter().position(|r| strip(r).starts_with("shell > ls")).expect("no shell row");
+    let at = rows.iter().position(|r| strip(r).starts_with("shell> ls")).expect("no shell row");
     // The label names the shell in the shell colour, not the agent's tool colour.
-    assert!(rows[at].contains(&a.palette.paint_slot(shell_slot(), "shell > ")), "the label is not the shell colour: {:?}", rows[at]);
-    assert!(!rows[at].contains(&a.palette.paint_slot(Slot::Tool, "build > ")), "the label kept the agent colour: {:?}", rows[at]);
+    assert!(rows[at].contains(&a.palette.paint_slot(shell_slot(), "shell> ")), "the label is not the shell colour: {:?}", rows[at]);
+    assert!(!rows[at].contains(&a.palette.paint_slot(Slot::Tool, "build> ")), "the label kept the agent colour: {:?}", rows[at]);
 }
 
 #[test]
@@ -9474,10 +9474,10 @@ fn yolo_uses_the_error_colour_whichever_agent_is_active() {
     a.cfg.set_permissions(crate::config::Permissions::Yolo);
     let frame = a.frame(60, 14);
     let rows: Vec<&str> = frame.split("\r\n").collect();
-    let at = rows.iter().position(|r| strip(r).starts_with("build > hello")).expect("no yolo row");
+    let at = rows.iter().position(|r| strip(r).starts_with("build> hello")).expect("no yolo row");
     // The label names the agent in the error colour, not its own.
-    assert!(rows[at].contains(&a.palette.paint_slot(Slot::Error, "build > ")), "the yolo label is not error: {:?}", rows[at]);
-    assert!(!rows[at].contains(&a.palette.paint_slot(Slot::Tool, "build > ")), "the yolo label kept the agent colour: {:?}", rows[at]);
+    assert!(rows[at].contains(&a.palette.paint_slot(Slot::Error, "build> ")), "the yolo label is not error: {:?}", rows[at]);
+    assert!(!rows[at].contains(&a.palette.paint_slot(Slot::Tool, "build> ")), "the yolo label kept the agent colour: {:?}", rows[at]);
 }
 
 #[test]
@@ -9486,8 +9486,8 @@ fn yolo_wins_over_a_shell_draft() {
     a.cfg.set_permissions(crate::config::Permissions::Yolo);
     let frame = a.frame(60, 14);
     let rows: Vec<&str> = frame.split("\r\n").collect();
-    let at = rows.iter().position(|r| strip(r).starts_with("shell > ls")).expect("no shell row");
-    assert!(rows[at].contains(&a.palette.paint_slot(Slot::Error, "shell > ")), "yolo did not win over the shell draft: {:?}", rows[at]);
+    let at = rows.iter().position(|r| strip(r).starts_with("shell> ls")).expect("no shell row");
+    assert!(rows[at].contains(&a.palette.paint_slot(Slot::Error, "shell> ")), "yolo did not win over the shell draft: {:?}", rows[at]);
 }
 
 #[test]
@@ -9495,8 +9495,8 @@ fn normal_mode_keeps_the_agent_colour_on_the_label() {
     let mut a = tool_build_app("hello");
     let frame = a.frame(60, 14);
     let rows: Vec<&str> = frame.split("\r\n").collect();
-    let at = rows.iter().position(|r| strip(r).starts_with("build > hello")).expect("no input row");
-    assert!(rows[at].contains(&a.palette.paint_slot(Slot::Tool, "build > ")), "the label is not the agent colour: {:?}", rows[at]);
+    let at = rows.iter().position(|r| strip(r).starts_with("build> hello")).expect("no input row");
+    assert!(rows[at].contains(&a.palette.paint_slot(Slot::Tool, "build> ")), "the label is not the agent colour: {:?}", rows[at]);
 }
 
 #[test]
@@ -9504,7 +9504,7 @@ fn the_prompt_is_a_full_width_rule_in_the_agent_colour_above_the_input() {
     let mut a = tool_build_app("hello");
     let frame = a.frame(60, 14);
     let rows: Vec<&str> = frame.split("\r\n").collect();
-    let at = rows.iter().position(|r| strip(r).starts_with("build > hello")).expect("no input row");
+    let at = rows.iter().position(|r| strip(r).starts_with("build> hello")).expect("no input row");
     assert_eq!(strip(rows[at - 1]), "─".repeat(60), "the rule is not a full-width line: {:?}", rows[at - 1]);
     assert!(rows[at - 1].contains(&a.palette.paint_slot(Slot::Tool, &"─".repeat(60))), "the rule is not the agent colour: {:?}", rows[at - 1]);
 }
@@ -9525,7 +9525,7 @@ fn the_status_row_follows_the_input_directly() {
     a.cursor = 5;
     let frame = a.frame(80, 14);
     let rows: Vec<String> = strip(&frame).split("\r\n").map(str::to_string).collect();
-    let at = rows.iter().position(|r| r.starts_with("default > hello")).expect("no input row");
+    let at = rows.iter().position(|r| r.starts_with("default> hello")).expect("no input row");
     assert!(rows[at + 1].contains("ctrl+p commands"), "the status row does not follow the input: {rows:?}");
 }
 
@@ -9623,8 +9623,8 @@ fn the_input_wraps_one_column_short_of_the_right_edge() {
     let frame = a.frame(40, 30);
     let plain: Vec<String> = strip(&frame).split("\r\n").map(str::to_string).collect();
     let first = plain.iter().find(|r| r.contains('x')).expect("no input row");
-    // Forty columns less the label `build > ` (8) and one column of right margin: 31 text characters per row.
-    assert_eq!(first.chars().filter(|&c| c == 'x').count(), 31, "the row is not one column short of the right edge: {first:?}");
+    // Forty columns less the label `build> ` (7) and one column of right margin: 32 text characters per row.
+    assert_eq!(first.chars().filter(|&c| c == 'x').count(), 32, "the row is not one column short of the right edge: {first:?}");
 }
 
 #[test]
