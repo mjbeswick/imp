@@ -2620,9 +2620,8 @@ fn picker_row_text(picker: &Picker, at: usize, index: usize, inner: usize, more:
         // A day heading is one plain row; the highlight never reaches it.
         return vec![fit(&format!(" {}", item.label), inner)];
     }
-    // The command and `@` menus start each name one column after the rail, with
-    // no gutter. Their highlight bar is drawn over the rail by `command_menu`, so
-    // the text keeps a blank in that column. Other pickers keep a three-column
+    // The command and `@` menus start each name one column in, with no gutter.
+    // They have no side line or bar, so the text keeps a blank in that column. Other pickers keep a three-column
     // gutter: the accent bar on the highlighted row, then the `■` on the current
     // entry, then a space.
     let bare = matches!(picker.kind, PickKind::Command | PickKind::Mention);
@@ -8342,9 +8341,9 @@ impl App {
         if matches.is_empty() {
             return None;
         }
-        // The box lines take a column at each edge, so the rows keep the inside.
-        // Every row is one line, so a long description is cut.
-        let inner = cols.saturating_sub(2);
+        // The menu has no side lines and no scroll track, so each row takes the
+        // full width. Every row is one line, so a long description is cut.
+        let inner = cols;
         // The last menu row sits on the transcript's last row, above the composer.
         let body = self.body_rows.clamp(1, rows.saturating_sub(1).max(1));
         // The command menu draws its scroll window, so the rows drawn match the
@@ -8360,35 +8359,11 @@ impl App {
         let height = lines.len().min(body);
         let y = body + 1 - height;
         let column = desc_column(picker, inner);
-        // Each row is boxed by a `│` at each edge in the border colour; the menu
-        // has no top or bottom edge. When the list scrolls, the scroll thumb is
-        // drawn over the left line on its rows, and the right line stays `│`.
-        let edge = self.palette.paint(Role::Border, "│");
-        // The highlight bar and the scroll thumb share the accent colour and take
-        // the rail column over the grey line, as the same light vertical so they
-        // sit on its centre line.
-        let thumb_glyph = self.palette.paint(Role::Info, "│");
-        let bar = self.palette.paint(Role::Info, "│");
-        let total = matches.len();
-        let drawn = lines.iter().take(height).fold((0, None), |(n, last), (_, at, _)| if last == Some(*at) { (n, last) } else { (n + 1, Some(*at)) }).0;
-        // The thumb shows only once the window has scrolled off the top of the list.
-        let (thumb_top, thumb_len) = if total > drawn && top > 0 {
-            let len = (height * drawn / total).max(1);
-            (((height - len) * top.min(total - drawn)) / (total - drawn), len)
-        } else {
-            (0, 0)
-        };
+        // Each row is drawn across the full width with no side line, and the menu
+        // has no top or bottom edge. The highlight covers the whole row.
         let mut out = String::new();
         let mut targets = Vec::new();
         for (row, (text, at, selected)) in lines.iter().take(height).enumerate() {
-            // The highlighted row shows its bar on the rail, over the scroll track.
-            let left = if *selected {
-                &bar
-            } else if (thumb_top..thumb_top + thumb_len).contains(&row) {
-                &thumb_glyph
-            } else {
-                &edge
-            };
             // The description is muted, except on the highlighted row, where the
             // name and the description take the accent on the select background.
             let text_row = match (column, *selected) {
@@ -8401,15 +8376,14 @@ impl App {
                 (None, false) => self.boxed(text, inner, false),
             };
             let state = matches.get(*at).map_or("", |&i| picker.items[i].desc.as_str());
-            // The highlight covers the rail column and the text, and stops before
-            // the grey right rail, which stays on every row.
+            // The highlight covers the whole row, from the left edge to the right.
             let line = if *selected {
-                format!("{}{edge}", self.palette.select_styled(&format!("{left}{}", styled_state(state, text_row))))
+                self.palette.select_styled(&styled_state(state, text_row))
             } else {
-                self.fill(&format!("{left}{}{edge}", styled_state(state, text_row)), cols)
+                self.fill(&styled_state(state, text_row), cols)
             };
             out.push_str(&format!("\x1b[{};1H{line}", y + row));
-            targets.push((y + row, 1, cols, Target::Row(*at)));
+            targets.push((y + row, 0, cols, Target::Row(*at)));
         }
         Some((out, 0, 0, targets))
     }
