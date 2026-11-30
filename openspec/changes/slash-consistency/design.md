@@ -93,3 +93,17 @@ Measured bytes go in the release section at archive time.
 - A test that `/mode` help and the `/mode nope` error both name `auto`.
 - A test that each line-mode command in the proposed split produces a reply,
   and that `/settings` in line mode produces the chat-only line.
+
+## Release checks
+
+Run by hand on the tree at commit 8200cb2b:
+
+- `cargo test`: 892 unit tests, 7 line-mode integration tests and 5 more pass.
+- `openspec validate --all --strict`: `slash-consistency` passes. Two other
+  changes fail and were not touched here: `context-percent` (a requirement
+  over 500 characters, already failing before this change) and `queue-first`
+  (a MODIFIED requirement that drops a scenario).
+- `./scripts/size.sh`: 1039440 bytes, +16 since the last recorded 1039424.
+  The four strings this change adds are present in the binary. The delta is
+  smaller than the design's estimate; the baseline was recorded by another change,
+  so the figure is reported as measured, not as a clean difference.

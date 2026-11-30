@@ -28,5 +28,5 @@
 
 ## 6. Release
 
-- [ ] 6.1 Run `cargo test`, `openspec validate --all --strict`, and `./scripts/size.sh` by hand; record the results in the design
+- [x] 6.1 Run `cargo test`, `openspec validate --all --strict`, and `./scripts/size.sh` by hand; record the results in the design
 - [ ] 6.2 Archive with `./scripts/archive.sh slash-consistency` and `./scripts/size.sh --record`; put the measured bytes in the archive commit message
