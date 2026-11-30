@@ -1,0 +1,25 @@
+# Tasks
+
+## 1. One command table
+
+- [ ] 1.1 Give each `COMMANDS` entry a surface (`Both`, `Chat` or `Line`) in `src/help.rs`; build `/help` and the `/` picker from it; test that the chat `/help` lists every entry
+- [ ] 1.2 Make `help::unknown` take the surface and suggest only names that work on it; test `unknown("copy")` in line mode does not suggest `/copy`
+- [ ] 1.3 Test that every entry has a handler on each surface it lists
+
+## 2. Line mode
+
+- [ ] 2.1 Line mode handles `/goal`, `/retry`, `/copy`, `/diff`, `/edit` and `/open`; test each replies
+- [ ] 2.2 Line mode replies that `/keys`, `/settings` and `/skills` work in the chat; test `/settings`
+
+## 3. Goal edit
+
+- [ ] 3.1 Match `goal edit` as a whole first word; test that `/goal editor settings are slow` starts a goal with that text
+
+## 4. Mode names
+
+- [ ] 4.1 Take the `/mode` names from the parser for help and the error; test that both name `auto`
+
+## 5. Release
+
+- [ ] 5.1 Run `cargo test`, `openspec validate --all --strict`, and `./scripts/size.sh` by hand; record the results in the design
+- [ ] 5.2 Archive with `./scripts/archive.sh slash-consistency` and `./scripts/size.sh --record`; put the measured bytes in the archive commit message
