@@ -1219,6 +1219,96 @@ fn new_opens_a_second_live_session() {
     assert!(a.panes[0].as_ref().unwrap().entries.iter().any(|e| e.text == "from the first"));
 }
 
+/// `multi_app`, with sessions that send their prompts to a port nothing listens on.
+fn prompt_app(name: &str) -> App {
+    let dir = std::env::temp_dir().join(format!("imp-prompt-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut a = app_at(dir.clone());
+    a.sessions_dir = dir.join("sessions");
+    let out = dir.join("out");
+    a.fresh = Some(Box::new(move |root: &std::path::Path| {
+        let mut cfg = Config::default();
+        cfg.color = ColorMode::Never;
+        cfg.api_key = "test-key".into();
+        cfg.base_url = "http://127.0.0.1:9".into();
+        Session::new(
+            cfg,
+            root.to_path_buf(),
+            out.clone(),
+            String::new(),
+            crate::store::Agent::builtin(),
+            Vec::new(),
+            std::sync::Arc::new(std::sync::atomic::AtomicU16::new(80)),
+        )
+    }));
+    a
+}
+
+#[test]
+fn every_command_in_the_table_has_a_chat_handler() {
+    let mut a = prompt_app("handlers");
+    let (tx, _rx) = channel();
+    for (name, _, _) in crate::help::COMMANDS {
+        let word = name.trim_start_matches('/');
+        a.run_command(word, &tx);
+        let unknown = a.entries.iter().any(|e| e.text.starts_with("unknown command"));
+        assert!(!unknown, "{name} is in the table but the chat does not run it");
+        a.entries.clear();
+    }
+}
+
+#[test]
+fn new_with_a_prompt_shows_the_new_session_and_sends_the_prompt() {
+    let mut a = prompt_app("new-prompt");
+    let (tx, _rx) = channel();
+    a.run_command("new fix the parser", &tx);
+    assert_eq!((a.panes.len(), a.at), (2, 1));
+    assert!(a.status.streaming, "the prompt did not start a turn");
+    assert!(a.entries.iter().any(|e| e.role == Role::User && e.text == "fix the parser"));
+    assert!(!a.panes[0].as_ref().unwrap().entries.iter().any(|e| e.text == "fix the parser"));
+}
+
+#[test]
+fn spawn_runs_the_prompt_and_keeps_the_current_session() {
+    let mut a = prompt_app("spawn");
+    let (tx, _rx) = channel();
+    a.push(Role::User, "first question");
+    a.run_command("spawn fix the parser", &tx);
+    assert_eq!((a.panes.len(), a.at), (2, 0), "the current session changed");
+    assert!(a.entries.iter().any(|e| e.text == "first question"));
+    assert!(!a.entries.iter().any(|e| e.text == "fix the parser"), "the prompt landed here");
+    let bg = a.panes[1].as_ref().unwrap();
+    assert!(bg.status.streaming, "the spawned session does not read as working");
+    assert!(bg.entries.iter().any(|e| e.role == Role::User && e.text == "fix the parser"));
+}
+
+#[test]
+fn spawn_and_new_refuse_a_missing_or_command_prompt() {
+    let mut a = prompt_app("refusals");
+    let (tx, _rx) = channel();
+    a.run_command("spawn", &tx);
+    assert!(a.entries.last().unwrap().text.contains("usage: /spawn <prompt>"));
+    a.run_command("spawn /compact", &tx);
+    a.run_command("new /compact", &tx);
+    assert!(a.entries.last().unwrap().text.contains("cannot begin with /"));
+    assert_eq!((a.panes.len(), a.at), (1, 0), "a refusal started a session");
+}
+
+#[test]
+fn spawn_refuses_when_four_sessions_are_busy() {
+    let mut a = prompt_app("four-busy");
+    let (tx, _rx) = channel();
+    a.status.streaming = true;
+    a.run_command("spawn one", &tx);
+    a.run_command("spawn two", &tx);
+    a.run_command("spawn three", &tx);
+    assert_eq!(a.panes.len(), 4);
+    a.run_command("spawn four", &tx);
+    assert_eq!(a.panes.len(), 4, "a fifth session started");
+    assert!(a.entries.last().unwrap().text.contains("all four sessions are busy"));
+}
+
 #[test]
 fn resuming_opens_another_live_session() {
     let mut a = multi_app("resume");

@@ -70,3 +70,36 @@ fn mode_lists_and_sets_the_permission_mode() {
     assert!(err.contains("unknown mode wild; use normal, strict, auto, or yolo"), "{err}");
     assert!(!err.contains("127.0.0.1"), "a request was attempted: {err}");
 }
+
+#[test]
+fn new_with_a_prompt_starts_a_conversation_and_sends_it() {
+    let (out, err) = run("/new fix the parser\n/quit\n");
+    assert!(out.contains("new conversation"), "{out}");
+    assert!(err.contains("127.0.0.1"), "the prompt was not sent: {err}");
+}
+
+#[test]
+fn new_refuses_a_command_as_its_prompt_and_background_says_it_is_chat_only() {
+    let (out, err) = run("/new /compact\n/spawn fix the parser\n/quit\n");
+    assert!(out.contains("a prompt cannot begin with /"), "{out}");
+    assert!(out.contains("/spawn works in the chat"), "{out}");
+    assert!(!err.contains("127.0.0.1"), "a request was attempted: {err}");
+}
+
+#[test]
+fn every_command_line_help_lists_is_handled() {
+    let (help, _) = run("/help\n/quit\n");
+    let mut names: Vec<String> = help
+        .split_whitespace()
+        .map(|w| w.trim_end_matches(',').to_string())
+        .filter(|w| w.len() > 1 && w.starts_with('/') && w[1..].chars().all(|c| c.is_ascii_lowercase()))
+        .collect();
+    names.sort();
+    names.dedup();
+    assert!(names.len() >= 20, "line help lists too few commands: {names:?}");
+    for name in names.iter().filter(|n| n.as_str() != "/quit") {
+        let (out, err) = run(&format!("{name}\n/quit\n"));
+        assert!(!out.contains("unknown command"), "{name} is listed but not run:\n{out}");
+        assert!(!err.contains("panicked"), "{name} crashed: {err}");
+    }
+}

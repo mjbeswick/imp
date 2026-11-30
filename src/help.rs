@@ -41,7 +41,7 @@ const LINE_KEYS: &[(&str, &str)] = &[("Enter", "send"), ("Ctrl+D", "leave")];
 
 /// Commands by area, named from `COMMANDS`.
 const GROUPS: &[(&str, &[&str])] = &[
-    ("Conversation", &["/new", "/goal", "/compact", "/retry", "/think", "/queue", "/copy", "/btw"]),
+    ("Conversation", &["/new", "/spawn", "/goal", "/compact", "/retry", "/think", "/queue", "/copy", "/btw"]),
     ("Model and agent", &["/model", "/provider", "/agent", "/mode", "/effort", "/reload"]),
     ("Workspace", &["/cwd", "/cd", "/image", "/shell", "/edit", "/open", "/skills", "/skill", "/diff"]),
     ("Session", &["/sessions", "/change", "/next", "/fork", "/rename", "/background", "/quit"]),
@@ -62,9 +62,10 @@ pub const COMMANDS: &[(&str, &str, Surface)] = &[
     ("/keys", "show the keys", Surface::Chat),
     ("/bind", "bind a key or two-key chord to a slash command", Surface::Chat),
     ("/unbind", "remove a key binding", Surface::Chat),
-    ("/new", "start another live session", Surface::Both),
+    ("/new", "start another live session; /new <prompt> sends the prompt first", Surface::Both),
     ("/btw", "ask a side question; the answer shows in a modal and is not kept in the conversation", Surface::Chat),
     ("/background", "running agents and jobs; Enter opens one", Surface::Chat),
+    ("/spawn", "run a prompt in another live session, staying here", Surface::Chat),
     ("/sessions", "pick a session", Surface::Both),
     ("/change", "name the OpenSpec change this session works on; no name clears it", Surface::Chat),
     ("/next", "next session waiting on you", Surface::Both),
@@ -530,7 +531,7 @@ mod tests {
 
     #[test]
     fn every_command_sits_in_one_group() {
-        assert_eq!(COMMANDS.len(), 37);
+        assert_eq!(COMMANDS.len(), 38);
         for (name, _, _) in COMMANDS {
             let n = GROUPS.iter().filter(|(_, g)| g.contains(name)).count();
             assert_eq!(n, 1, "{name} is in {n} groups");
@@ -578,6 +579,7 @@ mod tests {
     fn line_mode_says_chat_only_commands_work_in_the_chat() {
         assert_eq!(line_reply("goal ship it"), "/goal works in the chat");
         assert_eq!(line_reply("settings"), "/settings works in the chat");
+        assert_eq!(line_reply("spawn fix"), "/spawn works in the chat");
         assert!(line_reply("zzzzzz").contains("try /help"));
     }
 

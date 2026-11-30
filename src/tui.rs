@@ -3643,6 +3643,12 @@ impl App {
 
     /// Open a session in a new live pane, closing the oldest idle one for room.
     fn open(&mut self, session: Session) -> bool {
+        self.add_pane(session, true).is_some()
+    }
+
+    /// Add a live pane for `session`, showing it when `show` is set. Returns the
+    /// new pane's command sender, or None when all four sessions are busy.
+    fn add_pane(&mut self, session: Session, show: bool) -> Option<Sender<Cmd>> {
         let mut victim = None;
         if self.panes.len() >= MAX_PANES {
             victim = (0..self.panes.len())
@@ -3650,18 +3656,54 @@ impl App {
                 .min_by_key(|&i| self.pane_touched(i));
             if victim.is_none() {
                 self.push(Role::Error, "all four sessions are busy; answer or stop one first");
-                return false;
+                return None;
             }
         }
         let mut pane = Pane::new(&session, None);
-        pane.worker = Some(spawn_worker(session, self.sessions_dir.clone()));
+        let worker = spawn_worker(session, self.sessions_dir.clone());
+        let tx = worker.0.clone();
+        pane.worker = Some(worker);
         self.panes.push(Some(pane));
-        self.show(self.panes.len() - 1);
-        // After the switch the victim is out of view, even if it was in view.
+        if show {
+            self.show(self.panes.len() - 1);
+        }
+        // Once the new pane is in place the victim goes; the new one is last either way.
         if let Some(v) = victim {
             self.close(v);
         }
-        true
+        Some(tx)
+    }
+
+    /// `/new <prompt>`: a new live session, shown, that sends the prompt first.
+    fn new_session_with(&mut self, prompt: String, tx: &Sender<Cmd>) {
+        let Some(mut session) = self.fresh_session() else {
+            // Without a factory the session is this one, reset.
+            let _ = tx.send(Cmd::Reset);
+            self.clear_entries();
+            self.push(Role::Info, "new conversation");
+            return self.start_turn(prompt, tx);
+        };
+        session.attach_log(crate::store::Log::create(&self.sessions_dir, &self.root, &session.cfg.model));
+        let Some(own) = self.add_pane(session, true) else { return };
+        self.push(Role::Info, "new conversation");
+        self.start_turn(prompt, &own);
+    }
+
+    /// `/spawn <prompt>`: a live session that runs the prompt while the
+    /// user stays where they are. Its pane reads as working until it replies.
+    fn spawn_session(&mut self, prompt: String) {
+        let Some(mut session) = self.fresh_session() else {
+            self.push(Role::Error, "background sessions need a session factory");
+            return;
+        };
+        session.attach_log(crate::store::Log::create(&self.sessions_dir, &self.root, &session.cfg.model));
+        let Some(tx) = self.add_pane(session, false) else { return };
+        if let Some(pane) = self.panes.last_mut().and_then(Option::as_mut) {
+            pane.entries.push(Entry { role: Role::User, text: prompt.clone(), marks: Vec::new() });
+            pane.status.streaming = true;
+        }
+        let _ = tx.send(Cmd::Prompt(prompt));
+        self.push(Role::Info, "running in the background; ctrl+O reaches it when it needs you");
     }
 
     /// Diff rows for a file with extension `ext`, marked for syntax and for
@@ -6669,7 +6711,26 @@ impl App {
                 let _ = tx.send(Cmd::SetThinking(self.cfg.thinking));
                 self.toast(format!("thinking: {}", if self.cfg.thinking { "on" } else { "off" }));
             }
-            "new" => self.new_session(tx),
+            other if other == "new" || other.starts_with("new ") => {
+                let prompt = other["new".len()..].trim();
+                if prompt.is_empty() {
+                    self.new_session(tx);
+                } else if prompt.starts_with('/') {
+                    self.push(Role::Error, "a prompt cannot begin with /");
+                } else {
+                    self.new_session_with(prompt.to_string(), tx);
+                }
+            }
+            other if other == "spawn" || other.starts_with("spawn ") => {
+                let prompt = other["spawn".len()..].trim();
+                if prompt.is_empty() {
+                    self.push(Role::Error, "usage: /spawn <prompt>");
+                } else if prompt.starts_with('/') {
+                    self.push(Role::Error, "a prompt cannot begin with /");
+                } else {
+                    self.spawn_session(prompt.to_string());
+                }
+            }
             "next" => self.go_next(),
             "cwd" => self.push(Role::Info, self.root.display().to_string()),
             "fork" => {

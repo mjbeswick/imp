@@ -493,18 +493,27 @@ fn repl(session: &mut Session, cli: &mut Cli, sessions_dir: &std::path::Path) ->
             match cmd {
                 "quit" | "exit" => return Ok(seen),
                 "help" => println!("{}", help::commands(terminal_width(), false, false)),
-                "new" => {
-                    let system = session
-                        .history
-                        .iter()
-                        .find(|m| m.role == api::Role::System)
-                        .cloned();
-                    session.history.clear();
-                    session.tools.clear_buffers();
-                    if let Some(m) = system {
-                        session.history.push(m);
+                other if other == "new" || other.starts_with("new ") => {
+                    let prompt = other["new".len()..].trim();
+                    if prompt.starts_with('/') {
+                        println!("{}", cli.palette.paint(tui::Role::Error, "a prompt cannot begin with /"));
+                    } else {
+                        let system = session
+                            .history
+                            .iter()
+                            .find(|m| m.role == api::Role::System)
+                            .cloned();
+                        session.history.clear();
+                        session.tools.clear_buffers();
+                        if let Some(m) = system {
+                            session.history.push(m);
+                        }
+                        println!("new conversation");
+                        // A prompt is sent as the first message of the new conversation.
+                        if !prompt.is_empty() {
+                            resend = Some(prompt.to_string());
+                        }
                     }
-                    println!("new conversation");
                 }
                 "compact" => {
                     if let Err(e) = session.compact(cli, None) {
