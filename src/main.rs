@@ -705,7 +705,7 @@ fn repl(session: &mut Session, cli: &mut Cli, sessions_dir: &std::path::Path) ->
                     println!("provider: add, edit, delete, and use run in the chat");
                 }
                 other => {
-                    let line = help::unknown(other, false);
+                    let line = help::line_reply(other);
                     println!("{}", cli.palette.paint(tui::Role::Error, &line));
                 }
             }

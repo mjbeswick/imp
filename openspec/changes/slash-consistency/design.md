@@ -15,15 +15,23 @@ handler.
 
 ## Line mode
 
-Line mode currently lacks these commands from the table: `/goal`, `/retry`,
-`/copy`, `/diff`, `/edit`, `/open`, `/keys`, `/settings`, `/skills`.
+Line mode lacks these commands from the table: `/goal`, `/retry`, `/copy`,
+`/diff`, `/edit`, `/open`, `/keys`, `/settings`, `/skills`.
 
-Proposed split (open question, see below):
-- Line mode handles `/goal`, `/retry`, `/copy`, `/diff`, `/edit`, `/open`. Each
-  reuses the session logic the chat already calls, with its reply printed as a
-  line.
-- `/keys`, `/settings` and `/skills` are `Chat`. They open a picker or card that
-  line mode has no place for. Line mode replies that they work in the chat.
+Decided split:
+- Line mode handles `/retry`, `/copy`, `/diff`, `/edit` and `/open`. Each reuses
+  the session logic the chat calls and prints its reply as lines. `/copy`
+  writes the same OSC 52 escape the chat writes. `/edit` runs the terminal
+  editor and waits; `/open` starts the GUI editor and does not wait. If the
+  target is outside the session or missing, line mode prints the error and does
+  nothing; the chat's confirmation prompt is not repeated.
+- `/goal`, `/keys`, `/settings` and `/skills` are `Chat`. Line mode replies that
+  they work in the chat. `/goal` is chat-only because goal rounds run in the
+  chat worker's loop, which line mode does not have. Moving that loop is its own
+  change.
+
+Any chat-only command typed in line mode gets that reply, whether or not it is
+listed here, so `/background` will too.
 
 ## `/goal edit`
 
@@ -57,9 +65,9 @@ Line mode: `/new <prompt>` clears the history and sends the prompt.
 
 ## Open questions
 
-1. Line-mode split above: are `/goal`, `/retry`, `/copy`, `/diff`, `/edit` and
-   `/open` right for line mode, and are `/keys`, `/settings` and `/skills`
-   chat-only?
+1. `/goal` is chat-only, not handled in line mode, because its rounds run in
+   the chat worker. Confirm that, or ask for a separate change to bring the rounds
+   into line mode.
 
 ## Verification
 

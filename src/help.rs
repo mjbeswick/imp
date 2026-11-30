@@ -314,6 +314,20 @@ pub fn commands(width: usize, chat: bool, color: bool) -> String {
     out
 }
 
+/// Line mode's reply to a command it does not run: the chat-only ones say
+/// where they work; anything else gets the unknown-command hint.
+pub fn line_reply(name: &str) -> String {
+    let word = name.split_whitespace().next().unwrap_or("");
+    let chat_only = COMMANDS
+        .iter()
+        .any(|(n, _, surface)| n.trim_start_matches('/') == word && *surface == Surface::Chat);
+    if chat_only {
+        format!("/{word} works in the chat")
+    } else {
+        unknown(name, false)
+    }
+}
+
 /// The hint for a command that does not run here. `chat` is the chat
 /// surface, which runs every command; line mode suggests only its own.
 pub fn unknown(name: &str, chat: bool) -> String {
@@ -549,6 +563,13 @@ mod tests {
         assert!(unknown("compact", true).contains("/compact"));
         assert!(unknown("compact", false).contains("/compact"));
         assert!(unknown("zzzzzz", true).contains("try /help"));
+    }
+
+    #[test]
+    fn line_mode_says_chat_only_commands_work_in_the_chat() {
+        assert_eq!(line_reply("goal ship it"), "/goal works in the chat");
+        assert_eq!(line_reply("settings"), "/settings works in the chat");
+        assert!(line_reply("zzzzzz").contains("try /help"));
     }
 
     #[test]
