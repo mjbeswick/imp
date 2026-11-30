@@ -6846,7 +6846,7 @@ impl App {
                     self.provider_command(rest, tx);
                 }
             }
-            other => self.push(Role::Error, crate::help::unknown(other)),
+            other => self.push(Role::Error, crate::help::unknown(other, true)),
         }
     }
 
@@ -7467,6 +7467,9 @@ impl App {
                             }
                             None => {
                                 self.pending = Some(Pending::Pick(picker));
+                                // Nothing matches what was typed: say so, keep the draft.
+                                let typed = self.input.trim_start_matches('/').split_whitespace().next().unwrap_or("").to_string();
+                                self.push(Role::Error, crate::help::unknown(&typed, true));
                                 self.dirty = true;
                             }
                         }

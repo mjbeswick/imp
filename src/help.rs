@@ -314,9 +314,12 @@ pub fn commands(width: usize, chat: bool, color: bool) -> String {
     out
 }
 
-pub fn unknown(name: &str) -> String {
+/// The hint for a command that does not run here. `chat` is the chat
+/// surface, which runs every command; line mode suggests only its own.
+pub fn unknown(name: &str, chat: bool) -> String {
     let nearest = COMMANDS
         .iter()
+        .filter(|(_, _, surface)| chat || *surface == Surface::Both)
         .map(|(n, _, _)| (*n, distance(n.trim_start_matches('/'), name)))
         .min_by_key(|(_, d)| *d);
     match nearest {
@@ -543,7 +546,20 @@ mod tests {
 
     #[test]
     fn unknown_suggests_the_nearest() {
-        assert!(unknown("compact").contains("/compact"));
-        assert!(unknown("zzzzzz").contains("try /help"));
+        assert!(unknown("compact", true).contains("/compact"));
+        assert!(unknown("compact", false).contains("/compact"));
+        assert!(unknown("zzzzzz", true).contains("try /help"));
+    }
+
+    #[test]
+    fn line_mode_never_suggests_a_chat_only_command() {
+        for name in ["copy", "cop", "setting", "goa", "edt"] {
+            let hint = unknown(name, false);
+            for (n, _, surface) in COMMANDS {
+                if *surface == Surface::Chat {
+                    assert!(!hint.contains(&format!("did you mean {n}?")), "{hint}");
+                }
+            }
+        }
     }
 }
