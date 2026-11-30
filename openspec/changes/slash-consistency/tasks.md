@@ -2,7 +2,7 @@
 
 ## 1. One command table
 
-- [ ] 1.1 Give each `COMMANDS` entry a surface (`Both`, `Chat` or `Line`) in `src/help.rs`; build `/help` and the `/` picker from it; test that the chat `/help` lists every entry
+- [x] 1.1 Give each `COMMANDS` entry a surface (`Both`, `Chat` or `Line`) in `src/help.rs`; build `/help` and the `/` picker from it; test that the chat `/help` lists every entry
 - [ ] 1.2 Make `help::unknown` take the surface and suggest only names that work on it; test `unknown("copy")` in line mode does not suggest `/copy`
 - [ ] 1.3 Test that every entry has a handler on each surface it lists
 

@@ -2,8 +2,9 @@
 
 ## One table
 
-`src/help.rs` already holds `COMMANDS: &[(&str, &str)]`. It becomes a table of
-`(name, description, surface)`, where `surface` is `Both`, `Chat` or `Line`.
+`src/help.rs` already holds `COMMANDS`. It becomes a table of
+`(name, description, surface)`, where `surface` is `Both` or `Chat`. There is no
+line-only surface: line mode runs no command the chat lacks.
 `tui::command_items()` and `help::commands()` read it. `help::unknown()` takes
 the surface and suggests only names whose surface matches it.
 

@@ -2545,7 +2545,7 @@ fn is_text_setting(key: &str) -> bool {
 fn command_items(bindings: &[(String, String)]) -> Vec<PickItem> {
     COMMANDS
         .iter()
-        .map(|(name, desc)| {
+        .map(|(name, desc, _)| {
             let keys: Vec<String> = bindings
                 .iter()
                 .filter(|(_, command)| command == name)
@@ -3339,7 +3339,7 @@ struct Status {
     goal_paused: bool,
 }
 
-const COMMANDS: &[(&str, &str)] = crate::help::COMMANDS;
+const COMMANDS: &[(&str, &str, crate::help::Surface)] = crate::help::COMMANDS;
 
 impl App {
     pub fn new(

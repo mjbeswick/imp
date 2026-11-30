@@ -48,44 +48,53 @@ const GROUPS: &[(&str, &[&str])] = &[
     ("Interface", &["/help", "/keys", "/bind", "/unbind", "/theme", "/verbosity", "/settings"]),
 ];
 
-pub const COMMANDS: &[(&str, &str)] = &[
-    ("/help", "show the commands"),
-    ("/keys", "show the keys"),
-    ("/bind", "bind a key or two-key chord to a slash command"),
-    ("/unbind", "remove a key binding"),
-    ("/new", "start another live session"),
-    ("/btw", "ask a side question; the answer shows in a modal and is not kept in the conversation"),
-    ("/background", "running agents and jobs; Enter opens one"),
-    ("/sessions", "pick a session"),
-    ("/change", "name the OpenSpec change this session works on; no name clears it"),
-    ("/next", "next session waiting on you"),
-    ("/reload", "re-read the config, instructions and skills"),
-    ("/agent", "switch agent profile"),
-    ("/compact", "compact the conversation now"),
-    ("/goal", "keep working until a goal is met; off to stop"),
-    ("/retry", "send the last message again, dropping its reply"),
-    ("/think", "toggle thinking for the next turn"),
-    ("/effort", "reasoning effort: low, medium, high, or default"),
-    ("/mode", "normal, strict, or yolo for this session"),
-    ("/verbosity", "step detail: low, medium, high, or pick"),
-    ("/cwd", "show the session directory"),
-    ("/cd", "browse or change the directory"),
-    ("/image", "browse or attach an image"),
-    ("/fork", "copy the session and continue there"),
-    ("/theme", "set the colour theme"),
-    ("/settings", "change settings in a form"),
-    ("/shell", "open a shell"),
-    ("/edit", "edit a file or folder in the terminal editor"),
-    ("/open", "open a file or folder in the GUI editor"),
-    ("/skills", "turn each skill on or off; applies on /reload"),
-    ("/skill", "load a skill's instructions into your next message"),
-    ("/diff", "what imp changed this session; git for git diff"),
-    ("/model", "set or pick the session model; f marks a favourite"),
-    ("/provider", "providers: space on/off, u use, e edit, d delete, n new"),
-    ("/queue", "messages waiting to send: add, pop, delete, clear"),
-    ("/copy", "copy the last reply; code for its last block"),
-    ("/rename", "rename the current session"),
-    ("/quit", "leave"),
+/// Where a command works. Line mode runs no command the chat lacks, so a
+/// command is either in both or chat-only.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Surface {
+    Both,
+    Chat,
+}
+
+/// Every slash command: name, description, and the surface it works on.
+pub const COMMANDS: &[(&str, &str, Surface)] = &[
+    ("/help", "show the commands", Surface::Both),
+    ("/keys", "show the keys", Surface::Chat),
+    ("/bind", "bind a key or two-key chord to a slash command", Surface::Chat),
+    ("/unbind", "remove a key binding", Surface::Chat),
+    ("/new", "start another live session", Surface::Both),
+    ("/btw", "ask a side question; the answer shows in a modal and is not kept in the conversation", Surface::Chat),
+    ("/background", "running agents and jobs; Enter opens one", Surface::Chat),
+    ("/sessions", "pick a session", Surface::Both),
+    ("/change", "name the OpenSpec change this session works on; no name clears it", Surface::Chat),
+    ("/next", "next session waiting on you", Surface::Both),
+    ("/reload", "re-read the config, instructions and skills", Surface::Both),
+    ("/agent", "switch agent profile", Surface::Both),
+    ("/compact", "compact the conversation now", Surface::Both),
+    ("/goal", "keep working until a goal is met; off to stop", Surface::Chat),
+    ("/retry", "send the last message again, dropping its reply", Surface::Chat),
+    ("/think", "toggle thinking for the next turn", Surface::Both),
+    ("/effort", "reasoning effort: low, medium, high, or default", Surface::Both),
+    ("/mode", "normal, strict, or yolo for this session", Surface::Both),
+    ("/verbosity", "step detail: low, medium, high, or pick", Surface::Both),
+    ("/cwd", "show the session directory", Surface::Both),
+    ("/cd", "browse or change the directory", Surface::Both),
+    ("/image", "browse or attach an image", Surface::Both),
+    ("/fork", "copy the session and continue there", Surface::Both),
+    ("/theme", "set the colour theme", Surface::Both),
+    ("/settings", "change settings in a form", Surface::Chat),
+    ("/shell", "open a shell", Surface::Both),
+    ("/edit", "edit a file or folder in the terminal editor", Surface::Chat),
+    ("/open", "open a file or folder in the GUI editor", Surface::Chat),
+    ("/skills", "turn each skill on or off; applies on /reload", Surface::Chat),
+    ("/skill", "load a skill's instructions into your next message", Surface::Chat),
+    ("/diff", "what imp changed this session; git for git diff", Surface::Chat),
+    ("/model", "set or pick the session model; f marks a favourite", Surface::Both),
+    ("/provider", "providers: space on/off, u use, e edit, d delete, n new", Surface::Both),
+    ("/queue", "messages waiting to send: add, pop, delete, clear", Surface::Both),
+    ("/copy", "copy the last reply; code for its last block", Surface::Chat),
+    ("/rename", "rename the current session", Surface::Both),
+    ("/quit", "leave", Surface::Both),
 ];
 
 fn wrap(text: &str, width: usize) -> Vec<String> {
@@ -281,13 +290,18 @@ pub fn commands(width: usize, chat: bool, color: bool) -> String {
     let desc = |name: &str| {
         COMMANDS
             .iter()
-            .find(|(n, _)| *n == name)
-            .map_or("", |(_, d)| *d)
+            .find(|(n, _, _)| *n == name)
+            .map_or("", |(_, d, _)| *d)
     };
+    // Line mode lists only the commands it runs.
+    let listed = |name: &str| chat || COMMANDS.iter().any(|(n, _, s)| *n == name && *s == Surface::Both);
     // The chat's keys have their own card, `?` or `/keys`; line mode has two.
     let mut sections = if chat { Vec::new() } else { vec![("Keys", LINE_KEYS.to_vec())] };
     for (title, names) in GROUPS {
-        sections.push((title, names.iter().map(|n| (shown(n), desc(n))).collect()));
+        let rows: Vec<(&str, &str)> = names.iter().filter(|n| listed(n)).map(|n| (shown(n), desc(n))).collect();
+        if !rows.is_empty() {
+            sections.push((title, rows));
+        }
     }
     let mut out = String::new();
     table(&mut out, &sections, width, color);
@@ -303,7 +317,7 @@ pub fn commands(width: usize, chat: bool, color: bool) -> String {
 pub fn unknown(name: &str) -> String {
     let nearest = COMMANDS
         .iter()
-        .map(|(n, _)| (*n, distance(n.trim_start_matches('/'), name)))
+        .map(|(n, _, _)| (*n, distance(n.trim_start_matches('/'), name)))
         .min_by_key(|(_, d)| *d);
     match nearest {
         Some((n, d)) if d <= 3 => format!("unknown command /{name} — did you mean {n}?"),
@@ -482,9 +496,25 @@ mod tests {
     }
 
     #[test]
+    fn the_chat_help_lists_every_command_and_line_help_only_its_own() {
+        let chat = commands(200, true, false);
+        for (name, _, _) in COMMANDS {
+            assert!(chat.contains(name), "{name} missing from the chat help");
+        }
+        let line = commands(200, false, false);
+        for (name, _, surface) in COMMANDS {
+            assert_eq!(
+                line.contains(name),
+                *surface == Surface::Both,
+                "{name} in line help is wrong for {surface:?}"
+            );
+        }
+    }
+
+    #[test]
     fn every_command_sits_in_one_group() {
         assert_eq!(COMMANDS.len(), 37);
-        for (name, _) in COMMANDS {
+        for (name, _, _) in COMMANDS {
             let n = GROUPS.iter().filter(|(_, g)| g.contains(name)).count();
             assert_eq!(n, 1, "{name} is in {n} groups");
         }
