@@ -284,12 +284,15 @@ to 1.5 seconds for its second key; if none comes, it does what it did before.
 
 ## Optional skills
 
-Three skills ship in `optional-skills/`, outside the binary: `browse`, `image`, and
-`mermaid`. Each drives an external program, so none is installed by default.
+Four skills ship in `optional-skills/`, outside the binary: `browse`, `gog`, `image`,
+and `mermaid`. Each drives an external program, so none is installed by default.
 
 - `browse` reads a page with `fetch`, and renders JavaScript pages with
   [obscura](https://github.com/h4ckf0r0day/obscura). On macOS obscura needs
   `SSL_CERT_FILE` set to the system roots; the skill shows how.
+- `gog` works with Gmail, Calendar, Drive, Docs, Sheets, Tasks and Contacts through
+  [gogcli](https://github.com/openclaw/gogcli) (`brew install openclaw/tap/gogcli`).
+  It checks auth first, and writes only when asked.
 - `image` shows a picture with chafa (`brew install chafa`).
 - `mermaid` draws a Mermaid diagram with graphs-tui (`cargo install graphs-tui`).
 
