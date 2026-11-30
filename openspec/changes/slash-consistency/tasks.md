@@ -8,7 +8,7 @@
 
 ## 2. Line mode
 
-- [ ] 2.1 Line mode handles `/retry`, `/copy`, `/diff`, `/edit` and `/open`; test each replies
+- [x] 2.1 Line mode handles `/retry`, `/copy`, `/diff`, `/edit` and `/open`; test each replies
 - [x] 2.2 Line mode replies that `/goal`, `/keys`, `/settings` and `/skills` work in the chat, from the table rather than a list; test `/goal` and `/settings`
 
 ## 3. Goal edit

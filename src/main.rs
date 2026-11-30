@@ -295,6 +295,74 @@ fn silent_exit_hint(prompt: bool, interactive: bool, entries: usize) -> Option<&
 }
 
 /// The line printed when a session ends, naming the id `imp -r` accepts.
+/// The text of the last message the user sent, which `/retry` sends again.
+fn last_user_text(history: &[api::Message]) -> Option<String> {
+    history.iter().rev().find(|m| m.role == api::Role::User).map(|m| m.content.clone())
+}
+
+/// What `/copy` takes: the last reply, or with `code` the last code block of
+/// the newest reply that has one.
+fn copy_text(history: &[api::Message], code: bool) -> Option<String> {
+    let mut replies = history.iter().rev().filter(|m| m.role == api::Role::Assistant);
+    if code {
+        replies.find_map(|m| render::fences(&m.content).pop())
+    } else {
+        replies.map(|m| m.content.clone()).next()
+    }
+}
+
+/// `/diff` in line mode: a summary per file, then the rows of each tracked
+/// file, at most 200 rows in all, as the chat shows them.
+fn diff_lines(files: &[agent::FileDiff], git: bool) -> Vec<String> {
+    if files.is_empty() {
+        let none = if git { "git diff shows no changes" } else { "imp has changed no file this session; /diff git shows the repository" };
+        return vec![none.to_string()];
+    }
+    let wide = files.iter().map(|f| f.name.chars().count()).max().unwrap_or(0);
+    let mut out: Vec<String> = files
+        .iter()
+        .map(|f| match f.untracked {
+            true => format!("{:wide$}  not diffed: over 1 MB or not text", f.name),
+            false => format!("{:wide$}  +{} −{}", f.name, f.adds, f.dels),
+        })
+        .collect();
+    let mut room = 200usize;
+    let mut cut = 0;
+    for f in files.iter().filter(|f| !f.untracked) {
+        if room == 0 {
+            cut += f.rows.len();
+            continue;
+        }
+        out.push(format!("── {}", f.name));
+        let take = f.rows.len().min(room);
+        cut += f.rows.len() - take;
+        room -= take;
+        out.extend(f.rows[..take].iter().cloned());
+    }
+    if cut > 0 {
+        out.push(format!("… {cut} more lines"));
+    }
+    if !git {
+        out.push("changes made by shell commands are not tracked; /diff git shows everything".into());
+    }
+    out
+}
+
+/// `/edit` runs the terminal editor and waits; `/open` starts the GUI editor
+/// and does not. A target outside the session, or missing, is an error here.
+fn open_in_editor(cfg: &config::Config, root: &std::path::Path, rest: &str, gui: bool) -> Result<(), String> {
+    let target = if rest.is_empty() { root.display().to_string() } else { rest.to_string() };
+    if !rest.is_empty() {
+        tui::check_target(root, &target)?;
+    }
+    let argv = tui::editor_argv_for(cfg, config::key_lookup(), gui, &target)?;
+    let (program, args) = argv.split_first().ok_or("no editor is set")?;
+    let mut command = std::process::Command::new(program);
+    command.args(args);
+    let ran = if gui { command.spawn().map(|_| ()) } else { command.status().map(|_| ()) };
+    ran.map_err(|e| format!("{program}: {e}"))
+}
+
 fn resume_line(id: &str) -> String {
     format!("resume with imp -r {id}")
 }
@@ -420,6 +488,7 @@ fn repl(session: &mut Session, cli: &mut Cli, sessions_dir: &std::path::Path) ->
             continue;
         }
         seen += 1;
+        let mut resend: Option<String> = None;
         if let Some(cmd) = text.strip_prefix('/') {
             match cmd {
                 "quit" | "exit" => return Ok(seen),
@@ -478,6 +547,40 @@ fn repl(session: &mut Session, cli: &mut Cli, sessions_dir: &std::path::Path) ->
                             }
                             Err(_) => eprintln!("unknown mode {name}; use normal, strict, or yolo"),
                         },
+                    }
+                }
+                "retry" => match last_user_text(&session.history) {
+                    Some(text) if session.retry(&text) => resend = Some(text),
+                    _ => println!("nothing to retry"),
+                },
+                other if other == "copy" || other == "copy code" => match copy_text(&session.history, other == "copy code") {
+                    Some(text) => {
+                        print!("\u{1b}]52;c;{}\u{7}", api::base64(text.as_bytes()));
+                        println!("copied {} characters", text.chars().count());
+                    }
+                    None => println!("nothing to copy"),
+                },
+                other if other == "diff" || other.starts_with("diff ") => {
+                    let args = other["diff".len()..].trim();
+                    let git = args == "git" || args.starts_with("git ");
+                    let result = match args.strip_prefix("git") {
+                        Some(rest) if git => session.git_changes(rest),
+                        _ => Ok(session.session_changes()),
+                    };
+                    match result {
+                        Ok(files) => {
+                            for line in diff_lines(&files, git) {
+                                println!("{line}");
+                            }
+                        }
+                        Err(e) => eprintln!("imp: {e}"),
+                    }
+                }
+                other if other == "edit" || other.starts_with("edit ") || other == "open" || other.starts_with("open ") => {
+                    let gui = other == "open" || other.starts_with("open ");
+                    let rest = other.trim_start_matches(if gui { "open" } else { "edit" }).trim();
+                    if let Err(e) = open_in_editor(&session.cfg, &session.tools.root, rest, gui) {
+                        println!("{}", cli.palette.paint(tui::Role::Error, &e));
                     }
                 }
                 "next" => println!("line mode runs one session; /next is in the chat"),
@@ -709,7 +812,9 @@ fn repl(session: &mut Session, cli: &mut Cli, sessions_dir: &std::path::Path) ->
                     println!("{}", cli.palette.paint(tui::Role::Error, &line));
                 }
             }
-            continue;
+            if resend.is_none() {
+                continue;
+            }
         }
         if let Some(command) = text.strip_prefix('!') {
             // Same runner as the chat: local, never sent to the model.
@@ -740,6 +845,7 @@ fn repl(session: &mut Session, cli: &mut Cli, sessions_dir: &std::path::Path) ->
             println!();
             continue;
         }
+        let text: &str = resend.as_deref().unwrap_or(text);
         let start = std::time::Instant::now();
         if let Err(e) = session.turn(text, cli) {
             eprintln!("imp: {e}");
@@ -1038,6 +1144,66 @@ fn next(args: &[String], i: &mut usize, flag: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn turn_msg(role: api::Role, content: &str) -> api::Message {
+        api::Message {
+            role,
+            content: content.into(),
+            reasoning: String::new(),
+            tool_calls: Vec::new(),
+            tool_call_id: None,
+            images: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn retry_takes_the_newest_user_message() {
+        let history = vec![
+            turn_msg(api::Role::User, "first"),
+            turn_msg(api::Role::Assistant, "reply"),
+            turn_msg(api::Role::User, "second"),
+            turn_msg(api::Role::Assistant, "another"),
+        ];
+        assert_eq!(last_user_text(&history).as_deref(), Some("second"));
+        assert_eq!(last_user_text(&[]), None);
+    }
+
+    #[test]
+    fn copy_takes_the_last_reply_or_its_last_code_block() {
+        let history = vec![
+            turn_msg(api::Role::User, "q"),
+            turn_msg(api::Role::Assistant, "old\n```\nold code\n```"),
+            turn_msg(api::Role::Assistant, "plain reply"),
+        ];
+        assert_eq!(copy_text(&history, false).as_deref(), Some("plain reply"));
+        assert_eq!(copy_text(&history, true).as_deref(), Some("old code"));
+        assert_eq!(copy_text(&[turn_msg(api::Role::User, "q")], false), None);
+    }
+
+    #[test]
+    fn diff_says_what_it_shows_and_what_it_does_not() {
+        assert_eq!(diff_lines(&[], true), vec!["git diff shows no changes".to_string()]);
+        let file = agent::FileDiff {
+            name: "src/a.rs".into(),
+            ext: "rs".into(),
+            adds: 2,
+            dels: 1,
+            rows: vec!["+x".into(), "-y".into()],
+            untracked: false,
+        };
+        let lines = diff_lines(&[file], false);
+        assert_eq!(lines[0], "src/a.rs  +2 −1");
+        assert!(lines.contains(&"── src/a.rs".to_string()));
+        assert!(lines.last().unwrap().contains("/diff git shows everything"));
+    }
+
+    #[test]
+    fn edit_of_a_missing_file_is_refused_in_line_mode() {
+        let root = std::env::temp_dir();
+        let err = open_in_editor(&config::Config::default(), &root, "imp-no-such-file-7f3a.txt", false)
+            .unwrap_err();
+        assert!(err.contains("does not exist"), "{err}");
+    }
 
     #[test]
     fn line_mode_shows_descriptions_and_returns_distinct_multiple_labels() {
