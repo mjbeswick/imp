@@ -327,7 +327,7 @@ mod tests {
     #[test]
     fn optional_skills_parse_and_fit_the_load_cap() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("optional-skills");
-        for name in ["browse", "image", "mermaid"] {
+        for name in ["browse", "gog", "image", "mermaid"] {
             let path = root.join(name).join("SKILL.md");
             let text = std::fs::read_to_string(&path)
                 .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
