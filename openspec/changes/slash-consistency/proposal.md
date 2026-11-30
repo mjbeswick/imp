@@ -22,6 +22,15 @@ which no longer matches the code.
   "edit" is set as a goal.
 - The `/mode` names in help, in the error message and in line mode come from the
   same list the parser accepts, which includes `auto`.
+- `/new <prompt>` starts a new live session, switches to it, and sends the prompt
+  as its first message. Line mode accepts it too.
+- `/background <prompt>` starts a live session with the prompt and stays on the
+  current one. Its attention and limit rules are the inbox's.
+- `/background` with no prompt is refused with a usage line. `/background` is
+  chat-only, because line mode runs one session.
+- A prompt that begins with `/` is refused, so a prompt is always a message.
+- Both commands refuse with the inbox's message when four sessions are live and
+  none is idle.
 - The spec's command list is replaced by a rule: the table is the list.
 
 ## Capabilities
@@ -44,4 +53,6 @@ None.
 - `src/main.rs`: line mode handles the commands the table marks for it and
   replies for the rest.
 - `src/tui/tests.rs` and `src/help.rs` tests: the count and the line-mode cases.
+- Session start in `src/tui.rs` and the four-session limit in the inbox: both
+  commands reuse the existing path, so no limit changes.
 - No change to the model, the wire format or saved sessions.

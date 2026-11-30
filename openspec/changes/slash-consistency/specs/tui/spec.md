@@ -51,3 +51,35 @@ The system SHALL list the permission modes in `/help`, in the `/mode` error mess
 #### Scenario: Bad mode
 - **WHEN** the user runs `/mode nope`
 - **THEN** the error lists normal, strict, auto and yolo
+
+### Requirement: /new and /background take a prompt
+
+The system SHALL accept `/new <prompt>` and start a new live session that sends the prompt as its first message, SHALL accept `/background <prompt>` and start a live session with the prompt without switching to it, SHALL refuse `/background` with no prompt, SHALL refuse a prompt that begins with `/`, and SHALL refuse both with the inbox's message when four sessions are live and none is idle.
+
+#### Scenario: New with a prompt
+- **WHEN** the user runs `/new fix the parser`
+- **THEN** a new session starts, becomes the current session, and sends `fix the parser` as its first message
+
+#### Scenario: Background with a prompt
+- **WHEN** the user runs `/background fix the parser` in a session
+- **THEN** a live session starts with that prompt, the current session stays current, and the transcript says the session is running in the background
+
+#### Scenario: Background with no prompt
+- **WHEN** the user runs `/background` with no text
+- **THEN** a usage line is shown and no session starts
+
+#### Scenario: Prompt that is a command
+- **WHEN** the user runs `/new /compact`
+- **THEN** no session starts and a line says a prompt cannot begin with `/`
+
+#### Scenario: Four sessions live
+- **WHEN** four sessions are live and none is idle, and the user runs `/background fix the parser`
+- **THEN** no session starts and the inbox's message is shown
+
+#### Scenario: Line mode new with a prompt
+- **WHEN** the user runs `/new fix the parser` in line mode
+- **THEN** the history is cleared and the prompt is sent as the first message
+
+#### Scenario: Background in line mode
+- **WHEN** the user runs `/background fix the parser` in line mode
+- **THEN** a line says the command works in the chat, and nothing else happens
