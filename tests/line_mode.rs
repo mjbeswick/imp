@@ -67,6 +67,6 @@ fn mode_lists_and_sets_the_permission_mode() {
     assert!(out.contains("mode: strict · every action asks"), "{out}");
     let strict_row = lists[1].lines().find(|l| l.contains("strict")).unwrap();
     assert!(strict_row.contains("current"), "strict not current: {out}");
-    assert!(err.contains("unknown mode wild; use normal, strict, or yolo"), "{err}");
+    assert!(err.contains("unknown mode wild; use normal, strict, auto, or yolo"), "{err}");
     assert!(!err.contains("127.0.0.1"), "a request was attempted: {err}");
 }

@@ -3492,7 +3492,7 @@ fn mode_rejects_an_unknown_name() {
     assert!(rx.try_recv().is_err(), "an unknown mode reached the worker");
     let last = a.entries.last().unwrap();
     assert_eq!(last.role, Role::Error);
-    assert_eq!(last.text, "unknown mode wild; use normal, strict, or yolo");
+    assert_eq!(last.text, "unknown mode wild; use normal, strict, auto, or yolo");
 }
 
 #[test]
@@ -9115,6 +9115,14 @@ fn goal_pause_resume_clear_and_edit_send_their_commands() {
     assert!(matches!(rx.try_recv(), Ok(Cmd::GoalOff)), "clear was not sent");
     a.run_command("goal edit fix the lexer", &tx);
     assert!(matches!(rx.try_recv(), Ok(Cmd::GoalEdit(t)) if t == "fix the lexer"), "edit was not sent");
+}
+
+#[test]
+fn an_unknown_mode_error_names_auto() {
+    let (mut a, tx, _rx) = goal_app();
+    a.run_command("mode nope", &tx);
+    let last = a.entries.last().expect("no reply");
+    assert!(last.text.contains("auto"), "{}", last.text);
 }
 
 #[test]

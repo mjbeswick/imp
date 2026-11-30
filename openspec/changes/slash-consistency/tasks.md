@@ -17,7 +17,7 @@
 
 ## 4. Mode names
 
-- [ ] 4.1 Take the `/mode` names from the parser for help and the error; test that both name `auto`
+- [x] 4.1 Take the `/mode` names from the parser for help and the error; test that both name `auto`
 
 ## 5. Prompts to /new and /background
 

@@ -535,6 +535,7 @@ fn repl(session: &mut Session, cli: &mut Cli, sessions_dir: &std::path::Path) ->
                                 &[
                                     ("normal".into(), "unlisted commands ask".into()),
                                     ("strict".into(), "every action asks".into()),
+                                    ("auto".into(), "builds, tests and local git run".into()),
                                     ("yolo".into(), "never asks; deny list holds".into()),
                                 ],
                                 session.cfg.live_permissions().as_str(),
@@ -545,7 +546,7 @@ fn repl(session: &mut Session, cli: &mut Cli, sessions_dir: &std::path::Path) ->
                                 session.set_permissions(mode);
                                 println!("{}", perm::mode_line(mode));
                             }
-                            Err(_) => eprintln!("unknown mode {name}; use normal, strict, or yolo"),
+                            Err(_) => eprintln!("unknown mode {name}; use {}", config::modes_phrase()),
                         },
                     }
                 }

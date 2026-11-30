@@ -11,7 +11,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("Ctrl+D", "quit, from anywhere"),
     ("Tab", "complete a command"),
     ("Shift+Tab", "next agent, with or without a draft"),
-    ("Ctrl+B", "next mode: normal, strict, yolo"),
+    ("Ctrl+B", "next mode: normal, auto, yolo, strict"),
     ("Right", "take the suggestion"),
     ("Up, Down", "queued messages, then history"),
     ("Ctrl+X", "delete the open queued message"),
@@ -75,7 +75,7 @@ pub const COMMANDS: &[(&str, &str, Surface)] = &[
     ("/retry", "send the last message again, dropping its reply", Surface::Both),
     ("/think", "toggle thinking for the next turn", Surface::Both),
     ("/effort", "reasoning effort: low, medium, high, or default", Surface::Both),
-    ("/mode", "normal, strict, or yolo for this session", Surface::Both),
+    ("/mode", "normal, strict, auto, or yolo for this session", Surface::Both),
     ("/verbosity", "step detail: low, medium, high, or pick", Surface::Both),
     ("/cwd", "show the session directory", Surface::Both),
     ("/cd", "browse or change the directory", Surface::Both),
@@ -220,7 +220,7 @@ pub fn usage(width: usize, color: bool) -> String {
                     ),
                     ("--model NAME", "model to use (default: deepseek-flash)"),
                     ("--max-steps N", "tool steps per turn (default: 24)"),
-                    ("--permissions MODE", "normal, strict, or yolo (default: normal)"),
+                    ("--permissions MODE", "normal, strict, auto, or yolo (default: normal)"),
                     ("--skills-dir PATH", "extra skills directory"),
                     ("-C, --cwd PATH", "session directory (default: launch directory)"),
                     ("--cli", "line mode, even in a terminal"),
@@ -563,6 +563,15 @@ mod tests {
         assert!(unknown("compact", true).contains("/compact"));
         assert!(unknown("compact", false).contains("/compact"));
         assert!(unknown("zzzzzz", true).contains("try /help"));
+    }
+
+    #[test]
+    fn mode_help_names_every_permission_mode() {
+        let desc = COMMANDS.iter().find(|(n, _, _)| *n == "/mode").map(|(_, d, _)| *d).unwrap();
+        assert_eq!(desc, format!("{} for this session", crate::config::modes_phrase()));
+        for mode in crate::config::MODES {
+            assert!(desc.contains(mode), "{mode} missing from {desc:?}");
+        }
     }
 
     #[test]

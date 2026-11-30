@@ -5050,7 +5050,7 @@ impl App {
                 let _ = tx.send(Cmd::SetPermissions(mode));
                 self.push(Role::Info, crate::perm::mode_line(mode));
             }
-            Err(_) => self.push(Role::Error, format!("unknown mode {name}; use normal, strict, or yolo")),
+            Err(_) => self.push(Role::Error, format!("unknown mode {name}; use {}", crate::config::modes_phrase())),
         }
     }
 

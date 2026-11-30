@@ -14,6 +14,14 @@ pub enum Permissions {
     Yolo,
 }
 
+/// The permission modes, in the order messages name them.
+pub const MODES: [&str; 4] = ["normal", "strict", "auto", "yolo"];
+
+/// `MODES` as a phrase for messages and help: "normal, strict, auto, or yolo".
+pub fn modes_phrase() -> String {
+    format!("{}, or {}", MODES[..3].join(", "), MODES[3])
+}
+
 impl Permissions {
     pub fn parse(s: &str) -> Result<Self, String> {
         match s.trim().to_ascii_lowercase().as_str() {
@@ -1225,6 +1233,14 @@ impl Verbosity {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn modes_phrase_lists_every_mode_once() {
+        assert_eq!(modes_phrase(), "normal, strict, auto, or yolo");
+        for mode in MODES {
+            assert_eq!(modes_phrase().matches(mode).count(), 1, "{mode}");
+        }
+    }
+
     use super::*;
     use std::collections::HashMap;
 
