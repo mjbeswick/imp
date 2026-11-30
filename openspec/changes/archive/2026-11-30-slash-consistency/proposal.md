@@ -24,9 +24,9 @@ which no longer matches the code.
   same list the parser accepts, which includes `auto`.
 - `/new <prompt>` starts a new live session, switches to it, and sends the prompt
   as its first message. Line mode accepts it too.
-- `/background <prompt>` starts a live session with the prompt and stays on the
+- `/spawn <prompt>` starts a live session with the prompt and stays on the
   current one. Its attention and limit rules are the inbox's.
-- `/background` with no prompt is refused with a usage line. `/background` is
+- `/spawn` with no prompt is refused with a usage line. `/spawn` is
   chat-only, because line mode runs one session.
 - A prompt that begins with `/` is refused, so a prompt is always a message.
 - Both commands refuse with the inbox's message when four sessions are live and

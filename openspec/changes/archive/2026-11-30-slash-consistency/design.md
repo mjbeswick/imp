@@ -31,7 +31,7 @@ Decided split:
   change.
 
 Any chat-only command typed in line mode gets that reply, whether or not it is
-listed here, so `/background` will too.
+listed here, so `/spawn` will too.
 
 ## `/goal edit`
 
@@ -44,16 +44,16 @@ starts or replaces a goal, as the existing `goal` requirement says.
 `help.rs` and the `/mode` error take their names from one constant next to
 `Permissions::parse`, so a new mode cannot be left out of the text.
 
-## Prompts to /new and /background
+## Prompts to /new and /spawn
 
 Both commands call the existing session start path. `/new <prompt>` calls
 `new_session` and then queues the prompt as the first turn of the new session.
-`/background <prompt>` starts a live session through the same path, without
+`/spawn <prompt>` starts a live session through the same path, without
 making it current, and records the start in the transcript of the session the
 user is in.
 
 Defaults chosen for the four open questions:
-- `/background` with no prompt is refused with a usage line.
+- `/spawn` with no prompt is refused with a usage line.
 - At the four-session limit with none idle, both commands use the inbox's
   message and start nothing.
 - The new session keeps the title it already gets. The prompt is not used as
@@ -61,7 +61,7 @@ Defaults chosen for the four open questions:
 - A prompt that begins with `/` is refused, so it is never run as a command.
 
 Line mode: `/new <prompt>` clears the history and sends the prompt.
-`/background` is chat-only.
+`/spawn` is chat-only.
 
 ## Open questions
 
@@ -72,10 +72,10 @@ Line mode: `/new <prompt>` clears the history and sends the prompt.
 ## Verification
 
 - A test that `/new fix the parser` makes the prompt the first message of the new session.
-- A test that `/background` with no prompt shows usage and starts nothing.
+- A test that `/spawn` with no prompt shows usage and starts nothing.
 - A test that `/new /compact` is refused.
 - A test that both commands refuse at the four-session limit.
-- A test that `/background` in line mode says it works in the chat.
+- A test that `/spawn` in line mode says it works in the chat.
 
 ## Size
 

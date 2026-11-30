@@ -19,12 +19,12 @@
 
 - [x] 4.1 Take the `/mode` names from the parser for help and the error; test that both name `auto`
 
-## 5. Prompts to /new and /background
+## 5. Prompts to /new and /spawn
 
 - [x] 5.1 `/new <prompt>` starts a session and sends the prompt as its first message, in the chat and in line mode; test
-- [x] 5.2 `/background <prompt>` starts a live session without switching to it; test that the current session stays current
-- [x] 5.3 Refuse `/background` with no prompt, a prompt that begins with `/`, and both commands at the four-session limit; test each refusal
-- [x] 5.4 `/background` in line mode replies that it works in the chat; test
+- [x] 5.2 `/spawn <prompt>` starts a live session without switching to it; test that the current session stays current
+- [x] 5.3 Refuse `/spawn` with no prompt, a prompt that begins with `/`, and both commands at the four-session limit; test each refusal
+- [x] 5.4 `/spawn` in line mode replies that it works in the chat; test
 
 ## 6. Release
 
