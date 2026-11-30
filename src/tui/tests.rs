@@ -9118,6 +9118,16 @@ fn goal_pause_resume_clear_and_edit_send_their_commands() {
 }
 
 #[test]
+fn a_goal_whose_text_starts_with_edit_is_a_new_goal() {
+    let (mut a, tx, rx) = goal_app();
+    a.run_command("goal editor settings are slow", &tx);
+    assert!(
+        matches!(rx.try_recv(), Ok(Cmd::Goal(t)) if t == "editor settings are slow"),
+        "the goal was not started with its full text"
+    );
+}
+
+#[test]
 fn a_new_goal_asks_before_replacing_a_running_one() {
     let (mut a, tx, rx) = goal_app();
     a.status.goal = Some(("fix the parser".into(), 2, 5));

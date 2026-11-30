@@ -6598,7 +6598,7 @@ impl App {
                 // An empty goal text resumes the saved goal instead of starting one.
                 let _ = tx.send(Cmd::Goal(String::new()));
             }
-            other if other.starts_with("goal edit") => {
+            other if other == "goal edit" || other.starts_with("goal edit ") => {
                 let text = other["goal edit".len()..].trim().to_string();
                 if let Some((goal, _, _)) = &mut self.status.goal {
                     *goal = text.clone();

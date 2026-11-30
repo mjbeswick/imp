@@ -13,7 +13,7 @@
 
 ## 3. Goal edit
 
-- [ ] 3.1 Match `goal edit` as a whole first word; test that `/goal editor settings are slow` starts a goal with that text
+- [x] 3.1 Match `goal edit` as a whole first word; test that `/goal editor settings are slow` starts a goal with that text
 
 ## 4. Mode names
 
