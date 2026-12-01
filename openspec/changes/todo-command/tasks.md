@@ -1,0 +1,30 @@
+# Tasks
+
+## 1. Storage
+
+- [ ] 1.1 Add a test that a session file with no todo key reads as an empty list with next number 1. Confirm it fails.
+- [ ] 1.2 Add `todos` and `next_todo` to `Meta` with serde defaults; read and write them. Test 1.1 passes.
+- [ ] 1.3 Add a test that a list round-trips through the session file and that `/fork` copies it with its numbers.
+- [ ] 1.4 Add the copy on fork. Test 1.3 passes.
+
+## 2. Parsing and limits
+
+- [ ] 2.1 Add tests for the split at the first newline, an empty title, a 121-character title, and a 4001-character description. Confirm they fail.
+- [ ] 2.2 Implement the split and the limits. Tests 2.1 pass.
+
+## 3. Commands
+
+- [ ] 3.1 Add tests for `/todo add`, `done`, `rm`, `clear`, and an unknown number, including that numbers are never reused after `rm` and `clear`. Confirm they fail.
+- [ ] 3.2 Implement the subcommands in `run_command` and save the meta on each change. Tests 3.1 pass.
+- [ ] 3.3 Check that `/todo done 2` leaves the other numbers unchanged.
+
+## 4. Picker and detail
+
+- [ ] 4.1 Add a test that the picker row shows number and title only, cut with `…` at 48 columns, and that opening an item shows the description. Confirm it fails.
+- [ ] 4.2 Add `PickKind::Todo` and the detail view. Test 4.1 passes.
+
+## 5. Docs and verification
+
+- [ ] 5.1 Add `/todo` to the README commands section and to `/help`.
+- [ ] 5.2 Capture `/todo`, the picker, and an opened item in a pty to `.claude/skills/run-imp/out/todo/`.
+- [ ] 5.3 Run `openspec validate --all --strict`, `cargo test`, and `./scripts/size.sh`; record the size at archive.
