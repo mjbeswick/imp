@@ -485,6 +485,8 @@ pub enum Role {
     Delete,
     /// Diff context and notes under a step: muted, without thinking's `~`.
     Context,
+    /// The finish line of a turn: muted, without thinking's `~`.
+    Summary,
     Border,
     Success,
     Code,
@@ -666,7 +668,7 @@ impl Palette {
         let slot = match role {
             Role::User => Slot::User,
             Role::Assistant => Slot::Text,
-            Role::Thinking | Role::Context => Slot::Muted,
+            Role::Thinking | Role::Context | Role::Summary => Slot::Muted,
             Role::Tool => Slot::Tool,
             Role::Error | Role::Delete => Slot::Error,
             Role::Info => Slot::Accent,
@@ -4238,7 +4240,7 @@ impl App {
                     if self.verbosity != Verbosity::Low {
                         let (hit, miss, out) = self.status.task_usage;
                         let cost = self.task_cost(hit, miss, out);
-                        self.push(Role::Thinking, task_line(start.elapsed(), self.status.steps, hit, miss, out, cost));
+                        self.push(Role::Summary, task_line(start.elapsed(), self.status.steps, hit, miss, out, cost));
                     }
                 }
                 self.status.retry = None;

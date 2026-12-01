@@ -2502,6 +2502,17 @@ pub fn describe(name: &str, args: &Value) -> String {
             };
             format!("memory {} {:?}", text("op"), flatten(what))
         }
+        // The profile and the start of its prompt: the child's own rows follow it.
+        "task" => {
+            let prompt = flatten(text("prompt"));
+            let prompt = if prompt.chars().count() > 60 { format!("{}…", prompt.chars().take(60).collect::<String>()) } else { prompt };
+            match (text("agent").trim(), prompt.is_empty()) {
+                ("", true) => "task".into(),
+                ("", false) => format!("task: {prompt}"),
+                (agent, true) => format!("task {agent}"),
+                (agent, false) => format!("task {agent}: {prompt}"),
+            }
+        }
         "skill_load" => format!("load skill {}", flatten(text("name"))),
         "ask" => format!("ask {:?}", flatten(text("question"))),
         other => other.to_string(),
@@ -2530,6 +2541,28 @@ mod tests {
         assert_eq!(short_url("https://api.open-meteo.com/v1/forecast?latitude=51.3&x=1"), "api.open-meteo.com/v1/forecast…");
         assert_eq!(short_url("https://wttr.in/Woking"), "wttr.in/Woking");
         assert_eq!(describe("fetch", &serde_json::json!({"url": "https://wttr.in/"})), "fetch wttr.in");
+    }
+
+    #[test]
+    fn a_task_row_names_the_profile_and_its_prompt() {
+        let args = serde_json::json!({"agent": "reviewer", "prompt": "check the diff for races"});
+        assert_eq!(describe("task", &args), "task reviewer: check the diff for races");
+    }
+
+    #[test]
+    fn a_long_task_prompt_is_one_line_cut_at_sixty() {
+        let prompt = format!("line one\n{}", "word ".repeat(60));
+        let row = describe("task", &serde_json::json!({"agent": "reviewer", "prompt": prompt}));
+        let body = row.strip_prefix("task reviewer: ").expect("prefix");
+        assert!(!row.contains('\n'), "{row:?}");
+        assert!(body.ends_with('…'), "{row:?}");
+        assert_eq!(body.chars().count(), 61, "60 prompt characters and the ellipsis: {row:?}");
+    }
+
+    #[test]
+    fn a_task_row_without_an_agent_names_only_the_prompt() {
+        assert_eq!(describe("task", &serde_json::json!({"prompt": "list the TODOs"})), "task: list the TODOs");
+        assert_eq!(describe("task", &serde_json::json!({"agent": "reviewer"})), "task reviewer");
     }
 
     #[test]
