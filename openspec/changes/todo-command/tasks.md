@@ -2,10 +2,10 @@
 
 ## 1. Storage
 
-- [ ] 1.1 Add a test that a session file with no todo key reads as an empty list with next number 1. Confirm it fails.
-- [ ] 1.2 Add `todos` and `next_todo` to `Meta` with serde defaults; read and write them. Test 1.1 passes.
-- [ ] 1.3 Add a test that a list round-trips through the session file and that `/fork` copies it with its numbers.
-- [ ] 1.4 Add the copy on fork. Test 1.3 passes.
+- [x] 1.1 Add a test that a session file with no todo key reads as an empty list with next number 1. Confirm it fails.
+- [x] 1.2 Add `todos` and `next_todo` to `Meta` with serde defaults; read and write them. Test 1.1 passes.
+- [x] 1.3 Add a test that a list round-trips through the session file and that `/fork` copies it with its numbers.
+- [x] 1.4 Add the copy on fork. No code was needed: `fork` and `fork_before` both copy the whole metadata, so the list comes with it. Test 1.3 covers it.
 
 ## 2. Parsing and limits
 

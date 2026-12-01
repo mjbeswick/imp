@@ -602,6 +602,20 @@ pub struct Meta {
     /// The OpenSpec change this session works on, if it names one. Older
     /// records have no such field and read as `None`.
     pub change: Option<String>,
+    /// The session's to-do items, in the order they were added.
+    pub todos: Vec<Todo>,
+    /// The number the next item takes. It only grows, so numbers are never reused.
+    pub next_todo: u64,
+}
+
+/// One to-do item. Its text is split at the first newline: the title is the
+/// first line, the description is the rest.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Todo {
+    pub n: u64,
+    pub title: String,
+    pub description: String,
+    pub done: bool,
 }
 
 /// A goal as the session file keeps it. The agent restores it as paused.
@@ -722,6 +736,8 @@ impl Log {
             waiting: false,
             unread: false,
             change: None,
+            todos: Vec::new(),
+            next_todo: 1,
         });
         log
     }
@@ -761,6 +777,12 @@ impl Log {
                 unread: v["unread"].as_bool().unwrap_or(false),
                 // Records saved before the change name existed have no such field.
                 change: v["change"].as_str().map(str::to_string),
+                todos: v["todos"].as_array().map(|a| a.iter().filter_map(todo_from).collect()).unwrap_or_default(),
+                // Files saved before the list existed have no counter: continue after the highest number.
+                next_todo: v["next_todo"].as_u64().unwrap_or_else(|| {
+                    let top = v["todos"].as_array().map_or(0, |a| a.iter().filter_map(|t| t["n"].as_u64()).max().unwrap_or(0));
+                    top + 1
+                }),
             })
             .unwrap_or(Meta {
                 id: self.id.clone(),
@@ -773,6 +795,8 @@ impl Log {
                 waiting: false,
                 unread: false,
                 change: None,
+                todos: Vec::new(),
+                next_todo: 1,
             })
     }
 
@@ -831,6 +855,10 @@ impl Log {
             "waiting": meta.waiting,
             "unread": meta.unread,
             "change": meta.change,
+            "todos": meta.todos.iter().map(|t| serde_json::json!({
+                "n": t.n, "title": t.title, "description": t.description, "done": t.done,
+            })).collect::<Vec<_>>(),
+            "next_todo": meta.next_todo,
         });
         let _ = std::fs::write(&self.meta_path, v.to_string());
     }
@@ -1358,6 +1386,17 @@ pub fn skill_dirs(cfg: &Config, root: &Path) -> Vec<PathBuf> {
 }
 
 /// The goal object in a session file, or `None` when there is none.
+/// One to-do item as the session file keeps it. A record without a number or
+/// a title is skipped rather than failing the whole session.
+fn todo_from(v: &Value) -> Option<Todo> {
+    Some(Todo {
+        n: v["n"].as_u64()?,
+        title: v["title"].as_str()?.to_string(),
+        description: v["description"].as_str().unwrap_or("").to_string(),
+        done: v["done"].as_bool().unwrap_or(false),
+    })
+}
+
 fn saved_goal(v: &serde_json::Value) -> Option<SavedGoal> {
     Some(SavedGoal {
         text: v["text"].as_str()?.to_string(),
@@ -1553,6 +1592,34 @@ mod session_tests {
     }
 
     #[test]
+    fn a_session_without_todos_reads_as_an_empty_list() {
+        let dir = tmp();
+        let log = Log::create(&dir, &dir, "m");
+        std::fs::write(&log.meta_path, r#"{"id":"x","title":"old"}"#).unwrap();
+        let meta = log.meta();
+        assert!(meta.todos.is_empty(), "old file gained todos: {:?}", meta.todos);
+        assert_eq!(meta.next_todo, 1);
+    }
+
+    #[test]
+    fn todos_round_trip_and_a_fork_keeps_their_numbers() {
+        let dir = tmp();
+        let log = Log::create(&dir, &dir, "m");
+        let mut meta = log.meta();
+        meta.todos = vec![
+            Todo { n: 1, title: "a".into(), description: "x\ny".into(), done: true },
+            Todo { n: 2, title: "b".into(), description: String::new(), done: false },
+        ];
+        meta.next_todo = 3;
+        log.write_meta(&meta);
+        assert_eq!(log.meta().todos, meta.todos);
+        assert_eq!(log.meta().next_todo, 3);
+        let copy = log.fork().unwrap();
+        assert_eq!(copy.meta().todos, meta.todos);
+        assert_eq!(copy.meta().next_todo, 3);
+    }
+
+    #[test]
     fn fork_copies_the_transcript() {
         let dir = tmp();
         let log = Log::create(&dir, &dir, "deepseek-flash");
@@ -1665,6 +1732,8 @@ mod session_tests {
             waiting: false,
             unread: false,
             change: None,
+            todos: Vec::new(),
+            next_todo: 1,
         }
     }
 
