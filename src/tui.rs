@@ -6889,7 +6889,6 @@ impl App {
                 } else {
                     self.title = rest.to_string();
                     let _ = tx.send(Cmd::RenameCurrent(rest.to_string()));
-                    self.push(Role::Info, format!("renamed to {rest:?}"));
                 }
             }
             other if other == "queue" || other.starts_with("queue ") => {
@@ -6927,7 +6926,6 @@ impl App {
                         } else {
                             self.title = title.clone();
                             let _ = tx.send(Cmd::RenameCurrent(title.clone()));
-                            self.push(Role::Info, format!("renamed to {title:?}"));
                         }
                         self.dirty = true;
                     }
@@ -7164,7 +7162,6 @@ impl App {
                     }
                     Key::Enter => {
                         let _ = tx.send(Cmd::Rename(rename_id, value.clone()));
-                        self.push(Role::Info, format!("renamed to {value:?}"));
                         self.dirty = true;
                     }
                     Key::Char(c) => {
