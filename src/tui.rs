@@ -8739,11 +8739,9 @@ impl App {
         let inner = cols;
         // The last menu row sits on the transcript's last row, above the composer.
         let body = self.body_rows.clamp(1, rows.saturating_sub(1).max(1));
-        // The top edge is the first row, and the query line sits under it, above the items. A body too
-        // short for both draws the items alone.
-        let edged = body > 1;
+        // The query line is the first row, above the items. A body too short for it draws the items alone.
         let query = body > 2;
-        let room = body.saturating_sub(usize::from(edged) + usize::from(query)).max(1);
+        let room = body.saturating_sub(usize::from(query)).max(1);
         // The command menu draws its scroll window, so the rows drawn match the
         // rows the selection moves through. A short terminal shows fewer rows and
         // scrolls to keep the highlight visible. The `@` menu keeps its row count.
@@ -8759,10 +8757,6 @@ impl App {
         let column = desc_column(picker, inner);
         // Each row is drawn across the full width with no side line. The highlight covers the whole row.
         let mut out = String::new();
-        if edged {
-            let edge_row = y - 1 - usize::from(query);
-            out.push_str(&format!("\x1b[{};1H{}", edge_row, boxes::top_edge(&self.palette, cols)));
-        }
         if query {
             out.push_str(&format!("\x1b[{};1H{}", y - 1, self.query_line(picker, matches.len(), cols)));
         }
@@ -8778,32 +8772,20 @@ impl App {
                 match_marks(&plain, &label, &picker.filter)
             });
             let text_row = self.paint_matches(&plain, &marks, column, *selected);
-            // The highlight covers the whole row, from the left edge to the right.
-            let line = if *selected {
-                self.palette.select_styled(&styled_state(state, text_row))
-            } else {
-                self.fill(&styled_state(state, text_row), cols)
-            };
+            // No row sets a background: the marker alone shows the highlighted row. The row is already padded to the full width.
+            let line = styled_state(state, text_row);
             out.push_str(&format!("\x1b[{};1H{line}", y + row));
             targets.push((y + row, 0, cols, Target::Row(*at)));
         }
         Some((out, 0, 0, targets))
     }
 
-    /// The query line above the autocomplete's items: `> ` and the typed query, then the count of matches
-    /// `matches/items` at the right, muted.
+    /// The query row above the autocomplete's items: a thin line in the border colour from the left edge to the
+    /// count of matches `matches/items`, which stays at the right, muted. The filter is the composer's text, so it is not drawn here.
     fn query_line(&self, picker: &Picker, matches: usize, cols: usize) -> String {
         let count = format!("{matches}/{}", picker.items.len());
-        let query = fit(&picker.filter, cols.saturating_sub(count.chars().count() + 3));
-        let used = 2 + query.chars().count();
-        let gap = cols.saturating_sub(used + count.chars().count());
-        format!(
-            "{}{}{}{}",
-            self.palette.paint(Role::Info, "> "),
-            self.palette.paint(Role::User, &query),
-            " ".repeat(gap),
-            self.palette.paint(Role::Thinking, &count)
-        )
+        let rule = cols.saturating_sub(count.chars().count() + 1);
+        format!("{} {}", self.palette.paint(Role::Border, &"─".repeat(rule)), self.palette.paint(Role::Thinking, &count))
     }
 
     /// One item row with its matched letters in the accent colour. Text from `column` on is the description:
@@ -9174,10 +9156,6 @@ impl App {
 
     /// A painted row across the full width on the panel fill. Plain with
     /// colour off, where there is no fill.
-    fn fill(&self, painted: &str, cols: usize) -> String {
-        boxes::fill_row(&self.palette, painted, cols)
-    }
-
     /// The model the footer names: the served name when it differs, and the
     /// named provider it came from.
     fn model_label(&self) -> String {
