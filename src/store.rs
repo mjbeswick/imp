@@ -649,8 +649,30 @@ pub enum TodoOp {
 /// Apply a change to the list and number. Returns the reply line on success.
 /// Numbers come from `next`, which only grows, so a removed number is never reused.
 pub fn apply_todo(todos: &mut Vec<Todo>, next: &mut u64, op: TodoOp) -> Result<String, String> {
-    let _ = (todos, next, op);
-    Err("stub".into())
+    match op {
+        TodoOp::Add(text) => {
+            let (title, description) = split_todo(&text)?;
+            let n = *next;
+            *next += 1;
+            todos.push(Todo { n, title: title.clone(), description, done: false });
+            Ok(format!("todo {n}: {title}"))
+        }
+        TodoOp::Done(n) => {
+            let item = todos.iter_mut().find(|t| t.n == n).ok_or_else(|| format!("no to-do {n}"))?;
+            item.done = true;
+            Ok(format!("done {n}"))
+        }
+        TodoOp::Remove(n) => {
+            let at = todos.iter().position(|t| t.n == n).ok_or_else(|| format!("no to-do {n}"))?;
+            todos.remove(at);
+            Ok(format!("removed {n}"))
+        }
+        // The counter is kept, so numbering continues after a clear.
+        TodoOp::Clear => {
+            todos.clear();
+            Ok("to-dos cleared".into())
+        }
+    }
 }
 
 /// A goal as the session file keeps it. The agent restores it as paused.
