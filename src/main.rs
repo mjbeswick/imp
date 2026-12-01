@@ -176,6 +176,9 @@ fn run() -> Result<(), String> {
         None if continue_last => store::Log::latest(&sessions_dir),
         None => None,
     };
+    if let Some(msg) = unknown_resume(resume.as_deref(), existing.is_some()) {
+        return Err(msg);
+    }
     let recorded = existing.as_ref().and_then(|l| l.meta_cwd());
     let (root, gone) = resume_root(cwd.as_deref(), recorded, &launch)?;
     if let Some(path) = gone {
@@ -289,8 +292,10 @@ fn key_gate(chat: bool, resolved: Result<(), String>) -> Result<Option<String>, 
 
 /// The error for a `-r <id>` that names no session. Nothing is started for it.
 fn unknown_resume(resume: Option<&str>, found: bool) -> Option<String> {
-    let _ = (resume, found);
-    None
+    match resume {
+        Some(id) if !found => Some(format!("no session {id}")),
+        _ => None,
+    }
 }
 
 /// One line when a run had nothing to do, so a silent exit is explained.
