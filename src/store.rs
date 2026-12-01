@@ -636,6 +636,23 @@ pub fn split_todo(text: &str) -> Result<(String, String), String> {
     Ok((title.to_string(), description.to_string()))
 }
 
+/// A change to a session's to-do list.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TodoOp {
+    /// Raw text as typed: the first line is the title, the rest the description.
+    Add(String),
+    Done(u64),
+    Remove(u64),
+    Clear,
+}
+
+/// Apply a change to the list and number. Returns the reply line on success.
+/// Numbers come from `next`, which only grows, so a removed number is never reused.
+pub fn apply_todo(todos: &mut Vec<Todo>, next: &mut u64, op: TodoOp) -> Result<String, String> {
+    let _ = (todos, next, op);
+    Err("stub".into())
+}
+
 /// A goal as the session file keeps it. The agent restores it as paused.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SavedGoal {
@@ -1661,6 +1678,52 @@ mod session_tests {
         let long = format!("title\n{}", "d".repeat(4001));
         assert!(split_todo(&ok).is_ok(), "a 4000-character description was refused");
         assert!(split_todo(&long).is_err(), "a 4001-character description was accepted");
+    }
+
+    fn items(titles: &[&str]) -> (Vec<Todo>, u64) {
+        let mut todos = Vec::new();
+        let mut next = 1;
+        for t in titles {
+            apply_todo(&mut todos, &mut next, TodoOp::Add(t.to_string())).unwrap();
+        }
+        (todos, next)
+    }
+
+    #[test]
+    fn todo_add_numbers_items_from_one() {
+        let (todos, next) = items(&["check the logs", "fix sync"]);
+        assert_eq!(todos.iter().map(|t| t.n).collect::<Vec<_>>(), vec![1, 2]);
+        assert_eq!(next, 3);
+        assert_eq!(todos[1].title, "fix sync");
+    }
+
+    #[test]
+    fn todo_done_marks_only_its_item_and_keeps_the_numbers() {
+        let (mut todos, mut next) = items(&["a", "b", "c"]);
+        apply_todo(&mut todos, &mut next, TodoOp::Done(2)).unwrap();
+        assert_eq!(todos.iter().map(|t| (t.n, t.done)).collect::<Vec<_>>(), vec![(1, false), (2, true), (3, false)]);
+    }
+
+    #[test]
+    fn todo_numbers_are_never_reused_after_remove_or_clear() {
+        let (mut todos, mut next) = items(&["a", "b"]);
+        apply_todo(&mut todos, &mut next, TodoOp::Remove(2)).unwrap();
+        apply_todo(&mut todos, &mut next, TodoOp::Add("c".into())).unwrap();
+        assert_eq!(todos.last().unwrap().n, 3);
+        apply_todo(&mut todos, &mut next, TodoOp::Clear).unwrap();
+        assert!(todos.is_empty());
+        apply_todo(&mut todos, &mut next, TodoOp::Add("d".into())).unwrap();
+        assert_eq!(todos[0].n, 4, "numbering restarted after clear");
+    }
+
+    #[test]
+    fn todo_unknown_number_is_an_error_and_changes_nothing() {
+        let (mut todos, mut next) = items(&["a"]);
+        let before = todos.clone();
+        let err = apply_todo(&mut todos, &mut next, TodoOp::Done(9)).unwrap_err();
+        assert!(err.contains('9'), "{err}");
+        assert_eq!(todos, before);
+        assert!(apply_todo(&mut todos, &mut next, TodoOp::Remove(9)).is_err());
     }
 
     #[test]
