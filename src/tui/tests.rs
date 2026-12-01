@@ -10815,3 +10815,30 @@ fn change_command_sets_an_existing_change_clears_and_refuses_the_rest() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+
+#[test]
+fn an_unknown_typed_command_keeps_its_draft_selected() {
+    let (tx, _cmds) = channel();
+    let mut a = app();
+    a.input = "/bogus".into();
+    a.cursor = 6;
+    a.sync_menu();
+    a.handle_key(Key::Enter, &tx);
+    assert_eq!(a.input, "/bogus", "the draft was not kept");
+    assert_eq!(a.selection(), Some((0, 6)), "the kept draft is not selected");
+    a.handle_key(Key::Char('m'), &tx);
+    assert_eq!(a.input, "m", "typing did not replace the kept draft");
+}
+
+#[test]
+fn backspace_clears_the_kept_draft_and_sends_nothing() {
+    let (tx, cmds) = channel();
+    let mut a = app();
+    a.input = "/bogus".into();
+    a.cursor = 6;
+    a.sync_menu();
+    a.handle_key(Key::Enter, &tx);
+    a.handle_key(Key::Backspace, &tx);
+    assert_eq!(a.input, "", "Backspace did not clear the kept draft");
+    assert!(cmds.try_recv().is_err(), "Backspace sent a command");
+}
