@@ -1,0 +1,17 @@
+# resume-unknown-id: end-to-end, isolated HOME, release build with the fix
+
+$ imp -r zzzz "hi"
+imp: no session zzzz
+exit=1
+
+$ imp -r zzzz </dev/null          (no prompt, stdin not a terminal)
+imp: no session zzzz
+exit=1
+
+sessions on disk before and after both runs: 28 and 28 (nothing started)
+
+$ imp -r 513405dcc "reply with the word ok"   (valid id, control)
+ok
+0s · 2.9K in (17% cached) · 1 out · $0.001
+resume with imp -r 513405dcc
+exit=0
