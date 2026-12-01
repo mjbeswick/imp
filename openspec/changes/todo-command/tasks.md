@@ -21,7 +21,7 @@
 ## 4. Picker and detail
 
 - [x] 4.1 Add a test that the picker row shows number and title only, cut with `…` at 48 columns, and that opening an item shows the description. Confirm it fails.
-- [ ] 4.2 Add `PickKind::Todo` and the detail view. Test 4.1 passes.
+- [x] 4.2 Add `PickKind::Todo`, the picker rows, and the Enter action that writes the detail to the transcript (see design). Test 4.1 passes.
 
 ## 5. Docs and verification
 

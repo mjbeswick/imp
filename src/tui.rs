@@ -1194,6 +1194,11 @@ pub enum Cmd {
     Quit,
 }
 
+/// The state of a to-do item as the list shows it.
+fn todo_mark(t: &crate::store::Todo) -> &'static str {
+    if t.done { "[x]" } else { "[ ]" }
+}
+
 pub enum Ev {
     /// The session's to-do list and the number its next item takes.
     Todos(Vec<crate::store::Todo>, u64),
@@ -6533,14 +6538,31 @@ impl App {
         self.dirty = true;
     }
 
-    /// `/todo` with no argument: the list, as transcript lines.
+    /// `/todo` with no argument: the picker of items, or a hint when there are none.
     fn todo_list(&mut self) {
         if self.todos.is_empty() {
             self.push(Role::Info, "no to-dos; /todo add <text>");
             return;
         }
-        let lines: Vec<String> = self.todos.iter().map(|t| format!("{} {}. {}", if t.done { "[x]" } else { "[ ]" }, t.n, t.title)).collect();
-        for line in lines {
+        let rows = self
+            .todos
+            .iter()
+            .map(|t| PickItem {
+                label: format!("{} {}. {}", todo_mark(t), t.n, t.title),
+                value: t.n.to_string(),
+                desc: String::new(),
+                actions: Vec::new(),
+            })
+            .collect();
+        self.pending = Some(Pending::Pick(Picker::new("to-dos", rows, PickKind::Todo)));
+        self.dirty = true;
+    }
+
+    /// Show one item's state, title, and description in the transcript.
+    fn show_todo(&mut self, n: u64) {
+        let Some(t) = self.todos.iter().find(|t| t.n == n).cloned() else { return };
+        self.push(Role::Info, format!("{} {}. {}", todo_mark(&t), t.n, t.title));
+        for line in t.description.lines() {
             self.push(Role::Info, line);
         }
     }
@@ -7653,7 +7675,11 @@ impl App {
                             }
                             PickKind::Mode => self.set_mode(&choice.value, tx),
                             PickKind::Keys => {}
-                            PickKind::Todo => {}
+                            PickKind::Todo => {
+                                if let Ok(n) = choice.value.parse::<u64>() {
+                                    self.show_todo(n);
+                                }
+                            }
                             PickKind::ProviderModel => {
                                 if let Some(form) = picker.form.take() {
                                     let (name, mut fields, _) = *form;

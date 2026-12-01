@@ -25,8 +25,10 @@
   title and the description separately.
 - `next_todo` only grows. `clear` removes the items and keeps `next_todo`, so
   numbers are never reused.
-- `/todo` with no argument opens a `PickKind::Todo` picker. Rows show `n title`
-  and the state. Enter opens the detail: title, description, state.
+- `/todo` with no argument opens a `PickKind::Todo` picker. Rows show `[x]`/`[ ]`,
+  the number, and the title; never the description. Enter writes the item's state,
+  title, and description into the transcript. This changed from a separate detail
+  screen: the transcript already wraps long text, so no new layout code is needed.
 - `/todo add`, `done`, `rm`, `clear` change the list and save the meta.
 - `/fork` copies the list. The copy keeps the numbers and `next_todo`.
 - Limits: title 1 to 120 characters, description up to 4000. Checked when added.
@@ -38,8 +40,7 @@ commit message (`./scripts/size.sh --record`).
 
 ## Risks
 
-- The picker's detail view is a new screen. Keep it to the picker's existing
-  frame so it adds no new layout code.
+- The detail is written to the transcript, not a new screen (see Decision).
 - A list that grows without limit would make the saved file large. The item
   caps bound one item; there is no cap on the count. Revisit if that matters.
 - `/todo done` on a numbered item must not change any other number.
