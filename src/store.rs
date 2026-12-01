@@ -621,8 +621,19 @@ pub struct Todo {
 /// Split a to-do's text into its title and description, checking the limits.
 /// The title is the first line, trimmed; the description is the rest, trimmed.
 pub fn split_todo(text: &str) -> Result<(String, String), String> {
-    let _ = text;
-    Err("stub".into())
+    let (first, rest) = text.split_once('\n').unwrap_or((text, ""));
+    let title = first.trim();
+    if title.is_empty() {
+        return Err("a to-do needs a title on its first line".into());
+    }
+    if title.chars().count() > 120 {
+        return Err("a to-do title is at most 120 characters".into());
+    }
+    let description = rest.trim();
+    if description.chars().count() > 4000 {
+        return Err("a to-do description is at most 4000 characters".into());
+    }
+    Ok((title.to_string(), description.to_string()))
 }
 
 /// A goal as the session file keeps it. The agent restores it as paused.

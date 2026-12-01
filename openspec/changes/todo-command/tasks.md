@@ -10,7 +10,7 @@
 ## 2. Parsing and limits
 
 - [x] 2.1 Add tests for the split at the first newline, an empty title, a 121-character title, and a 4001-character description. Confirm they fail.
-- [ ] 2.2 Implement the split and the limits. Tests 2.1 pass.
+- [x] 2.2 Implement the split and the limits. Tests 2.1 pass.
 
 ## 3. Commands
 
