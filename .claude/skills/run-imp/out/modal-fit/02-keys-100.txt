@@ -1,0 +1,32 @@
+# 71-keys-100.txt  (100x30)
+
+
+
+
+     ╭─ keys ────────────────────────────────────────────────────────────────────────── 1/32 ─╮
+     │> type to filter                                                                        │
+     ├────────────────────────────────────────────────────────────────────────────────────────┤
+     │   Enter                                send; during a turn, queue the message          │
+     │   Ctrl+S                               steer now; send when idle                       │
+     │   Shift+Enter, Alt+Enter, Ctrl+J       newline                                         │
+     │   Esc                                  stop the turn or close a picker                 │
+     │   Ctrl+P                               command palette: every command, filter and Ente…│
+     │   Ctrl+C                               stop the turn; idle, twice to quit (the draft s…│
+     │   Ctrl+D                               quit, from anywhere                             │
+     │   Tab                                  complete a command                              │
+     │   Shift+Tab                            next agent, with or without a draft             │
+     │   Ctrl+B                               next mode: normal, auto, yolo, strict           │
+     │   Right                                take the suggestion                             │
+     │   Up, Down                             queued messages, then history                   │
+     │   Ctrl+X                               delete the open queued message                  │
+     │   Shift+arrows, Shift+Home, Shift+End  select in the draft                             │
+     │   Delete                               delete forward                                  │
+     │   Option+Left, Option+Right            move by word; Alt+B, Alt+F too                  │
+     │   Option+Backspace, Ctrl+W             delete the word before                          │
+     ╰─ Enter choose · Esc close ─────────────────────────────────────────────────────────────╯
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+build>
+/p/t/c/-/d/s/walk/proj          0 (0%) · deepseek-flash · normal · default · $0.00 · ctrl+p commands

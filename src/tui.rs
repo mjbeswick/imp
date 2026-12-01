@@ -2733,7 +2733,7 @@ fn picker_row_text(picker: &Picker, at: usize, index: usize, inner: usize, more:
         desc = if at == picker.index { tail(&desc, inner.saturating_sub(start)) } else { String::new() };
     }
     // A skill's name is never cut: its column always fits it (see `desc_column`).
-    if !matches!(picker.kind, PickKind::Command | PickKind::Keys) && !whole {
+    if picker.kind != PickKind::Command && !whole {
         label = fit(&label, left);
     }
     let room = inner.saturating_sub(start);
@@ -2793,6 +2793,11 @@ fn desc_column(picker: &Picker, inner: usize) -> Option<usize> {
             wide = wide.min(inner / 2);
         }
         left = left.min(inner.saturating_sub(3 + 2 + wide + 1)).max(4);
+    }
+    if picker.kind == PickKind::Keys {
+        // The keys are cut before their meaning: the key column takes at most
+        // two fifths of the box, so the description keeps its room when narrow.
+        left = left.min((inner * 2 / 5).max(8));
     }
     if picker.kind == PickKind::Mention {
         // Skill names are whole: the label column fits the longest `@name`,

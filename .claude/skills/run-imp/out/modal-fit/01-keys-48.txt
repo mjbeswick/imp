@@ -1,0 +1,20 @@
+# 70-keys-48.txt  (48x18)
+
+
+  ╭─ keys ──────────────────────────── 1/32 ─╮
+  │> type to filter                          │
+  ├──────────────────────────────────────────┤
+  │   Enter             send; during a turn, │
+  │                     queue the message    │
+  │   Ctrl+S            steer now; send when…│
+  │   Shift+Enter, Al…  newline              │
+  │   Esc               stop the turn or clo…│
+  │   Ctrl+P            command palette: eve…│
+  │   Ctrl+C            stop the turn; idle,…│
+  │   Ctrl+D            quit, from anywhere  │
+  │   Tab               complete a command   │
+  ╰─ Enter choose · Esc close ───────────────╯
+
+────────────────────────────────────────────────
+build>
+0 (0%) · deepseek-flash · normal · default · $0…
