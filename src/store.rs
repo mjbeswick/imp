@@ -618,6 +618,13 @@ pub struct Todo {
     pub done: bool,
 }
 
+/// Split a to-do's text into its title and description, checking the limits.
+/// The title is the first line, trimmed; the description is the rest, trimmed.
+pub fn split_todo(text: &str) -> Result<(String, String), String> {
+    let _ = text;
+    Err("stub".into())
+}
+
 /// A goal as the session file keeps it. The agent restores it as paused.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SavedGoal {
@@ -1617,6 +1624,32 @@ mod session_tests {
         let copy = log.fork().unwrap();
         assert_eq!(copy.meta().todos, meta.todos);
         assert_eq!(copy.meta().next_todo, 3);
+    }
+
+    #[test]
+    fn a_todo_splits_at_the_first_newline() {
+        assert_eq!(
+            split_todo("fix sync\nthe retry loop never stops"),
+            Ok(("fix sync".into(), "the retry loop never stops".into()))
+        );
+        assert_eq!(split_todo("check the logs"), Ok(("check the logs".into(), String::new())));
+        assert_eq!(split_todo("  a  \n\n  b  \n"), Ok(("a".into(), "b".into())));
+    }
+
+    #[test]
+    fn a_todo_needs_a_title_within_the_limit() {
+        assert!(split_todo("").is_err(), "an empty item was accepted");
+        assert!(split_todo("   \nthe rest").is_err(), "a blank title was accepted");
+        assert!(split_todo(&"t".repeat(120)).is_ok(), "a 120-character title was refused");
+        assert!(split_todo(&"t".repeat(121)).is_err(), "a 121-character title was accepted");
+    }
+
+    #[test]
+    fn a_todo_description_is_capped() {
+        let ok = format!("title\n{}", "d".repeat(4000));
+        let long = format!("title\n{}", "d".repeat(4001));
+        assert!(split_todo(&ok).is_ok(), "a 4000-character description was refused");
+        assert!(split_todo(&long).is_err(), "a 4001-character description was accepted");
     }
 
     #[test]
