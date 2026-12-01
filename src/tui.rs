@@ -7527,10 +7527,13 @@ impl App {
                                 self.submit(tx, false);
                             }
                             None => {
-                                self.pending = Some(Pending::Pick(picker));
-                                // Nothing matches what was typed: say so, keep the draft.
+                                // Nothing matches what was typed: say so, keep the draft
+                                // selected so the next key replaces it, not extends it.
+                                // The picker closes, so that key goes to the composer.
                                 let typed = self.input.trim_start_matches('/').split_whitespace().next().unwrap_or("").to_string();
                                 self.push(Role::Error, crate::help::unknown(&typed, true));
+                                self.anchor = Some(0);
+                                self.cursor = self.input.len();
                                 self.dirty = true;
                             }
                         }

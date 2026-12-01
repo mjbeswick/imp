@@ -1,0 +1,32 @@
+# 52-model-open.txt  (100x30)
+
+
+
+
+              ╭─ model ──────────────────────────────────────────────────────────────╮
+              │> type to filter                                                      │
+              ├──────────────────────────────────────────────────────────────────────┤
+              │ ■ deepseek-flash     current · deepseek, default                     │
+              │   deepseek-v4-pro    deepseek                                        │
+              │                                                                      │
+              │                                                                      │
+              │                                                                      │
+              │                                                                      │
+              │                                                                      │
+              │                                                                      │
+              │                                                                      │
+              │                                                                      │
+              │                                                                      │
+              │                                                                      │
+              │                                                                      │
+              │                                                                      │
+              │                                                                      │
+              │                                                                      │
+              │                                                                      │
+              ╰─ Enter choose · Esc close · favourite ctrl+f ────────────────────────╯
+
+
+unknown command /bogus; try /help
+────────────────────────────────────────────────────────────────────────────────────────────────────
+build>
+/p/t/c/-/d/s/walk/proj          0 (0%) · deepseek-flash · normal · default · $0.00 · ctrl+p commands

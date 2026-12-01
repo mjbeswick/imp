@@ -1,0 +1,32 @@
+# 50-draft-kept.txt  (100x30)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+unknown command /bogus; try /help
+────────────────────────────────────────────────────────────────────────────────────────────────────
+build> /bogus
+/p/t/c/-/d/s/walk/proj          0 (0%) · deepseek-flash · normal · default · $0.00 · ctrl+p commands
