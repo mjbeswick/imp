@@ -12,6 +12,6 @@
 ## 3. Existing tests and validation
 
 - [x] 3.1 Update the test that expected `/help` as the first row of the menu (`the_command_menu_has_no_title_or_footer_and_keeps_its_keys`).
-- [ ] 3.2 Run `cargo test` and `openspec validate autocomplete-sorted --strict`.
-- [ ] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
+- [x] 3.2 Run `cargo test` and `openspec validate autocomplete-sorted --strict`.
+- [x] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
 - [ ] 3.4 Check the `/` menu order in a real terminal.
