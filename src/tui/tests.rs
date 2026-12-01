@@ -3128,6 +3128,20 @@ fn a_task_reports_its_meter_and_finish_line() {
 }
 
 #[test]
+fn the_finish_line_has_no_thinking_marker() {
+    let mut a = app();
+    let (tx, _rx) = channel();
+    a.input = "go".into();
+    a.cursor = 2;
+    a.handle_key(Key::Enter, &tx);
+    a.apply(Ev::Usage { tokens: None, hit: 900, miss: 100, output: 2100, model: None });
+    a.apply(Ev::Done(None));
+    let frame = strip(&a.frame(80, 12));
+    assert!(frame.contains("0s · 1K in"), "{frame}");
+    assert!(!frame.contains("~ 0s"), "the finish line kept the thinking marker: {frame}");
+}
+
+#[test]
 fn a_usage_event_moves_the_context_mid_turn() {
     let mut a = app();
     let (tx, _rx) = channel();
