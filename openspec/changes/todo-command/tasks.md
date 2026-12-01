@@ -15,8 +15,8 @@
 ## 3. Commands
 
 - [x] 3.1 Add tests for `/todo add`, `done`, `rm`, `clear`, and an unknown number, including that numbers are never reused after `rm` and `clear`. Confirm they fail.
-- [ ] 3.2 Implement the subcommands in `run_command` and save the meta on each change. Tests 3.1 pass.
-- [ ] 3.3 Check that `/todo done 2` leaves the other numbers unchanged.
+- [x] 3.2 Implement the subcommands in `run_command` and save the meta on each change. Tests 3.1 pass.
+- [x] 3.3 Check that `/todo done 2` leaves the other numbers unchanged.
 
 ## 4. Picker and detail
 

@@ -1178,6 +1178,8 @@ pub enum Cmd {
     GoalOff,
     /// `/change`: record this OpenSpec change name on the session, or clear it with `None`.
     Change(Option<String>),
+    /// `/todo`: change the session's to-do list.
+    Todo(crate::store::TodoOp),
     /// Pause the goal after its current round.
     GoalPause,
     /// Change the goal's text; the round stays.
@@ -1193,6 +1195,8 @@ pub enum Cmd {
 }
 
 pub enum Ev {
+    /// The session's to-do list and the number its next item takes.
+    Todos(Vec<crate::store::Todo>, u64),
     Token(String),
     /// A turn the session started on its own, with a one-line summary.
     Woke(String),
@@ -2040,6 +2044,9 @@ pub struct App {
     ask_caret: usize,
     /// Messages waiting for the running turn to end, oldest first.
     queued: Vec<String>,
+    /// The session's to-do list, as the worker last saved it.
+    todos: Vec<crate::store::Todo>,
+    next_todo: u64,
     /// The queued message open in the composer, while one is.
     queue_at: Option<usize>,
     /// The stored title: set by `/rename`, or cut from the first message.
@@ -2188,6 +2195,9 @@ struct Pane {
     ask_caret: usize,
     /// Messages waiting for the running turn to end, oldest first.
     queued: Vec<String>,
+    /// The session's to-do list, as the worker last saved it.
+    todos: Vec<crate::store::Todo>,
+    next_todo: u64,
     /// The queued message open in the composer, while one is.
     queue_at: Option<usize>,
     /// The stored title: set by `/rename`, or cut from the first message.
@@ -2238,6 +2248,8 @@ impl Pane {
             ask_marked: Vec::new(),
             ask_caret: 0,
             queued: Vec::new(),
+            todos: Vec::new(),
+            next_todo: 1,
             queue_at: None,
             title: session.log.as_ref().map(|log| log.meta().title).unwrap_or_default(),
             failed: false,
@@ -3386,6 +3398,8 @@ impl App {
             ask_marked: Vec::new(),
             ask_caret: 0,
             queued: Vec::new(),
+            todos: Vec::new(),
+            next_todo: 1,
             queue_at: None,
             title: String::new(),
             form_caret: 0,
@@ -3483,6 +3497,8 @@ impl App {
         swap(&mut self.ask_marked, &mut p.ask_marked);
         swap(&mut self.ask_caret, &mut p.ask_caret);
         swap(&mut self.queued, &mut p.queued);
+        swap(&mut self.todos, &mut p.todos);
+        swap(&mut self.next_todo, &mut p.next_todo);
         swap(&mut self.queue_at, &mut p.queue_at);
         swap(&mut self.title, &mut p.title);
         swap(&mut self.failed, &mut p.failed);
@@ -4189,6 +4205,11 @@ impl App {
                         picker.reset();
                     }
                 }
+                self.dirty = true;
+            }
+            Ev::Todos(list, next) => {
+                self.todos = list;
+                self.next_todo = next;
                 self.dirty = true;
             }
             Ev::Replay(rows) => {
@@ -6510,9 +6531,49 @@ impl App {
         self.dirty = true;
     }
 
+    /// `/todo` with no argument: the list, as transcript lines.
+    fn todo_list(&mut self) {
+        if self.todos.is_empty() {
+            self.push(Role::Info, "no to-dos; /todo add <text>");
+            return;
+        }
+        let lines: Vec<String> = self.todos.iter().map(|t| format!("{} {}. {}", if t.done { "[x]" } else { "[ ]" }, t.n, t.title)).collect();
+        for line in lines {
+            self.push(Role::Info, line);
+        }
+    }
+
+    /// `/todo add|done|rm|clear`. The text after `add` keeps its newlines; the worker splits it.
+    fn todo_command(&mut self, rest: &str, tx: &Sender<Cmd>) {
+        use crate::store::TodoOp;
+        let (verb, arg) = match rest.split_once(char::is_whitespace) {
+            Some((verb, arg)) => (verb, arg.trim()),
+            None => (rest, ""),
+        };
+        let op = match verb {
+            "add" => TodoOp::Add(arg.to_string()),
+            "clear" => TodoOp::Clear,
+            "done" | "rm" => match arg.parse::<u64>() {
+                Ok(n) if verb == "done" => TodoOp::Done(n),
+                Ok(n) => TodoOp::Remove(n),
+                Err(_) => {
+                    self.push(Role::Error, format!("usage: /todo {verb} <number>"));
+                    return;
+                }
+            },
+            _ => {
+                self.push(Role::Error, "unknown to-do command; try /todo add <text>");
+                return;
+            }
+        };
+        let _ = tx.send(Cmd::Todo(op));
+    }
+
     fn run_command(&mut self, cmd: &str, tx: &Sender<Cmd>) {
         match cmd {
             "background" => self.open_background(),
+            "todo" => self.todo_list(),
+            other if other.starts_with("todo ") => self.todo_command(other["todo".len()..].trim(), tx),
             "btw" => self.push(Role::Info, "/btw needs a question; nothing was sent"),
             other if other.starts_with("btw ") => {
                 let question = other["btw ".len()..].trim().to_string();
@@ -10030,6 +10091,12 @@ fn replay(history: &[crate::api::Message], root: &std::path::Path) -> Vec<(Role,
 }
 
 /// Draw a restored session and its context size.
+/// The session's to-do list as an event, or none when the session has no file yet.
+fn todos_event(session: &crate::agent::Session) -> Option<Ev> {
+    let meta = session.log.as_ref()?.meta();
+    Some(Ev::Todos(meta.todos, meta.next_todo))
+}
+
 fn send_replay(tx: &Sender<Ev>, history: &[crate::api::Message], root: &std::path::Path) {
     let _ = tx.send(Ev::Replay(replay(history, root)));
     let _ = tx.send(Ev::Usage {
@@ -10095,6 +10162,9 @@ fn spawn_worker(session: Session, sessions_dir: std::path::PathBuf) -> Worker {
         .any(|m| m.role != crate::api::Role::System)
     {
         send_replay(&ev_tx, &worker_session.history, &worker_session.tools.root);
+    }
+    if let Some(ev) = todos_event(&worker_session) {
+        let _ = ev_tx.send(ev);
     }
     let session_id = std::sync::Arc::new(std::sync::Mutex::new(
         worker_session
@@ -10241,6 +10311,23 @@ fn spawn_worker(session: Session, sessions_dir: std::path::PathBuf) -> Worker {
                     }
                 },
                 Ok(Cmd::Change(name)) => worker_session.set_change(name),
+                Ok(Cmd::Todo(op)) => {
+                    let result = match &worker_session.log {
+                        Some(log) => log.update_todos(op),
+                        None => Err("nothing to save yet".into()),
+                    };
+                    match result {
+                        Ok(reply) => {
+                            let _ = ev_tx.send(Ev::Info(reply));
+                        }
+                        Err(e) => {
+                            let _ = ev_tx.send(Ev::Error(e));
+                        }
+                    }
+                    if let Some(ev) = todos_event(&worker_session) {
+                        let _ = ev_tx.send(ev);
+                    }
+                }
                 Ok(Cmd::GoalOff) => {
                     if worker_session.goal.is_some() {
                         worker_session.clear_goal();

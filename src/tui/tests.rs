@@ -10894,3 +10894,41 @@ fn keys_keep_their_descriptions_at_48_columns() {
     assert!(frame.contains("send;"), "no description on the Enter row at 48 columns: {frame:?}");
 }
 
+
+#[test]
+fn todo_add_sends_its_text_with_the_newlines() {
+    use crate::store::TodoOp;
+    let (tx, cmds) = channel();
+    let mut a = app();
+    a.run_command("todo add fix sync\nthe retry loop", &tx);
+    match cmds.try_recv() {
+        Ok(Cmd::Todo(TodoOp::Add(text))) => assert_eq!(text, "fix sync\nthe retry loop"),
+        _ => panic!("/todo add did not send an add"),
+    }
+}
+
+#[test]
+fn todo_done_and_rm_need_a_number_and_send_it() {
+    use crate::store::TodoOp;
+    let (tx, cmds) = channel();
+    let mut a = app();
+    a.run_command("todo done 2", &tx);
+    assert!(matches!(cmds.try_recv(), Ok(Cmd::Todo(TodoOp::Done(2)))));
+    a.run_command("todo rm 3", &tx);
+    assert!(matches!(cmds.try_recv(), Ok(Cmd::Todo(TodoOp::Remove(3)))));
+    a.run_command("todo done two", &tx);
+    assert!(cmds.try_recv().is_err(), "a non-number was sent");
+    assert!(a.entries.iter().any(|e| e.text.contains("usage: /todo done <number>")));
+}
+
+#[test]
+fn the_worker_list_shows_in_the_chat() {
+    let (tx, _cmds) = channel();
+    let mut a = app();
+    a.apply(Ev::Todos(
+        vec![crate::store::Todo { n: 1, title: "check the logs".into(), description: String::new(), done: true }],
+        2,
+    ));
+    a.run_command("todo", &tx);
+    assert!(a.entries.iter().any(|e| e.text.contains("[x] 1. check the logs")), "the list was not shown");
+}
