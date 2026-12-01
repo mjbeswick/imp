@@ -1,0 +1,32 @@
+# 83-unknown.txt  (100x30)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+todo 1: check the logs
+todo 2: fix sync
+[ ] 2. fix sync
+the retry loop never stops
+done 1
+no to-do 9
+────────────────────────────────────────────────────────────────────────────────────────────────────
+build>
+/p/t/c/-/d/s/walk/proj          0 (0%) · deepseek-flash · normal · default · $0.00 · ctrl+p commands

@@ -26,11 +26,11 @@
 ## 5. Docs and verification
 
 - [x] 5.1 Add `/todo` to the README commands section and to `/help`.
-- [ ] 5.2 Capture `/todo`, the picker, and an opened item in a pty to `.claude/skills/run-imp/out/todo/`.
-- [ ] 5.3 Run `openspec validate --all --strict`, `cargo test`, and `./scripts/size.sh`; record the size at archive.
+- [x] 5.2 Capture `/todo`, the picker, and an opened item in a pty to `.claude/skills/run-imp/out/todo/`.
+- [x] 5.3 Run `openspec validate --all --strict`, `cargo test`, and `./scripts/size.sh`; record the size at archive.
 
 ## 6. A session that has only to-dos
 
 - [x] 6.1 Add a test that a session with to-dos and no transcript is found by `Log::open` and by `Log::list`, and that a blank session with no to-dos is still not. Confirm it fails.
 - [x] 6.2 Let `Log::open` and `Log::list` accept a session whose metadata holds to-dos, with an empty history. Test 6.1 passes.
-- [ ] 6.3 Check in a pty: a session with two items and no messages is listed by `imp -l`, and `imp -r <id>` shows the list. Capture to `.claude/skills/run-imp/out/todo/`.
+- [x] 6.3 Check in a pty: a session with two items and no messages is listed by `imp -l`, and `imp -r <id>` shows the list. Capture to `.claude/skills/run-imp/out/todo/`.
