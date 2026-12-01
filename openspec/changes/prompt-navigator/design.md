@@ -1,0 +1,29 @@
+# Design
+
+## Key decoding
+
+`control_sequence` in `src/tui.rs` already reads the modifier parameter. Parameter `1;5` (Ctrl) currently falls through to the plain
+arrow. Add two `Key` variants, `CtrlUp` and `CtrlDown`, for `1;5A` and `1;5B`. Other modifiers keep their current meaning.
+
+## State
+
+One field on the app: `prompt_nav: Option<usize>`, the transcript index of the highlighted user entry. Storing the entry index (not a
+position among prompts) keeps it valid when messages are added. Each step recomputes the user-entry indices from `entries`, so a
+navigation pointing past a cut transcript (Revert, compaction) is dropped rather than shown wrongly.
+
+## Behaviour
+
+- Ctrl+Up: prompts = indices of user entries. Next target = last prompt before the current one, else the newest prompt when
+  navigation is off. Set `prompt_nav`, call `jump_to(target)`.
+- Ctrl+Down: next prompt after the current one. If none, clear `prompt_nav` and set `follow = true`.
+- Enter: if `prompt_nav` is set, the draft is empty, and no picker is open, call `open_message_actions(i)`. Otherwise existing Enter.
+- Esc: if `prompt_nav` is set, clear it and consume the key. Otherwise existing Esc.
+- Char and Paste keys clear `prompt_nav` before the existing handling.
+
+## Cost
+
+Two enum variants and one `Option<usize>`. Expected added binary size: under 2 KB; measured with `./scripts/size.sh` at archive time.
+
+## Verification
+
+Manual check in a real terminal (task 3.3): Ctrl+Up and Ctrl+Down in Terminal.app and iTerm2 send `CSI 1;5A/B`. Record the result here.

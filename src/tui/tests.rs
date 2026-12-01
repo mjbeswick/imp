@@ -10959,3 +10959,71 @@ fn the_todo_picker_shows_titles_and_opening_an_item_shows_its_description() {
         "opening the item did not show its description"
     );
 }
+
+// prompt-navigator: Ctrl+Up and Ctrl+Down step through sent messages.
+
+#[test]
+fn ctrl_arrows_decode_and_plain_arrows_do_not_change() {
+    let mut buf = b"\x1b[1;5A\x1b[1;5B\x1b[A".to_vec();
+    let keys = decode(&mut buf);
+    assert_eq!(keys.len(), 3);
+    assert!(matches!(keys[0], Key::CtrlUp));
+    assert!(matches!(keys[1], Key::CtrlDown));
+    assert!(matches!(keys[2], Key::Up));
+}
+
+#[test]
+fn ctrl_up_goes_to_the_newest_prompt_then_steps_back_and_down_steps_forward() {
+    let (tx, _rx) = channel();
+    let mut a = colour_app();
+    a.push(Role::User, "first prompt");
+    a.push(Role::Assistant, "reply one");
+    a.push(Role::User, "second prompt");
+    a.push(Role::Assistant, "reply two");
+    a.push(Role::User, "third prompt");
+    a.frame(80, 20);
+    a.handle_key(Key::CtrlUp, &tx);
+    assert!(a.status_line(80).contains("prompt 3/3"), "the first press did not go to the newest prompt");
+    a.handle_key(Key::CtrlUp, &tx);
+    assert!(a.status_line(80).contains("prompt 2/3"), "the second press did not step back");
+    a.handle_key(Key::CtrlDown, &tx);
+    assert!(a.status_line(80).contains("prompt 3/3"), "Ctrl+Down did not step forward");
+}
+
+#[test]
+fn enter_on_an_empty_draft_opens_the_actions_and_text_in_the_draft_sends() {
+    let (tx, _rx) = channel();
+    let mut a = colour_app();
+    a.push(Role::User, "please refactor the parser");
+    a.push(Role::Assistant, "done");
+    a.frame(80, 20);
+    a.handle_key(Key::CtrlUp, &tx);
+    a.handle_key(Key::Enter, &tx);
+    let p = open_picker(&a);
+    assert!(p.kind == PickKind::Message, "Enter did not open the message actions");
+    assert_eq!(p.index, 0, "Jump is not highlighted");
+    // With text in the draft, Enter sends it and the navigation ends.
+    a.pending = None;
+    a.input = "a question".to_string();
+    a.handle_key(Key::Enter, &tx);
+    assert!(a.prompt_nav.is_none(), "sending did not end the navigation");
+}
+
+#[test]
+fn esc_ends_navigation_without_cancelling_the_turn_and_typing_ends_it() {
+    let (tx, rx) = channel();
+    let mut a = colour_app();
+    a.push(Role::User, "a prompt");
+    a.push(Role::Assistant, "reply");
+    a.frame(80, 20);
+    a.status.streaming = true;
+    a.handle_key(Key::CtrlUp, &tx);
+    a.handle_key(Key::Esc, &tx);
+    assert!(a.prompt_nav.is_none(), "Esc did not end the navigation");
+    assert!(a.status.streaming, "Esc cancelled the running turn");
+    assert!(rx.try_recv().is_err(), "Esc sent a stop while navigating");
+    a.handle_key(Key::CtrlUp, &tx);
+    a.handle_key(Key::Char('x'), &tx);
+    assert!(a.prompt_nav.is_none(), "typing did not end the navigation");
+    assert_eq!(a.input, "x", "the typed character did not reach the draft");
+}
