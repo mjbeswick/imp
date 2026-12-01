@@ -4482,19 +4482,6 @@ fn free_text_arguments_keep_the_composer() {
 }
 
 #[test]
-fn a_typed_cd_path_takes_over_from_the_browser() {
-    let mut a = app();
-    let (tx, _rx) = channel();
-    for c in "/cd ".chars() {
-        a.handle_key(Key::Char(c), &tx);
-    }
-    assert_eq!(open_picker(&a).kind, PickKind::Dir);
-    a.handle_key(Key::Char('/'), &tx);
-    assert!(a.pending.is_none(), "the browser kept the slash");
-    assert_eq!(a.input, "/cd /");
-}
-
-#[test]
 fn a_long_label_gives_way_to_the_right_column() {
     let items = ["short", &"a very long session title ".repeat(4)]
         .iter()
@@ -4906,80 +4893,19 @@ fn the_directory_browser_stops_at_the_filesystem_root() {
 }
 
 #[test]
-fn browsers_name_their_directory() {
-    let base = scratch("title");
-    let root = base.join("work");
-    std::fs::create_dir_all(root.join("src")).unwrap();
-    let mut a = app_at(root.clone());
-    let (tx, _rx) = channel();
-    a.run_command("cd", &tx);
-    highlight(&mut a, &tx, "src/");
-    a.handle_key(Key::Tab, &tx);
-    let frame = strip(&a.frame(200, 30));
-    let start = frame.find("cd ").expect("title");
-    let title = &frame[start..start + 40.min(frame.len() - start)];
-    assert!(frame[start..].contains("/work/src"), "{title}");
-    assert_eq!(tilde(std::path::Path::new(&std::env::var("HOME").unwrap())), "~");
-}
-
-#[test]
-fn the_listing_starts_with_this_folder_and_its_parent() {
-    let base = scratch("up");
-    let root = base.join("work");
-    std::fs::create_dir_all(root.join("leaf")).unwrap();
-    let mut a = app_at(root.clone());
-    let (tx, rx) = channel();
-    a.run_command("cd", &tx);
-    let labels: Vec<String> = open_picker(&a).items.iter().map(|i| i.label.clone()).collect();
-    assert_eq!(labels, vec!["./", "../", "leaf/"]);
-    assert!(open_picker(&a).note().is_empty());
-
-    // Tab on `../` opens the parent; Tab on `./` stays put.
-    a.handle_key(Key::Down, &tx);
-    a.handle_key(Key::Tab, &tx);
-    let above = base.canonicalize().unwrap();
-    assert_eq!(open_picker(&a).current, above, "Tab did not open the parent");
-    a.handle_key(Key::Tab, &tx);
-    assert_eq!(open_picker(&a).current, above, "Tab on ./ moved");
-
-    // A leaf folder: open it, then Enter on `./` chooses it.
-    highlight(&mut a, &tx, "work/");
-    a.handle_key(Key::Right, &tx);
-    highlight(&mut a, &tx, "leaf/");
-    a.handle_key(Key::Right, &tx);
-    let labels: Vec<String> = open_picker(&a).items.iter().map(|i| i.label.clone()).collect();
-    assert_eq!(labels, vec!["./", "../"]);
-    a.handle_key(Key::Enter, &tx);
-    match rx.try_recv() {
-        Ok(Cmd::SetRoot(path)) => assert_eq!(path, root.join("leaf")),
-        _ => panic!("Enter on ./ did not choose the folder"),
-    }
-    assert!(a.pending.is_none());
-
-    a.run_command("image", &tx);
-    assert!(open_picker(&a).items.iter().all(|i| i.label != "../" && i.label != "./"));
-}
-
-#[test]
 fn cwd_commands_report_and_change_the_root() {
     let mut a = app();
-    let (tx, rx) = channel();
+    let (tx, _rx) = channel();
     assert_eq!(a.root, std::env::temp_dir(), "constructor root ignored");
 
     a.run_command("cwd", &tx);
     assert_eq!(a.entries.last().unwrap().text, a.root.display().to_string());
 
+    // Bare /cd reports the root and opens nothing.
     a.run_command("cd", &tx);
-    assert_eq!(
-        open_picker(&a).kind,
-        PickKind::Dir,
-        "bare cd opened no browser"
-    );
+    assert!(a.pending.is_none(), "bare cd opened a picker");
+    assert_eq!(a.entries.last().unwrap().text, a.root.display().to_string());
     let (tx, rx) = channel();
-    a.run_command("cd", &tx);
-    a.handle_key(Key::Esc, &tx);
-    assert!(a.pending.is_none(), "Esc left the browser open");
-    assert!(rx.try_recv().is_err(), "Esc changed the root");
 
     let before = a.entries.len();
     a.run_command("cd .", &tx);
@@ -5028,58 +4954,6 @@ fn highlight(a: &mut App, tx: &Sender<Cmd>, label: &str) {
     for _ in 0..at {
         a.handle_key(Key::Down, tx);
     }
-}
-
-#[test]
-fn directory_browser_navigates_selects_and_climbs() {
-    let base = scratch("dir");
-    let root = base.join("work");
-    std::fs::create_dir_all(root.join("src").join("nested")).unwrap();
-    std::fs::create_dir_all(root.join("docs")).unwrap();
-    std::fs::create_dir_all(base.join("sibling")).unwrap();
-    std::fs::write(root.join("notes.txt"), "x").unwrap();
-
-    let mut a = app_at(root.clone());
-    let (tx, rx) = channel();
-    a.run_command("cd", &tx);
-    {
-        let picker = open_picker(&a);
-        let labels: Vec<&str> = picker.items.iter().map(|i| i.label.as_str()).collect();
-        assert!(labels.contains(&"src/"), "{labels:?}");
-        assert!(labels.contains(&"docs/"), "{labels:?}");
-        assert!(!labels.contains(&"notes.txt"), "a file was listed");
-    }
-
-    highlight(&mut a, &tx, "src/");
-    a.handle_key(Key::Tab, &tx);
-    {
-        let picker = open_picker(&a);
-        assert_eq!(picker.current, root.join("src"), "Tab did not open");
-        assert!(picker.items.iter().any(|i| i.label == "nested/"));
-        assert!(!picker.items.iter().any(|i| i.label == "docs/"));
-    }
-    assert_eq!(a.root, root, "opening changed the session root");
-
-    a.handle_key(Key::Left, &tx);
-    assert_eq!(open_picker(&a).current, root, "Left did not go up");
-    a.handle_key(Key::Left, &tx);
-    let above = base.canonicalize().unwrap();
-    assert_eq!(open_picker(&a).current, above, "Left did not climb");
-    assert!(rx.try_recv().is_err(), "navigating changed the root");
-
-    let back = format!("{}/", root.file_name().unwrap().to_string_lossy());
-    highlight(&mut a, &tx, &back);
-    a.handle_key(Key::Right, &tx);
-    assert_eq!(open_picker(&a).current, root, "Right did not open");
-
-    highlight(&mut a, &tx, "src/");
-    a.handle_key(Key::Enter, &tx);
-    match rx.try_recv() {
-        Ok(Cmd::SetRoot(path)) => assert_eq!(path, root.join("src")),
-        _ => panic!("Enter did not choose the directory"),
-    }
-    assert!(a.pending.is_none(), "Enter left the browser open");
-    assert_eq!(a.root, root, "the root moved before the worker replied");
 }
 
 #[test]
@@ -6897,13 +6771,6 @@ fn typing_a_change_argument_offers_the_matching_change_folders() {
     assert!(p.kind == PickKind::Change, "/change did not open its argument autocomplete");
     let labels: Vec<&str> = p.matches().iter().map(|&i| p.items[i].label.as_str()).collect();
     assert_eq!(labels, vec!["alpha-work"]);
-}
-
-#[test]
-fn cd_with_no_argument_opens_the_browser_modal() {
-    let a = colour_app();
-    let (picker, _, _) = a.argument_picker("cd", "").expect("cd has no browser");
-    assert!(picker.kind == PickKind::Dir, "cd did not open the directory browser");
 }
 
 #[test]
@@ -10700,3 +10567,95 @@ fn change_command_sets_an_existing_change_clears_and_refuses_the_rest() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+
+/// A root with folders for the `/cd` path menu: `src/` holding `tui/`, `docs/`, and a file.
+fn cd_root(tag: &str) -> std::path::PathBuf {
+    let root = scratch(tag);
+    std::fs::create_dir_all(root.join("src").join("tui")).unwrap();
+    std::fs::create_dir_all(root.join("docs")).unwrap();
+    std::fs::write(root.join("notes.md"), "notes").unwrap();
+    root.canonicalize().unwrap()
+}
+
+fn cd_labels(a: &App) -> Vec<String> {
+    let picker = open_picker(a);
+    picker.matches().iter().map(|&i| picker.items[i].label.clone()).collect()
+}
+
+#[test]
+fn choosing_cd_in_the_autocomplete_leaves_its_text_and_opens_no_browser() {
+    let root = cd_root("cd-choose");
+    let mut a = app_at(root);
+    let (tx, _rx) = channel();
+    type_keys(&mut a, &tx, "/cd");
+    a.handle_key(Key::Tab, &tx);
+    assert!(a.pending.is_none(), "choosing /cd opened a picker");
+    assert_eq!(a.input, "/cd ", "the composer does not hold /cd ");
+}
+
+#[test]
+fn the_cd_path_menu_lists_folders_only_for_the_typed_folder() {
+    let root = cd_root("cd-folders");
+    let mut a = app_at(root.clone());
+    let (tx, _rx) = channel();
+    type_keys(&mut a, &tx, &format!("/cd {}/", root.display()));
+    assert_eq!(open_picker(&a).kind, PickKind::CdPath, "no path menu opened");
+    assert_eq!(cd_labels(&a), vec!["docs/".to_string(), "src/".to_string()], "files or ./ ../ rows are listed");
+}
+
+#[test]
+fn the_cd_path_menu_filters_by_the_name_being_typed() {
+    let root = cd_root("cd-filter");
+    let mut a = app_at(root.clone());
+    let (tx, _rx) = channel();
+    // Names match as the other pickers match: a folder whose name contains the filter.
+    type_keys(&mut a, &tx, &format!("/cd {}/sr", root.display()));
+    assert_eq!(cd_labels(&a), vec!["src/".to_string()]);
+}
+
+#[test]
+fn tab_on_a_folder_completes_it_and_lists_its_children() {
+    let root = cd_root("cd-tab");
+    let mut a = app_at(root.clone());
+    let (tx, _rx) = channel();
+    type_keys(&mut a, &tx, &format!("/cd {}/s", root.display()));
+    a.handle_key(Key::Tab, &tx);
+    assert_eq!(a.input, format!("/cd {}/src/", root.display()), "the path is not completed");
+    assert_eq!(cd_labels(&a), vec!["tui/".to_string()], "the children of src are not listed");
+    // Each further segment completes the same way.
+    a.handle_key(Key::Tab, &tx);
+    assert_eq!(a.input, format!("/cd {}/src/tui/", root.display()), "the next segment is not completed");
+}
+
+#[test]
+fn enter_on_a_folder_changes_the_root_and_closes_the_menu() {
+    let root = cd_root("cd-enter");
+    let mut a = app_at(root.clone());
+    let (tx, rx) = channel();
+    type_keys(&mut a, &tx, &format!("/cd {}/s", root.display()));
+    a.handle_key(Key::Enter, &tx);
+    assert!(a.pending.is_none(), "the menu stayed open");
+    match rx.try_recv() {
+        Ok(Cmd::SetRoot(path)) => assert_eq!(path, root.join("src")),
+        _ => panic!("Enter on a folder did not change the root"),
+    }
+}
+
+#[test]
+fn bare_cd_reports_the_root_and_opens_nothing() {
+    let root = cd_root("cd-bare");
+    let mut a = app_at(root.clone());
+    let (tx, _rx) = channel();
+    a.run_command("cd", &tx);
+    assert!(a.pending.is_none(), "bare /cd opened a picker");
+    assert_eq!(a.entries.last().unwrap().text, root.display().to_string());
+}
+
+#[test]
+fn a_typed_cd_path_that_is_no_folder_opens_no_menu() {
+    let root = cd_root("cd-nofolder");
+    let mut a = app_at(root.clone());
+    let (tx, _rx) = channel();
+    type_keys(&mut a, &tx, &format!("/cd {}/nope", root.display()));
+    assert!(a.pending.is_none(), "a menu opened for a path that is no folder");
+}

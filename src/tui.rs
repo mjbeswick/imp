@@ -2363,6 +2363,8 @@ enum PickKind {
     Confirm,
     /// The `@` menu: skills, then files and folders under the session root.
     Mention,
+    /// `/cd` with a partial path: the folders the path names, as the autocomplete lists them.
+    CdPath,
     /// `/effort` with its argument: the effort levels, each chosen as a command.
     Effort,
     /// `/change` with its argument: the OpenSpec change folders, each chosen as a command.
@@ -2876,7 +2878,7 @@ fn first_run_outcome(result: Result<(), String>) -> KeyOutcome {
 }
 
 /// Commands whose argument is typed rather than picked.
-const FREE_TEXT: &[&str] = &["queue", "rename", "diff"];
+const FREE_TEXT: &[&str] = &["queue", "rename", "diff", "cd"];
 
 /// Item rows a picker shows before its terminal is known. Paging moves by the window.
 const PICK_ROWS: usize = 8;
@@ -3232,6 +3234,23 @@ fn outside_name(picker: &Picker, choice: &PickItem) -> String {
     let rel = path.strip_prefix(reach).unwrap_or(path).display().to_string();
     let slash = if choice.label.ends_with('/') { "/" } else { "" };
     format!("../{rel}{slash}")
+}
+
+/// The folder a typed `/cd` path names, and the name after its last `/` that the menu filters by. An empty folder
+/// is the session root, `~` is home, and an absolute path stands as typed. A folder that does not resolve gives none.
+fn cd_folder(root: &std::path::Path, typed: &str) -> Option<(std::path::PathBuf, String)> {
+    let (folder, name) = match typed.rfind('/') {
+        Some(i) => (&typed[..=i], &typed[i + 1..]),
+        None => ("", typed),
+    };
+    let base = if folder.is_empty() {
+        root.to_path_buf()
+    } else if folder == "/" {
+        std::path::PathBuf::from("/")
+    } else {
+        crate::config::resolve_root(Some(folder.trim_end_matches('/')), root).ok()?
+    };
+    base.is_dir().then(|| (base, name.to_string()))
 }
 
 /// What a browser lists: folders only, folders and images, or folders and
@@ -5271,11 +5290,6 @@ impl App {
             "change" => Some(simple("change", self.change_items(), PickKind::Change)),
             "skill" => Some(simple("skill", self.skill_items(), PickKind::SkillName)),
             "sessions" => Some((self.session_picker(), "/sessions ".into(), rest.to_string())),
-            "cd" if rest.is_empty() => Some((
-                Picker::browse("cd", PickKind::Dir, &self.root),
-                String::new(),
-                String::new(),
-            )),
             "image" if rest.is_empty() => Some((
                 Picker::browse("image", PickKind::Image, &self.root),
                 String::new(),
@@ -5424,6 +5438,7 @@ impl App {
             }
         }
         self.sync_mention();
+        self.sync_cd();
     }
 
     /// Open, move, or close the `@` menu from the draft. It is open while the
@@ -5495,6 +5510,38 @@ impl App {
         let insert = format!("@{text} ");
         self.input.replace_range(at..self.cursor, &insert);
         self.cursor = at + insert.len();
+    }
+
+    /// Open, move, or close the `/cd` path menu from the composer. It is open while the composer starts with `/cd `
+    /// and a folder listing under the typed path has a match; the text after the last `/` filters that listing.
+    fn sync_cd(&mut self) {
+        // The open path menu, if any, is replaced below; another picker or prompt keeps its keys.
+        match self.pending.take() {
+            Some(Pending::Pick(picker)) if picker.kind == PickKind::CdPath => {}
+            Some(other) => {
+                self.pending = Some(other);
+                return;
+            }
+            None => {}
+        }
+        let typed = match self.input.get(..self.cursor) {
+            Some(head) if head.starts_with("/cd ") => head[4..].to_string(),
+            _ => {
+                self.dirty = true;
+                return;
+            }
+        };
+        let Some((dir, name)) = cd_folder(&self.root, &typed) else {
+            self.dirty = true;
+            return;
+        };
+        let mut picker = Picker::new("cd", browse_items(&dir, std::path::Path::new("/"), Listing::Dirs), PickKind::CdPath);
+        picker.filter = name;
+        picker.reset();
+        if !picker.matches().is_empty() {
+            self.pending = Some(Pending::Pick(picker));
+        }
+        self.dirty = true;
     }
 
     /// Open the command menu with `filter`. Typing `/` and Ctrl+P both open it.
@@ -6714,12 +6761,7 @@ impl App {
             other if other == "cd" || other.starts_with("cd ") => {
                 let raw = other[2..].trim();
                 if raw.is_empty() {
-                    self.pending = Some(Pending::Pick(Picker::browse(
-                        "cd",
-                        PickKind::Dir,
-                        &self.root,
-                    )));
-                    self.dirty = true;
+                    self.push(Role::Info, self.root.display().to_string());
                 } else {
                     match crate::config::resolve_root(Some(raw), &self.root) {
                         // The worker reports the change once it has happened.
@@ -7157,6 +7199,41 @@ impl App {
                         edit_line(&mut self.input, &mut self.cursor, &key, &self.clip);
                         self.pending = Some(Pending::Pick(picker));
                         self.sync_mention();
+                        return;
+                    }
+                    Key::Char(_) | Key::Backspace | Key::Delete | Key::DeleteWord(_) | Key::Word(_) | Key::Ctrl('a' | 'u' | 'k' | 'w')
+                        if picker.kind == PickKind::CdPath =>
+                    {
+                        self.follow_tail();
+                        edit_line(&mut self.input, &mut self.cursor, &key, &self.clip);
+                        self.pending = Some(Pending::Pick(picker));
+                        self.sync_cd();
+                        return;
+                    }
+                    // Tab completes the highlighted folder, with its trailing `/`, and lists its folders.
+                    Key::Tab if picker.kind == PickKind::CdPath => {
+                        if let Some(choice) = picker.selected() {
+                            self.input = format!("/cd {}/", choice.value);
+                            self.cursor = self.input.len();
+                        }
+                        self.pending = None;
+                        self.sync_cd();
+                        self.dirty = true;
+                        return;
+                    }
+                    // Enter runs `/cd` on the highlighted folder, as a typed command would.
+                    Key::Enter if picker.kind == PickKind::CdPath => {
+                        match picker.selected() {
+                            Some(choice) => {
+                                self.input = format!("/cd {}", choice.value);
+                                self.cursor = self.input.len();
+                                self.submit(tx, false);
+                            }
+                            None => {
+                                self.pending = Some(Pending::Pick(picker));
+                                self.dirty = true;
+                            }
+                        }
                         return;
                     }
                     Key::Tab | Key::Enter | Key::Right | Key::Left if picker.kind == PickKind::Mention => {
@@ -7619,7 +7696,7 @@ impl App {
                                 self.dirty = true;
                                 return;
                             }
-                            PickKind::Command | PickKind::Mention => {}
+                            PickKind::Command | PickKind::Mention | PickKind::CdPath => {}
                             // An argument row runs its command with the value, and the typed argument clears below.
                             PickKind::Effort => self.run_command(&format!("effort {}", choice.value), tx),
                             PickKind::Change => self.run_command(&format!("change {}", choice.value), tx),
@@ -8596,7 +8673,7 @@ impl App {
             return self.provider_form_overlay(name, fields, *at, self.form_caret, cols, rows);
         }
         let picker = match &self.pending {
-            Some(Pending::Pick(picker)) if matches!(picker.kind, PickKind::Command | PickKind::Mention) => {
+            Some(Pending::Pick(picker)) if matches!(picker.kind, PickKind::Command | PickKind::Mention | PickKind::CdPath) => {
                 return self.command_menu(picker, cols, rows);
             }
             Some(Pending::Pick(picker)) => picker,
