@@ -939,6 +939,15 @@ impl Log {
         self.write_meta(&meta);
     }
 
+    /// Apply a to-do change and save the list. Nothing is written when the change fails.
+    pub fn update_todos(&self, op: TodoOp) -> Result<String, String> {
+        let mut meta = self.meta();
+        let reply = apply_todo(&mut meta.todos, &mut meta.next_todo, op)?;
+        meta.updated = now();
+        self.write_meta(&meta);
+        Ok(reply)
+    }
+
     /// Save the OpenSpec change this session works on, or clear it with `None`.
     /// Nothing is written when the name is already saved.
     pub fn set_change(&self, change: Option<String>) {
@@ -1746,6 +1755,18 @@ mod session_tests {
         assert!(err.contains('9'), "{err}");
         assert_eq!(todos, before);
         assert!(apply_todo(&mut todos, &mut next, TodoOp::Remove(9)).is_err());
+    }
+
+    #[test]
+    fn a_todo_change_is_saved_and_a_failed_one_writes_nothing() {
+        let dir = tmp();
+        let log = Log::create(&dir, &dir, "m");
+        assert_eq!(log.update_todos(TodoOp::Add("first\nmore".into())), Ok("todo 1: first".into()));
+        let saved = log.meta();
+        assert_eq!(saved.todos.len(), 1);
+        assert_eq!(saved.todos[0].description, "more");
+        assert!(log.update_todos(TodoOp::Done(7)).is_err());
+        assert_eq!(log.meta().todos, saved.todos, "a failed change wrote the list");
     }
 
     #[test]
