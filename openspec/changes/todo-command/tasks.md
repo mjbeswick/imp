@@ -20,7 +20,7 @@
 
 ## 4. Picker and detail
 
-- [ ] 4.1 Add a test that the picker row shows number and title only, cut with `…` at 48 columns, and that opening an item shows the description. Confirm it fails.
+- [x] 4.1 Add a test that the picker row shows number and title only, cut with `…` at 48 columns, and that opening an item shows the description. Confirm it fails.
 - [ ] 4.2 Add `PickKind::Todo` and the detail view. Test 4.1 passes.
 
 ## 5. Docs and verification

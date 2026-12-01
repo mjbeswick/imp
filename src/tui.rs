@@ -2354,6 +2354,8 @@ enum AskMode {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum PickKind {
+    /// `/todo`: the session's to-do items; Enter shows the chosen one.
+    Todo,
     Agent,
     Session,
     Verbosity,
@@ -7651,6 +7653,7 @@ impl App {
                             }
                             PickKind::Mode => self.set_mode(&choice.value, tx),
                             PickKind::Keys => {}
+                            PickKind::Todo => {}
                             PickKind::ProviderModel => {
                                 if let Some(form) = picker.form.take() {
                                     let (name, mut fields, _) = *form;

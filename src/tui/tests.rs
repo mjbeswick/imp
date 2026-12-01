@@ -10932,3 +10932,28 @@ fn the_worker_list_shows_in_the_chat() {
     a.run_command("todo", &tx);
     assert!(a.entries.iter().any(|e| e.text.contains("[x] 1. check the logs")), "the list was not shown");
 }
+
+#[test]
+fn the_todo_picker_shows_titles_and_opening_an_item_shows_its_description() {
+    let (tx, _cmds) = channel();
+    let mut a = app();
+    a.apply(Ev::Todos(
+        vec![crate::store::Todo {
+            n: 1,
+            title: "check the logs and then the rest of a long title".into(),
+            description: "the retry loop never stops".into(),
+            done: false,
+        }],
+        2,
+    ));
+    a.run_command("todo", &tx);
+    assert!(matches!(&a.pending, Some(Pending::Pick(p)) if p.kind == PickKind::Todo), "/todo did not open the picker");
+    let f = strip(&a.frame(48, 18));
+    assert!(f.contains("check the logs"), "the title is not shown: {f:?}");
+    assert!(!f.contains("retry loop never stops"), "the description is shown in the row: {f:?}");
+    a.handle_key(Key::Enter, &tx);
+    assert!(
+        a.entries.iter().any(|e| e.text.contains("the retry loop never stops")),
+        "opening the item did not show its description"
+    );
+}
