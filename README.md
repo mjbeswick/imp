@@ -223,6 +223,15 @@ them for editing, which holds the turn; saving one empty removes it.
 `/queue <text>` adds one, bare `/queue` lists them, `pop [n]` loads one into
 the composer, `delete n` removes one, `clear` empties the queue, and
 `pop all` loads every entry. The queue belongs to the session.
+
+`/todo` keeps a list of small tasks with the session. `/todo add <text>` adds one;
+the first line is its title (up to 120 characters), and any lines after it are its
+description (up to 4000). Alt+Enter in the composer makes the new lines. `/todo`
+lists the items in a picker, and Enter writes the chosen one's title and description
+to the transcript. `/todo done <n>` marks one, `/todo rm <n>` removes one, and
+`/todo clear` removes them all. Numbers start at 1 and are never reused, even after
+a removal or a clear. The list is saved with the session, survives `-r`, and is
+copied by `/fork`.
 `/rename <title>` retitles the current session.
 
 A line starting with `!` runs as a shell command, unchecked by the model, with

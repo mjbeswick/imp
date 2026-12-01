@@ -25,6 +25,6 @@
 
 ## 5. Docs and verification
 
-- [ ] 5.1 Add `/todo` to the README commands section and to `/help`.
+- [x] 5.1 Add `/todo` to the README commands section and to `/help`.
 - [ ] 5.2 Capture `/todo`, the picker, and an opened item in a pty to `.claude/skills/run-imp/out/todo/`.
 - [ ] 5.3 Run `openspec validate --all --strict`, `cargo test`, and `./scripts/size.sh`; record the size at archive.

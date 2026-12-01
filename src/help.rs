@@ -41,7 +41,7 @@ const LINE_KEYS: &[(&str, &str)] = &[("Enter", "send"), ("Ctrl+D", "leave")];
 
 /// Commands by area, named from `COMMANDS`.
 const GROUPS: &[(&str, &[&str])] = &[
-    ("Conversation", &["/new", "/spawn", "/goal", "/compact", "/retry", "/think", "/queue", "/copy", "/btw"]),
+    ("Conversation", &["/new", "/spawn", "/goal", "/compact", "/retry", "/think", "/queue", "/todo", "/copy", "/btw"]),
     ("Model and agent", &["/model", "/provider", "/agent", "/mode", "/effort", "/reload"]),
     ("Workspace", &["/cwd", "/cd", "/image", "/shell", "/edit", "/open", "/skills", "/skill", "/diff"]),
     ("Session", &["/sessions", "/change", "/next", "/fork", "/rename", "/background", "/quit"]),
@@ -93,6 +93,7 @@ pub const COMMANDS: &[(&str, &str, Surface)] = &[
     ("/model", "set or pick the session model; f marks a favourite", Surface::Both),
     ("/provider", "providers: space on/off, u use, e edit, d delete, n new", Surface::Both),
     ("/queue", "messages waiting to send: add, pop, delete, clear", Surface::Both),
+    ("/todo", "to-do items for this session: add, done, rm, clear", Surface::Chat),
     ("/copy", "copy the last reply; code for its last block", Surface::Both),
     ("/rename", "rename the current session", Surface::Both),
     ("/quit", "leave", Surface::Both),
@@ -531,7 +532,7 @@ mod tests {
 
     #[test]
     fn every_command_sits_in_one_group() {
-        assert_eq!(COMMANDS.len(), 38);
+        assert_eq!(COMMANDS.len(), 39);
         for (name, _, _) in COMMANDS {
             let n = GROUPS.iter().filter(|(_, g)| g.contains(name)).count();
             assert_eq!(n, 1, "{name} is in {n} groups");
