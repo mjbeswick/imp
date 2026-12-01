@@ -63,3 +63,7 @@ The system SHALL save the list in the session file when it changes, SHALL restor
 #### Scenario: Old session file
 - **WHEN** a session saved before this change is opened
 - **THEN** its list is empty and the session opens normally
+
+#### Scenario: A session that has only to-dos
+- **WHEN** a session has to-dos but no messages yet
+- **THEN** `imp -l` lists it, `imp -c` resumes it when it is the newest, and `imp -r <id>` resumes it with its list
