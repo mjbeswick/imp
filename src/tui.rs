@@ -3049,7 +3049,9 @@ impl Picker {
         let session = self.kind == PickKind::Session;
         out.sort_by_key(|&i| {
             let label = if session { strip_mark(&self.items[i].label) } else { self.items[i].label.as_str() };
-            !label.trim_start_matches('/').to_lowercase().starts_with(&needle)
+            let prefix = !label.trim_start_matches('/').to_lowercase().starts_with(&needle);
+            // The command menu keeps each group alphabetical; other pickers keep their own order.
+            (prefix, (self.kind == PickKind::Command).then(|| label.to_lowercase()))
         });
         out
     }

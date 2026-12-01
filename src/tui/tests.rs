@@ -9494,7 +9494,8 @@ fn the_command_menu_has_no_title_or_footer_and_keeps_its_keys() {
     let mut a = app();
     a.handle_key(Key::Char('/'), &tx);
     let frame = strip(&a.frame(80, 20));
-    assert!(frame.contains("/help"), "{frame:?}");
+    // The list is alphabetical, so the first row is /agent.
+    assert!(frame.contains("/agent"), "{frame:?}");
     assert!(!frame.contains("╭") && !frame.contains("╰") && !frame.contains("╮") && !frame.contains("╯"), "a top or bottom edge: {frame:?}");
     assert!(!frame.contains("─ commands"), "a title row: {frame:?}");
     assert!(!frame.contains("choose") && !frame.contains("close"), "a footer: {frame:?}");
@@ -10658,4 +10659,36 @@ fn a_typed_cd_path_that_is_no_folder_opens_no_menu() {
     let (tx, _rx) = channel();
     type_keys(&mut a, &tx, &format!("/cd {}/nope", root.display()));
     assert!(a.pending.is_none(), "a menu opened for a path that is no folder");
+}
+
+#[test]
+fn the_command_menu_lists_commands_alphabetically() {
+    let (tx, _rx) = channel();
+    let mut a = app();
+    type_keys(&mut a, &tx, "/");
+    let labels = cd_labels(&a);
+    let mut sorted = labels.clone();
+    sorted.sort_by_key(|l| l.to_lowercase());
+    assert_eq!(labels, sorted, "the command menu is not alphabetical");
+    assert_eq!(labels.first().map(String::as_str), Some("/agent"));
+}
+
+#[test]
+fn prefix_matches_come_first_and_each_group_is_alphabetical() {
+    let (tx, _rx) = channel();
+    let mut a = app();
+    // `re` prefixes /reload, /rename, /retry, and /reset-like names; `…re…` substrings follow.
+    type_keys(&mut a, &tx, "/re");
+    let labels = cd_labels(&a);
+    let prefixed: Vec<&String> = labels.iter().filter(|l| l.trim_start_matches('/').starts_with("re")).collect();
+    let rest: Vec<&String> = labels.iter().filter(|l| !l.trim_start_matches('/').starts_with("re")).collect();
+    assert!(!prefixed.is_empty(), "{labels:?}");
+    let n = prefixed.len();
+    assert!(labels[..n].iter().all(|l| l.trim_start_matches('/').starts_with("re")), "a prefix match follows a substring: {labels:?}");
+    let mut p = prefixed.clone();
+    p.sort_by_key(|l| l.to_lowercase());
+    assert_eq!(prefixed, p, "the prefix group is not alphabetical");
+    let mut r = rest.clone();
+    r.sort_by_key(|l| l.to_lowercase());
+    assert_eq!(rest, r, "the substring group is not alphabetical");
 }
