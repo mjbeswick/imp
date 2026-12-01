@@ -10842,3 +10842,34 @@ fn backspace_clears_the_kept_draft_and_sends_nothing() {
     assert_eq!(a.input, "", "Backspace did not clear the kept draft");
     assert!(cmds.try_recv().is_err(), "Backspace sent a command");
 }
+
+fn renamed_lines(a: &App) -> usize {
+    a.entries.iter().filter(|e| e.text.starts_with("renamed to")).count()
+}
+
+#[test]
+fn a_rename_is_confirmed_once_by_the_worker() {
+    let (tx, _cmds) = channel();
+    let mut a = app();
+    a.run_command("rename walk two", &tx);
+    a.apply(Ev::Info("renamed to \"walk two\"".into()));
+    assert_eq!(renamed_lines(&a), 1, "the rename was confirmed more than once");
+}
+
+#[test]
+fn a_rename_is_not_confirmed_before_the_save() {
+    let (tx, _cmds) = channel();
+    let mut a = app();
+    a.run_command("rename walk two", &tx);
+    assert_eq!(renamed_lines(&a), 0, "the chat confirmed the rename before it was saved");
+}
+
+#[test]
+fn a_failed_rename_reports_an_error_and_no_success_line() {
+    let (tx, _cmds) = channel();
+    let mut a = app();
+    a.run_command("rename walk two", &tx);
+    a.apply(Ev::Error("disk full".into()));
+    assert_eq!(renamed_lines(&a), 0, "a failed rename was reported as renamed");
+    assert!(a.entries.iter().any(|e| e.text.contains("disk full")), "the failure was not shown");
+}
