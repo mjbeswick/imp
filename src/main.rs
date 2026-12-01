@@ -287,6 +287,12 @@ fn key_gate(chat: bool, resolved: Result<(), String>) -> Result<Option<String>, 
     }
 }
 
+/// The error for a `-r <id>` that names no session. Nothing is started for it.
+fn unknown_resume(resume: Option<&str>, found: bool) -> Option<String> {
+    let _ = (resume, found);
+    None
+}
+
 /// One line when a run had nothing to do, so a silent exit is explained.
 fn silent_exit_hint(prompt: bool, interactive: bool, entries: usize) -> Option<&'static str> {
     (!prompt && !interactive && entries == 0).then_some(
@@ -1275,6 +1281,13 @@ mod tests {
         assert_eq!(resume_id(&args(&["-r", "512705c23"]), 0).map(|s| s.as_str()), Some("512705c23"));
         // Strict: a word is an id, so a typo fails instead of resuming the newest.
         assert_eq!(resume_id(&args(&["-r", "fix", "it"]), 0).map(|s| s.as_str()), Some("fix"));
+    }
+
+    #[test]
+    fn an_unknown_resume_id_is_an_error() {
+        assert_eq!(unknown_resume(Some("zzzz"), false), Some("no session zzzz".to_string()));
+        assert_eq!(unknown_resume(Some("zzzz"), true), None);
+        assert_eq!(unknown_resume(None, false), None);
     }
 
     #[test]
