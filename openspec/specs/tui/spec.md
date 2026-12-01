@@ -1229,7 +1229,7 @@ The system SHALL complete the highlighted command on Tab in the command picker, 
 
 ### Requirement: Command replies are consistent
 
-The system SHALL report an unknown command or value in the error role with the nearest command or the valid values, and SHALL confirm a setting change as `{setting}: {value}` in both front-ends.
+The system SHALL report an unknown command or value in the error role with the nearest command or the valid values, SHALL confirm a setting change as `{setting}: {value}` in both front-ends, and SHALL confirm a rename once, after the session has been renamed, and report a failed rename in the error role instead.
 
 #### Scenario: Unknown value
 - **WHEN** the user runs `/verbosity loud` or `/nope`
@@ -1238,6 +1238,14 @@ The system SHALL report an unknown command or value in the error role with the n
 #### Scenario: Toggle feedback
 - **WHEN** the user runs `/think`
 - **THEN** both front-ends reply `thinking: on` or `thinking: off`
+
+#### Scenario: Rename confirmed once
+- **WHEN** the user runs `/rename walk two` and the rename is saved
+- **THEN** exactly one line reads `renamed to "walk two"`
+
+#### Scenario: Rename that fails
+- **WHEN** the user runs `/rename walk two` and the save fails
+- **THEN** the transcript shows an error line and no `renamed to` line
 
 ### Requirement: The chat column is spaced
 
@@ -2148,6 +2156,7 @@ Line mode SHALL show the header and descriptions for each question, accept one o
 #### Scenario: Line-mode custom answer
 - **WHEN** the user types text that is not an option number
 - **THEN** that text is returned as the answer
+
 ### Requirement: One command table lists every slash command
 
 The system SHALL define every slash command once, with its name, its one-line description, and the surfaces it works on, chat or line mode or both. The `/` picker, `/help`, the unknown-command hint, and both dispatchers SHALL read that table. A command that is not in the table SHALL NOT run.
@@ -2227,3 +2236,15 @@ The system SHALL accept `/new <prompt>` and start a new live session that sends 
 #### Scenario: Background in line mode
 - **WHEN** the user runs `/spawn fix the parser` in line mode
 - **THEN** a line says the command works in the chat, and nothing else happens
+
+### Requirement: An unknown typed command keeps its draft selected
+
+The system SHALL, when Enter is pressed on composer text that matches no command, report it as an unknown command in the error role, and SHALL keep that text in the composer with all of it selected, so that the next printable key replaces it.
+
+#### Scenario: Unknown typed command
+- **WHEN** the user types `/bogus` and presses Enter
+- **THEN** the reply names `/bogus` as an unknown command in the error role, the composer still holds `/bogus` selected, and typing `/model` replaces it with `/model`
+
+#### Scenario: Clear the kept draft
+- **WHEN** the composer holds a selected unknown command and the user presses Backspace
+- **THEN** the composer is empty and nothing is sent
