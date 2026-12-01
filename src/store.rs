@@ -1770,6 +1770,24 @@ mod session_tests {
     }
 
     #[test]
+    fn a_session_with_only_todos_is_found_and_listed() {
+        let dir = tmp();
+        let log = Log::create(&dir, &dir, "m");
+        log.update_todos(TodoOp::Add("a".into())).unwrap();
+        assert!(!log.path.exists(), "the fixture needs a session with no transcript");
+        assert!(Log::open(&dir, &log.id).is_some(), "open refused a session that has to-dos");
+        assert!(Log::list(&dir).iter().any(|m| m.id == log.id), "list hid a session that has to-dos");
+    }
+
+    #[test]
+    fn a_blank_session_is_still_not_listed() {
+        let dir = tmp();
+        let log = Log::create(&dir, &dir, "m");
+        assert!(Log::open(&dir, &log.id).is_none());
+        assert!(!Log::list(&dir).iter().any(|m| m.id == log.id));
+    }
+
+    #[test]
     fn fork_copies_the_transcript() {
         let dir = tmp();
         let log = Log::create(&dir, &dir, "deepseek-flash");
