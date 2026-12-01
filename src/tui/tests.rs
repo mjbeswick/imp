@@ -10873,3 +10873,24 @@ fn a_failed_rename_reports_an_error_and_no_success_line() {
     assert_eq!(renamed_lines(&a), 0, "a failed rename was reported as renamed");
     assert!(a.entries.iter().any(|e| e.text.contains("disk full")), "the failure was not shown");
 }
+
+#[test]
+fn the_mode_picker_stays_off_the_status_row() {
+    let (tx, _cmds) = channel();
+    let mut a = app();
+    a.handle_key(Key::Ctrl('b'), &tx);
+    a.run_command("mode", &tx);
+    let (rows, _) = a.layout(100, 30);
+    let status = strip(rows.last().map(String::as_str).unwrap_or(""));
+    assert!(!status.contains('╰'), "the picker border is on the status row: {status:?}");
+}
+
+#[test]
+fn keys_keep_their_descriptions_at_48_columns() {
+    let (tx, _cmds) = channel();
+    let mut a = app();
+    a.run_command("keys", &tx);
+    let frame = strip(&a.frame(48, 18));
+    assert!(frame.contains("send;"), "no description on the Enter row at 48 columns: {frame:?}");
+}
+

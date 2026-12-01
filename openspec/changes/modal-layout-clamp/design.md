@@ -23,3 +23,14 @@ Small. Measured at archive.
 
 - Changing the picker height changes the layout of every picker. Tests must
   cover the theme, model, and keys modals, not only the ones seen in the walkthrough.
+
+## Status after the first pass
+
+- Reproduced in the unit harness and fixed: the keys modal at 48 columns
+  dropped every description. The key column is now capped (task 1.4).
+- Not reproduced in the unit harness: the `/help` row wrap and the mode picker
+  overlapping the status row. Both were seen only in the pty. Their tasks stay
+  open until a pty capture shows the cause (task 1.6).
+- The help rows in the harness wrap with an aligned second line, which is the
+  designed behaviour; the pty capture shows a cut `…` plus a continuation, which
+  is a different output. Settle which is correct before changing either.
