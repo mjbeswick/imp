@@ -27,3 +27,13 @@ Two enum variants and one `Option<usize>`. Expected added binary size: under 2 K
 ## Verification
 
 Manual check in a real terminal (task 3.3): Ctrl+Up and Ctrl+Down in Terminal.app and iTerm2 send `CSI 1;5A/B`. Record the result here.
+
+## Measured
+
+- `./scripts/size.sh`: 1139440 bytes, +16528 since the last recorded 1122912. The design expected under 2 KB. The last
+  recorded size predates other work since the last archive, so the navigator's own share is not isolated. Treat the
+  figure as unexplained until `./scripts/size.sh --record` is run at archive time with a baseline.
+- `cargo test`: 1139 unit tests and 7 line-mode tests pass. Two tests in `tests/tty.rs` fail on this change
+  (`tui_pushes_and_pops_the_keyboard_protocol`, `tui_restores_the_terminal_on_exit`). They fail the same way on the
+  base commit, so they predate this change.
+- Manual terminal check (task 3.4) not yet done.
