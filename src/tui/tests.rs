@@ -167,8 +167,8 @@ fn a_shifted_letter_in_the_picker_filter_types_its_capital() {
 
 #[test]
 fn modified_arrow_takes_no_parameters_as_text() {
-    // Shift selects; any other modifier keeps the plain arrow.
-    let mut buf = b"\x1b[1;5A".to_vec();
+    // Shift selects; Ctrl steps through prompts (prompt-navigator); any other modifier keeps the plain arrow.
+    let mut buf = b"\x1b[1;6A".to_vec();
     let keys = decode(&mut buf);
     assert_eq!(keys.len(), 1);
     assert!(matches!(keys[0], Key::Up));

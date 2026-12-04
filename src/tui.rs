@@ -897,6 +897,9 @@ pub enum Key {
     Esc,
     Up,
     Down,
+    /// Ctrl with Up or Down: step through the sent messages.
+    CtrlUp,
+    CtrlDown,
     Left,
     Right,
     Home,
@@ -1022,7 +1025,10 @@ fn control_sequence(buf: &[u8]) -> Option<(usize, Key)> {
             // keep the plain key.
             let shift = params == b"1;2";
             let (alt, shift_alt) = (params == b"1;3", params == b"1;4");
+            let ctrl = params == b"1;5";
             let key = match b {
+                b'A' if ctrl => Key::CtrlUp,
+                b'B' if ctrl => Key::CtrlDown,
                 b'C' if alt => Key::Word(Move::Right),
                 b'D' if alt => Key::Word(Move::Left),
                 b'C' if shift_alt => Key::SelectWord(Move::Right),
@@ -2093,6 +2099,8 @@ pub struct App {
     confirm_open: Option<(bool, Vec<String>, Option<std::path::PathBuf>)>,
     /// The sent message whose actions are open, by its entry index.
     message_at: Option<usize>,
+    /// The sent message Ctrl+Up or Ctrl+Down is on, by its entry index.
+    prompt_nav: Option<usize>,
     /// The child agents running now, as the Background list shows them.
     children_run: Vec<ChildRow>,
     /// The background jobs running now.
@@ -3431,6 +3439,7 @@ impl App {
             models_path: crate::config::dirs_state().join("imp").join("models"),
             confirm_open: None,
             message_at: None,
+            prompt_nav: None,
             children_run: Vec::new(),
             job_rows: Vec::new(),
             bg_back: false,
@@ -4480,6 +4489,9 @@ impl App {
             self.mouse_seq = Some(MOUSE_ON);
             self.dirty = true;
         }
+        if self.prompt_step(&key) {
+            return;
+        }
         if matches!(key, Key::Ctrl('g')) {
             if self.cfg.mouse {
                 self.released = true;
@@ -5457,6 +5469,90 @@ impl App {
             }
             ChildEvent::End { call } => self.children_run.retain(|c| c.call != call),
         }
+    }
+
+    /// The transcript indices of the sent user messages, oldest first.
+    fn user_entries(&self) -> Vec<usize> {
+        self.entries.iter().enumerate().filter(|(_, e)| e.role == Role::User).map(|(i, _)| i).collect()
+    }
+
+    /// Prompt navigation keys, handled before the rest. Returns true when the key is used up.
+    /// Ctrl+Up and Ctrl+Down step through sent messages; Enter on an empty draft opens the
+    /// navigated message's actions; Esc leaves navigation without cancelling a turn; typing
+    /// leaves it and goes on to the composer. Nothing here runs while a prompt or picker is open.
+    fn prompt_step(&mut self, key: &Key) -> bool {
+        if self.pending.is_some() {
+            return false;
+        }
+        // A navigated message that was cut from the transcript is not navigated any more.
+        if let Some(i) = self.prompt_nav {
+            if self.entries.get(i).is_none_or(|e| e.role != Role::User) {
+                self.prompt_nav = None;
+                self.dirty = true;
+            }
+        }
+        match key {
+            Key::CtrlUp => self.step_prompt(false),
+            Key::CtrlDown => self.step_prompt(true),
+            Key::Enter if self.prompt_nav.is_some() && self.input.is_empty() => {
+                let i = self.prompt_nav.take().unwrap_or(0);
+                self.dirty = true;
+                self.open_message_actions(i);
+                return true;
+            }
+            Key::Enter | Key::Char(_) | Key::Paste(_) if self.prompt_nav.is_some() => {
+                // Sending or typing leaves navigation and goes on to the composer.
+                self.prompt_nav = None;
+                self.dirty = true;
+                return false;
+            }
+            Key::Esc if self.prompt_nav.is_some() => {
+                self.prompt_nav = None;
+                self.dirty = true;
+                return true;
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// Move the navigation one sent message older (`down` false) or newer (`down` true).
+    fn step_prompt(&mut self, down: bool) {
+        let prompts = self.user_entries();
+        if prompts.is_empty() {
+            return;
+        }
+        match (self.prompt_nav, down) {
+            (None, false) => self.prompt_nav = prompts.last().copied(),
+            (None, true) => {}
+            (Some(cur), false) => {
+                if let Some(&older) = prompts.iter().rev().find(|&&i| i < cur) {
+                    self.prompt_nav = Some(older);
+                }
+            }
+            (Some(cur), true) => match prompts.iter().find(|&&i| i > cur) {
+                Some(&newer) => self.prompt_nav = Some(newer),
+                None => {
+                    // Past the newest message: leave navigation and follow the end.
+                    self.prompt_nav = None;
+                    self.follow_tail();
+                    self.dirty = true;
+                    return;
+                }
+            },
+        }
+        if let Some(i) = self.prompt_nav {
+            self.jump_to(i);
+        }
+        self.dirty = true;
+    }
+
+    /// The status line text while navigating: which sent message is on, and the keys.
+    fn prompt_nav_status(&self) -> Option<String> {
+        let i = self.prompt_nav?;
+        let prompts = self.user_entries();
+        let n = prompts.iter().position(|&p| p == i)? + 1;
+        Some(format!(" prompt {n}/{} · Enter actions · Ctrl+↑↓ move · Esc leave", prompts.len()))
     }
 
     /// Scroll the transcript so entry `i` is at its top, and stop following the end.
@@ -9573,6 +9669,9 @@ impl App {
     fn status_line(&self, cols: usize) -> String {
         if self.released {
             return fit(" mouse released · any key to take it back", cols);
+        }
+        if let Some(text) = self.prompt_nav_status() {
+            return fit(&text, cols);
         }
         if let (Some((secs, attempt, of)), true) = (self.status.retry, self.status.streaming) {
             return fit(&format!(" retrying in {secs}s · {attempt}/{of} · Esc stop"), cols);

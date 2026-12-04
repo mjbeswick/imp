@@ -9,10 +9,10 @@
 
 ## 2. Implementation
 
-- [ ] 2.1 Decode `1;5A` and `1;5B` as `Key::CtrlUp` and `Key::CtrlDown` (`src/tui.rs`).
-- [ ] 2.2 Add `prompt_nav` state and the Ctrl+Up / Ctrl+Down stepping (`src/tui.rs`).
-- [ ] 2.3 Enter, Esc, and typing rules for navigation (`src/tui.rs`).
-- [ ] 2.4 Status line shows `prompt n/m` while navigating (`src/tui.rs`).
+- [x] 2.1 Decode `1;5A` and `1;5B` as `Key::CtrlUp` and `Key::CtrlDown` (`src/tui.rs`).
+- [x] 2.2 Add `prompt_nav` state and the Ctrl+Up / Ctrl+Down stepping (`src/tui.rs`).
+- [x] 2.3 Enter, Esc, and typing rules for navigation (`src/tui.rs`).
+- [x] 2.4 Status line shows `prompt n/m` while navigating (`src/tui.rs`).
 
 ## 3. Validation
 
