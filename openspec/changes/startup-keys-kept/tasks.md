@@ -2,7 +2,7 @@
 
 ## 1. Tests first
 
-- [ ] 1.1 Test: `split_osc_reply` keeps keys before and after the answer, and keeps all bytes when there is no answer. Confirm it fails first.
+- [x] 1.1 Test: `split_osc_reply` keeps keys before and after the answer, and keeps all bytes when there is no answer. Confirm it fails first.
 
 ## 2. Implementation
 

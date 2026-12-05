@@ -11219,3 +11219,17 @@ fn todo_takes_a_newline_after_its_name() {
         _ => panic!("not added: {:?}", a.entries.last().map(|e| &e.text)),
     }
 }
+
+#[test]
+fn keys_typed_during_the_background_query_are_kept() {
+    // startup-keys-kept 1.1
+    let (reply, rest) = split_osc_reply(b"\x04\x1b]11;rgb:ffff/ffff/ffff\x07ab");
+    assert_eq!(crate::theme::light_from_osc(&reply), Some(true), "the answer was lost");
+    assert_eq!(rest, b"\x04ab".to_vec(), "keys around the answer were dropped");
+    let (reply, rest) = split_osc_reply(b"x\x1b]11;rgb:0000/0000/0000\x1b\\");
+    assert_eq!(crate::theme::light_from_osc(&reply), Some(false));
+    assert_eq!(rest, b"x".to_vec());
+    let (reply, rest) = split_osc_reply(b"\x04");
+    assert!(reply.is_empty(), "a key was taken for an answer");
+    assert_eq!(rest, b"\x04".to_vec(), "a key with no answer was dropped");
+}
