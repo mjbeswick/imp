@@ -11123,3 +11123,96 @@ fn scrolling_ends_navigation_and_enter_in_the_queue_editor_is_not_taken() {
     assert!(a.pending.is_none(), "Enter in the queued-message editor opened the message actions");
     assert!(a.queued.is_empty(), "the emptied queued message was not removed");
 }
+
+#[test]
+fn a_new_session_in_the_same_pane_shows_its_own_todos() {
+    // todo-rename-fixes 1.1
+    let dir = scratch("todos-switch");
+    let sessions = dir.join("sessions");
+    std::fs::create_dir_all(&sessions).unwrap();
+    let mut session = Session::new(
+        Config::default(),
+        dir.clone(),
+        dir.join("out"),
+        String::new(),
+        crate::store::Agent::builtin(),
+        Vec::new(),
+        std::sync::Arc::new(std::sync::atomic::AtomicU16::new(80)),
+    );
+    session.attach_log(crate::store::Log::create(&sessions, &dir, "m"));
+    let first = session.log.as_ref().unwrap().id.clone();
+    let mut a = app();
+    let (tx, rx, _, _) = spawn_worker(session, sessions.clone());
+    let drain = |a: &mut App, until_done: bool| {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            match rx.recv_timeout(Duration::from_millis(100)) {
+                Ok(Ev::Done(_)) if until_done => break,
+                Ok(ev @ Ev::Todos(..)) if !until_done => {
+                    a.apply(ev);
+                    break;
+                }
+                Ok(ev) => a.apply(ev),
+                Err(_) => {}
+            }
+        }
+    };
+    tx.send(Cmd::Todo(crate::store::TodoOp::Add("old item".into()))).unwrap();
+    drain(&mut a, false);
+    if a.todos.is_empty() {
+        drain(&mut a, false);
+    }
+    assert_eq!(a.todos.len(), 1, "the fixture's to-do did not arrive");
+    tx.send(Cmd::NewSession).unwrap();
+    drain(&mut a, true);
+    assert!(a.todos.is_empty(), "a new session kept the old session's to-dos: {:?}", a.todos);
+    tx.send(Cmd::Resume(first)).unwrap();
+    drain(&mut a, true);
+    assert_eq!(a.todos.len(), 1, "resuming did not bring the session's to-dos back");
+    let _ = tx.send(Cmd::Quit);
+}
+
+#[test]
+fn rename_changes_the_title_only_once_saved() {
+    // todo-rename-fixes 1.2
+    let (tx, _rx) = channel();
+    let mut a = colour_app();
+    a.title = "old".into();
+    a.run_command("rename walk two", &tx);
+    assert_eq!(a.title, "old", "the title changed before the save");
+    a.pending = Some(Pending::RenameCurrent { value: "walk three".into() });
+    let p = a.pending.take().unwrap();
+    a.answer(p, Key::Enter, &tx);
+    assert_eq!(a.title, "old", "the rename prompt changed the title before the save");
+    a.apply(Ev::Renamed("walk two".into()));
+    assert_eq!(a.title, "walk two", "the confirmed rename did not set the title");
+}
+
+#[test]
+fn rename_and_todo_during_a_turn_say_when_they_are_saved() {
+    // todo-rename-fixes 1.4
+    let (tx, _rx) = channel();
+    let mut a = colour_app();
+    a.status.streaming = true;
+    a.run_command("rename walk two", &tx);
+    assert!(a.entries.iter().any(|e| e.text.contains("saved when the turn ends")), "no note for /rename");
+    a.entries.clear();
+    a.run_command("todo add check", &tx);
+    assert!(a.entries.iter().any(|e| e.text.contains("saved when the turn ends")), "no note for /todo add");
+    a.entries.clear();
+    a.status.streaming = false;
+    a.run_command("todo add check", &tx);
+    assert!(!a.entries.iter().any(|e| e.text.contains("saved when the turn ends")), "the note showed when idle");
+}
+
+#[test]
+fn todo_takes_a_newline_after_its_name() {
+    // todo-rename-fixes 1.5
+    let (tx, cmds) = channel();
+    let mut a = colour_app();
+    a.run_command("todo\nadd x", &tx);
+    match cmds.try_recv() {
+        Ok(Cmd::Todo(crate::store::TodoOp::Add(text))) => assert_eq!(text, "x"),
+        _ => panic!("not added: {:?}", a.entries.last().map(|e| &e.text)),
+    }
+}

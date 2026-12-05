@@ -1786,6 +1786,19 @@ mod session_tests {
     }
 
     #[test]
+    fn a_session_whose_todos_were_cleared_stays_openable() {
+        // todo-rename-fixes 1.3
+        let dir = tmp();
+        let log = Log::create(&dir, &dir, "m");
+        log.update_todos(TodoOp::Add("a".into())).unwrap();
+        log.update_todos(TodoOp::Clear).unwrap();
+        assert!(!log.path.exists(), "the fixture needs a session with no transcript");
+        let opened = Log::open(&dir, &log.id).expect("open refused a session whose to-dos were cleared");
+        assert_eq!(opened.meta().next_todo, 2, "numbering did not continue");
+        assert!(Log::list(&dir).iter().any(|m| m.id == log.id), "list hid a session whose to-dos were cleared");
+    }
+
+    #[test]
     fn a_blank_session_is_still_not_listed() {
         let dir = tmp();
         let log = Log::create(&dir, &dir, "m");
