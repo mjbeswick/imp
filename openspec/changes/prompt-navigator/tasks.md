@@ -23,9 +23,9 @@
 
 ## 4. Review fixes
 
-- [ ] 4.1 Test: switching panes keeps each session's navigation; clear, revert and retry end it. Confirm it fails first.
-- [ ] 4.2 Test: Ctrl+Up and Ctrl+Down move a picker's selection. Confirm it fails first.
-- [ ] 4.3 Test: scrolling ends navigation, and Enter in the queued-message editor removes the emptied message. Confirm it fails first.
+- [x] 4.1 Test: switching panes keeps each session's navigation; clear, revert and retry end it. Confirm it fails first.
+- [x] 4.2 Test: Ctrl+Up and Ctrl+Down move a picker's selection. Confirm it fails first.
+- [x] 4.3 Test: scrolling ends navigation, and Enter in the queued-message editor removes the emptied message. Confirm it fails first.
 - [ ] 4.4 Store `prompt_nav` per pane, and end it in `clear_entries`, `retry` and on `Ev::Reverted` (`src/tui.rs`).
 - [ ] 4.5 Map Ctrl+Up and Ctrl+Down to Up and Down while a picker or prompt is open (`src/tui.rs`).
 - [ ] 4.6 Any key but Ctrl+Up, Ctrl+Down and Enter on an empty draft ends navigation; skip the Enter arm while a queued message is open (`src/tui.rs`).

@@ -11027,3 +11027,99 @@ fn esc_ends_navigation_without_cancelling_the_turn_and_typing_ends_it() {
     assert!(a.prompt_nav.is_none(), "typing did not end the navigation");
     assert_eq!(a.input, "x", "the typed character did not reach the draft");
 }
+
+#[test]
+fn prompt_navigation_stays_with_its_session_and_ends_when_the_transcript_is_cut() {
+    // prompt-navigator 4.1
+    let mut a = multi_app("nav-panes");
+    let (tx, _rx) = channel();
+    a.push(Role::User, "first session prompt");
+    a.frame(80, 20);
+    a.handle_key(Key::CtrlUp, &tx);
+    let nav = a.prompt_nav;
+    assert!(nav.is_some(), "Ctrl+Up did not navigate");
+    a.run_command("new", &tx);
+    assert_eq!(a.at, 1, "/new did not show the new session");
+    // Put a user message at the same index, so a carried-over index would still point at one.
+    while a.entries.len() < nav.unwrap() {
+        a.push(Role::Info, "filler");
+    }
+    a.push(Role::User, "second session prompt");
+    a.frame(80, 20);
+    assert!(a.prompt_nav.is_none(), "the navigation followed the view into another session");
+    assert!(!a.status_line(120).contains("prompt 1/"), "{}", a.status_line(120));
+    a.show(0);
+    assert_eq!(a.prompt_nav, nav, "the first session lost its navigation");
+
+    // Clearing the transcript ends it.
+    a.clear_entries();
+    a.push(Role::User, "after clear");
+    assert!(a.prompt_nav.is_none(), "clearing the transcript kept the navigation");
+
+    // A revert ends it, even when a new message takes the old one's place.
+    let mut b = colour_app();
+    b.push(Role::User, "change the file");
+    b.push(Role::Assistant, "changed");
+    b.frame(80, 20);
+    b.handle_key(Key::CtrlUp, &tx);
+    b.apply(Ev::Reverted { from: 0, files: 1, shell: false });
+    b.push(Role::User, "something else");
+    assert!(b.prompt_nav.is_none(), "a revert kept the navigation");
+
+    // A retry ends it.
+    let mut c = colour_app();
+    c.push(Role::User, "try this");
+    c.push(Role::Assistant, "tried");
+    c.frame(80, 20);
+    c.handle_key(Key::CtrlUp, &tx);
+    c.retry(&tx);
+    assert!(c.prompt_nav.is_none(), "a retry kept the navigation");
+}
+
+#[test]
+fn ctrl_up_and_ctrl_down_move_a_pickers_selection() {
+    // prompt-navigator 4.2
+    let mut a = colour_app();
+    let (tx, _rx) = channel();
+    a.push(Role::User, "a prompt");
+    a.run_command("theme", &tx);
+    let start = open_picker(&a).index;
+    a.handle_key(Key::CtrlDown, &tx);
+    assert_eq!(open_picker(&a).index, start + 1, "Ctrl+Down did not move the selection");
+    a.handle_key(Key::CtrlUp, &tx);
+    assert_eq!(open_picker(&a).index, start, "Ctrl+Up did not move the selection");
+    assert!(a.prompt_nav.is_none(), "a picker key started prompt navigation");
+}
+
+#[test]
+fn scrolling_ends_navigation_and_enter_in_the_queue_editor_is_not_taken() {
+    // prompt-navigator 4.3
+    let (tx, _rx) = channel();
+    let mut a = colour_app();
+    for i in 0..30 {
+        a.push(Role::User, format!("prompt {i}"));
+        a.push(Role::Assistant, format!("reply {i}"));
+    }
+    a.frame(80, 20);
+    a.handle_key(Key::CtrlUp, &tx);
+    a.handle_key(Key::CtrlUp, &tx);
+    let top = a.top;
+    a.handle_key(Key::PageDown, &tx);
+    assert!(a.prompt_nav.is_none(), "PageDown kept the navigation");
+    assert!(!a.status_line(120).contains("prompt "), "{}", a.status_line(120));
+    assert_ne!(a.top, top, "PageDown did not scroll");
+    a.handle_key(Key::CtrlUp, &tx);
+    a.handle_key(Key::WheelDown, &tx);
+    assert!(a.prompt_nav.is_none(), "the mouse wheel kept the navigation");
+
+    // A queued message opened while navigating: Enter on the emptied editor removes it.
+    a.status.streaming = true;
+    a.queued = vec!["later".into()];
+    a.handle_key(Key::CtrlUp, &tx);
+    a.open_queued(0);
+    a.input.clear();
+    a.cursor = 0;
+    a.handle_key(Key::Enter, &tx);
+    assert!(a.pending.is_none(), "Enter in the queued-message editor opened the message actions");
+    assert!(a.queued.is_empty(), "the emptied queued message was not removed");
+}
