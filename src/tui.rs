@@ -2223,6 +2223,8 @@ struct Pane {
     /// the flag that holds it while a queued message is edited.
     steer: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
     hold: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// The sent message Ctrl+Up / Ctrl+Down is on, as a transcript index.
+    prompt_nav: Option<usize>,
     hist_pos: Option<usize>,
     follow: bool,
     top: usize,
@@ -2269,6 +2271,7 @@ impl Pane {
             queue_due: false,
             steer: session_steer.clone(),
             hold: session_hold.clone(),
+            prompt_nav: None,
             hist_pos: None,
             follow: true,
             top: 0,
@@ -3521,6 +3524,7 @@ impl App {
         swap(&mut self.queue_due, &mut p.queue_due);
         swap(&mut self.steer, &mut p.steer);
         swap(&mut self.hold, &mut p.hold);
+        swap(&mut self.prompt_nav, &mut p.prompt_nav);
         swap(&mut self.hist_pos, &mut p.hist_pos);
         swap(&mut self.follow, &mut p.follow);
         swap(&mut self.top, &mut p.top);
@@ -3860,6 +3864,7 @@ impl App {
         // ponytail: rows drop before the agent confirms; if compaction took the
         // message, the view is shorter than the history until the next turn.
         self.entries.truncate(i + 1);
+        self.prompt_nav = None;
         self.tool = None;
         self.done.retain(|r| r.index <= i);
         self.follow_tail();
@@ -3870,6 +3875,7 @@ impl App {
 
     fn clear_entries(&mut self) {
         self.entries.clear();
+        self.prompt_nav = None;
         self.tool = None;
         self.done.clear();
     }
@@ -4042,6 +4048,7 @@ impl App {
                     self.entries.truncate(i);
                     self.drawn.truncate(i);
                 }
+                self.prompt_nav = None;
                 self.follow_tail();
                 let note = if shell { "; shell changes are not reverted" } else { "" };
                 self.toast(format!("reverted {files} files{note}"));
@@ -4489,6 +4496,12 @@ impl App {
             self.mouse_seq = Some(MOUSE_ON);
             self.dirty = true;
         }
+        // In a picker or prompt, Ctrl+Up and Ctrl+Down are the arrows they always were.
+        let key = match key {
+            Key::CtrlUp if self.pending.is_some() => Key::Up,
+            Key::CtrlDown if self.pending.is_some() => Key::Down,
+            key => key,
+        };
         if self.prompt_step(&key) {
             return;
         }
@@ -5478,8 +5491,9 @@ impl App {
 
     /// Prompt navigation keys, handled before the rest. Returns true when the key is used up.
     /// Ctrl+Up and Ctrl+Down step through sent messages; Enter on an empty draft opens the
-    /// navigated message's actions; Esc leaves navigation without cancelling a turn; typing
-    /// leaves it and goes on to the composer. Nothing here runs while a prompt or picker is open.
+    /// navigated message's actions; Esc leaves navigation without cancelling a turn. Any other
+    /// key leaves it and then does what it always does. Nothing here runs while a prompt or
+    /// picker is open.
     fn prompt_step(&mut self, key: &Key) -> bool {
         if self.pending.is_some() {
             return false;
@@ -5494,24 +5508,24 @@ impl App {
         match key {
             Key::CtrlUp => self.step_prompt(false),
             Key::CtrlDown => self.step_prompt(true),
-            Key::Enter if self.prompt_nav.is_some() && self.input.is_empty() => {
+            // The queued-message editor keeps its own Enter.
+            Key::Enter if self.prompt_nav.is_some() && self.input.is_empty() && self.queue_at.is_none() => {
                 let i = self.prompt_nav.take().unwrap_or(0);
                 self.dirty = true;
                 self.open_message_actions(i);
-                return true;
-            }
-            Key::Enter | Key::Char(_) | Key::Paste(_) if self.prompt_nav.is_some() => {
-                // Sending or typing leaves navigation and goes on to the composer.
-                self.prompt_nav = None;
-                self.dirty = true;
-                return false;
             }
             Key::Esc if self.prompt_nav.is_some() => {
                 self.prompt_nav = None;
                 self.dirty = true;
-                return true;
             }
-            _ => return false,
+            // Keys that are not a press of their own keep the navigation.
+            Key::Unknown | Key::Drag(..) | Key::Release(..) => return false,
+            _ => {
+                if self.prompt_nav.take().is_some() {
+                    self.dirty = true;
+                }
+                return false;
+            }
         }
         true
     }
