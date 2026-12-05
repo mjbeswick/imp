@@ -10,12 +10,12 @@
 
 ## 2. Implementation
 
-- [ ] 2.1 Send `todos_event` after Resume, NewSession, Fork and ForkAt in the worker (`src/tui.rs`).
-- [ ] 2.2 Add `Ev::Renamed`; set the title only from it (`src/tui.rs`).
+- [x] 2.1 Send `todos_event` after Resume, NewSession, Fork and ForkAt in the worker (`src/tui.rs`).
+- [x] 2.2 Add `Ev::Renamed`; set the title only from it (`src/tui.rs`).
 - [x] 2.3 Open a session whose file has `next_todo > 1` (`src/store.rs`).
-- [ ] 2.4 Note `saved when the turn ends` for `/rename` and `/todo` changes while streaming (`src/tui.rs`).
-- [ ] 2.5 Match `/todo` followed by any whitespace (`src/tui.rs`).
-- [ ] 2.6 Move the doc comments back onto `saved_goal` and `send_replay`; write the todos spec Purpose.
+- [x] 2.4 Note `saved when the turn ends` for `/rename` and `/todo` changes while streaming (`src/tui.rs`).
+- [x] 2.5 Match `/todo` followed by any whitespace (`src/tui.rs`).
+- [x] 2.6 Move the doc comments back onto `saved_goal` and `send_replay`; write the todos spec Purpose.
 
 ## 3. Validation
 

@@ -7434,6 +7434,8 @@ fn the_terminal_title_names_the_session() {
     assert_eq!(a.title_seq().as_deref(), Some("\x1b]0;fix the parser · imp\x1b\\"));
     let (tx, _rx) = channel();
     a.run_command("rename fix sync", &tx);
+    // The title changes once the worker has saved it (todo-rename-fixes).
+    a.apply(Ev::Renamed("fix sync".into()));
     assert_eq!(a.title_seq().as_deref(), Some("\x1b]0;fix sync · imp\x1b\\"));
 }
 
@@ -7711,6 +7713,7 @@ fn a_summary_replaces_the_cut_title_unless_it_was_renamed() {
     b.push(Role::User, long);
     let (tx, _cmds) = channel();
     b.run_command("rename fix sync", &tx);
+    b.apply(Ev::Renamed("fix sync".into()));
     b.apply(Ev::Title("Flaky rsync test on slow network".into()));
     assert_eq!(b.title_seq().as_deref(), Some("\x1b]0;fix sync · imp\x1b\\"), "a summary replaced a rename");
 }

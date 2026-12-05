@@ -1278,6 +1278,8 @@ pub enum Ev {
     /// A summary of a long first message, as the session title. Ignored when
     /// the user has renamed the session.
     Title(String),
+    /// A `/rename` the worker saved: the title bar takes it.
+    Renamed(String),
     /// A notice from a session's work: a finished job. The chat shows it as an
     /// info row, and a background session shows it as a toast.
     Notice(String),
@@ -4090,6 +4092,10 @@ impl App {
                     self.dirty = true;
                 }
             }
+            Ev::Renamed(text) => {
+                self.title = text;
+                self.dirty = true;
+            }
             Ev::Suggest(text) => {
                 // Late: the user has typed, or another turn began.
                 if self.input.is_empty() && !self.status.streaming && self.pending.is_none() {
@@ -6700,14 +6706,22 @@ impl App {
                 return;
             }
         };
+        self.note_after_turn();
         let _ = tx.send(Cmd::Todo(op));
+    }
+
+    /// The worker reads commands between turns: say so when one is running.
+    fn note_after_turn(&mut self) {
+        if self.status.streaming {
+            self.push(Role::Info, "saved when the turn ends");
+        }
     }
 
     fn run_command(&mut self, cmd: &str, tx: &Sender<Cmd>) {
         match cmd {
             "background" => self.open_background(),
-            "todo" => self.todo_list(),
-            other if other.starts_with("todo ") => self.todo_command(other["todo".len()..].trim(), tx),
+            other if other.split_whitespace().next() == Some("todo") && other["todo".len()..].trim().is_empty() => self.todo_list(),
+            other if other.split_whitespace().next() == Some("todo") => self.todo_command(other["todo".len()..].trim(), tx),
             "btw" => self.push(Role::Info, "/btw needs a question; nothing was sent"),
             other if other.starts_with("btw ") => {
                 let question = other["btw ".len()..].trim().to_string();
@@ -7087,7 +7101,7 @@ impl App {
                     });
                     self.dirty = true;
                 } else {
-                    self.title = rest.to_string();
+                    self.note_after_turn();
                     let _ = tx.send(Cmd::RenameCurrent(rest.to_string()));
                 }
             }
@@ -7124,7 +7138,7 @@ impl App {
                             self.push(Role::Error, "the title is empty");
                             self.pending = Some(Pending::RenameCurrent { value });
                         } else {
-                            self.title = title.clone();
+                            self.note_after_turn();
                             let _ = tx.send(Cmd::RenameCurrent(title.clone()));
                         }
                         self.dirty = true;
@@ -10232,13 +10246,13 @@ fn replay(history: &[crate::api::Message], root: &std::path::Path) -> Vec<(Role,
     rows
 }
 
-/// Draw a restored session and its context size.
 /// The session's to-do list as an event, or none when the session has no file yet.
 fn todos_event(session: &crate::agent::Session) -> Option<Ev> {
     let meta = session.log.as_ref()?.meta();
     Some(Ev::Todos(meta.todos, meta.next_todo))
 }
 
+/// Draw a restored session and its context size.
 fn send_replay(tx: &Sender<Ev>, history: &[crate::api::Message], root: &std::path::Path) {
     let _ = tx.send(Ev::Replay(replay(history, root)));
     let _ = tx.send(Ev::Usage {
@@ -10367,6 +10381,9 @@ fn spawn_worker(session: Session, sessions_dir: std::path::PathBuf) -> Worker {
                             *slot = new_id.clone();
                         }
                         send_replay(&ev_tx, &worker_session.history, &worker_session.tools.root);
+                        if let Some(ev) = todos_event(&worker_session) {
+                            let _ = ev_tx.send(ev);
+                        }
                         let _ = ev_tx.send(Ev::Info(format!("fork: {new_id} (cut before message {})", k + 1)));
                     }
                     Err(e) => {
@@ -10584,6 +10601,9 @@ fn spawn_worker(session: Session, sessions_dir: std::path::PathBuf) -> Worker {
                         if let Ok(mut slot) = session_id.lock() {
                             *slot = new_id.clone();
                         }
+                        if let Some(ev) = todos_event(&worker_session) {
+                            let _ = ev_tx.send(ev);
+                        }
                         let _ = ev_tx.send(Ev::Info(format!("fork: {new_id} (from {old_id})")));
                     }
                     Err(e) => {
@@ -10612,6 +10632,9 @@ fn spawn_worker(session: Session, sessions_dir: std::path::PathBuf) -> Worker {
                                 *slot = id.clone();
                             }
                             send_replay(&ev_tx, &worker_session.history, &worker_session.tools.root);
+                            if let Some(ev) = todos_event(&worker_session) {
+                                let _ = ev_tx.send(ev);
+                            }
                             let _ = ev_tx.send(Ev::Info(format!("resumed {id}")));
                         }
                         Err(e) => {
@@ -10632,6 +10655,8 @@ fn spawn_worker(session: Session, sessions_dir: std::path::PathBuf) -> Worker {
                     if let (Some(log), Ok(mut slot)) = (&worker_session.log, session_id.lock()) {
                         *slot = log.id.clone();
                     }
+                    // A session without a file yet has no list: show it empty.
+                    let _ = ev_tx.send(todos_event(&worker_session).unwrap_or(Ev::Todos(Vec::new(), 1)));
                     let _ = ev_tx.send(Ev::Info("new session".into()));
                     let _ = ev_tx.send(Ev::Done(None));
                 }
@@ -10786,6 +10811,7 @@ fn spawn_worker(session: Session, sessions_dir: std::path::PathBuf) -> Worker {
                     };
                     match result {
                         Ok(()) => {
+                            let _ = ev_tx.send(Ev::Renamed(title.clone()));
                             let _ = ev_tx.send(Ev::Info(format!("renamed to {title:?}")));
                         }
                         Err(e) => {
