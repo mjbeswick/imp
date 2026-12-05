@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change todo-command. Update Purpose after archive.
+A short, numbered to-do list kept with each session, so the user can note work to come back to and see it again on resume.
 
 ## Requirements
 

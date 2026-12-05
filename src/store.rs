@@ -802,7 +802,7 @@ impl Log {
     pub fn open(dir: &Path, id: &str) -> Option<Self> {
         let path = dir.join(format!("{id}.jsonl"));
         let meta_path = dir.join(format!("{id}.json"));
-        // A session with a to-do list counts even before its first message.
+        // A session that has had a to-do counts even before its first message.
         if !path.is_file() && !saved_todos(&meta_path) {
             return None;
         }
@@ -1449,13 +1449,13 @@ pub fn skill_dirs(cfg: &Config, root: &Path) -> Vec<PathBuf> {
     dirs
 }
 
-/// The goal object in a session file, or `None` when there is none.
-/// Whether a session's metadata file holds at least one to-do item.
+/// Whether a session's metadata file shows it has had a to-do: items now, or a
+/// number used, which a cleared list keeps.
 fn saved_todos(meta_path: &Path) -> bool {
     std::fs::read_to_string(meta_path)
         .ok()
         .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-        .is_some_and(|v| v["todos"].as_array().is_some_and(|a| !a.is_empty()))
+        .is_some_and(|v| v["todos"].as_array().is_some_and(|a| !a.is_empty()) || v["next_todo"].as_u64().is_some_and(|n| n > 1))
 }
 
 /// One to-do item as the session file keeps it. A record without a number or
@@ -1469,6 +1469,7 @@ fn todo_from(v: &Value) -> Option<Todo> {
     })
 }
 
+/// The goal object in a session file, or `None` when there is none.
 fn saved_goal(v: &serde_json::Value) -> Option<SavedGoal> {
     Some(SavedGoal {
         text: v["text"].as_str()?.to_string(),
