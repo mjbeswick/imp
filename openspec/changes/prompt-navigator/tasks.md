@@ -29,3 +29,8 @@
 - [x] 4.4 Store `prompt_nav` per pane, and end it in `clear_entries`, `retry` and on `Ev::Reverted` (`src/tui.rs`).
 - [x] 4.5 Map Ctrl+Up and Ctrl+Down to Up and Down while a picker or prompt is open (`src/tui.rs`).
 - [x] 4.6 Any key but Ctrl+Up, Ctrl+Down and Enter on an empty draft ends navigation; skip the Enter arm while a queued message is open (`src/tui.rs`).
+
+## 5. Mark the navigated message
+
+- [ ] 5.1 Test: the navigated message's text rows start with `▌`, others do not, and the mark goes when navigation ends. Confirm it fails first.
+- [ ] 5.2 Pass the navigated index into `entry_lines` and draw the accent bar in the user box's padding column; include it in the draw cache key (`src/tui.rs`).

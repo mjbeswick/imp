@@ -53,3 +53,9 @@ the message actions with Jump highlighted; Esc closed them; Ctrl+Up then Esc lef
 moved the highlight from the first row to the second.
 Finding: the navigated message has no mark in the transcript. When the transcript fits the screen nothing scrolls,
 so only the status line says which message is selected.
+
+## Mark (2026-12-06)
+
+The pty capture showed nothing in the transcript marks the navigated message when the transcript fits on screen.
+The user box has a one-column padding (`boxes::PAD`); the mark replaces that cell with `▌` in the accent colour, so no
+text moves. The navigated flag joins the draw cache key, so only the two affected entries redraw. Expected: under 300 bytes.

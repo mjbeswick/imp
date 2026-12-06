@@ -97,3 +97,15 @@ The system SHALL treat Ctrl+Up and Ctrl+Down as Up and Down while a picker or pr
 
 - **WHEN** a picker is open and the user presses Ctrl+Down
 - **THEN** the selection moves down one row, as Down does
+
+### Requirement: The navigated message is marked
+
+The system SHALL draw an accent bar `▌` in the left padding column of every text row of the navigated message's box while navigation is on it, and SHALL draw no bar on any other message or once navigation ends.
+
+#### Scenario: Mark follows the navigation
+- **WHEN** the transcript holds two user messages that both fit on screen and the user presses Ctrl+Up twice
+- **THEN** the older message's text row starts with `▌` and the newer one's does not
+
+#### Scenario: Mark leaves with the navigation
+- **WHEN** navigation is on a message and the user presses Esc
+- **THEN** no message row starts with `▌`
