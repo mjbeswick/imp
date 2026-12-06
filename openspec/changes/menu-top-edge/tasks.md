@@ -15,3 +15,7 @@
 - [x] 3.2 Run `cargo test` and `openspec validate --all --strict`.
 - [x] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
 - [ ] 3.4 Check the autocomplete edge in a real terminal.
+
+## 4. Border refinement
+
+- [x] 4.1 Match the top edge to the row below it. Verify the slash and mention menus in truecolor, 256-colour, and colour-off modes with and without the query row.

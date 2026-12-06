@@ -24,3 +24,8 @@ None.
 
 - Code: the autocomplete drawing in `src/tui.rs`, using the shared top edge in `src/tui/boxes.rs`, and its tests.
 - Order: applies after `menu-no-left` and `prompt-menu-gap`.
+
+## Border refinement
+
+Fill the query row with the panel colour so it joins the lower half of the edge.
+When the query is hidden, match the edge to the first visible result's background.

@@ -9042,10 +9042,16 @@ impl App {
         let mut out = String::new();
         if edged {
             let edge_row = y - 1 - usize::from(query);
-            out.push_str(&format!("\x1b[{};1H{}", edge_row, boxes::top_edge(&self.palette, cols)));
+            let surface = if !query && lines.first().is_some_and(|(_, _, selected)| *selected) {
+                self.palette.theme.rgb(crate::theme::Slot::Select)
+            } else {
+                self.palette.panel_rgb()
+            };
+            out.push_str(&format!("\x1b[{};1H{}", edge_row, boxes::top_edge_on(&self.palette, cols, surface)));
         }
         if query {
-            out.push_str(&format!("\x1b[{};1H{}", y - 1, self.query_line(picker, matches.len(), cols)));
+            let line = self.query_line(picker, matches.len(), cols);
+            out.push_str(&format!("\x1b[{};1H{}", y - 1, self.fill(&line, cols)));
         }
         let mut targets = Vec::new();
         for (row, (text, at, selected)) in lines.iter().take(height).enumerate() {

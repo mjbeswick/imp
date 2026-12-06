@@ -9461,6 +9461,46 @@ fn the_autocomplete_has_a_half_cell_top_edge_above_its_first_row() {
 }
 
 #[test]
+fn the_autocomplete_top_edge_joins_the_row_below_it() {
+    for input in ["/he", "@src"] {
+        let (tx, _rx) = channel();
+        let mut a = app_at(mention_root("menu-top-edge-fill"));
+        a.palette = colour_app().palette;
+        type_keys(&mut a, &tx, input);
+        for (on, truecolor) in [(true, true), (true, false), (false, false)] {
+            a.palette.on = on;
+            a.palette.truecolor = truecolor;
+            for body_rows in [2, 3] {
+                a.body_rows = body_rows;
+                let (out, _, _, _) = a.command_menu(open_picker(&a), 80, 20).expect("menu");
+                let surface = if body_rows == 2 {
+                    a.palette.theme.rgb(crate::theme::Slot::Select)
+                } else {
+                    a.palette.panel_rgb()
+                };
+                let glyphs = "▄".repeat(80);
+                let edge = match (on, truecolor) {
+                    (true, true) => {
+                        let [r, g, b] = surface;
+                        format!("\x1b[38;2;{r};{g};{b}m{glyphs}\x1b[0m")
+                    }
+                    (true, false) => format!("\x1b[38;5;{}m{glyphs}\x1b[0m", crate::theme::to_256(surface)),
+                    (false, _) => glyphs,
+                };
+                let next = format!("\x1b[1;1H{edge}\x1b[2;1H");
+                let row = out.strip_prefix(&next).expect("half-cell edge directly above the menu");
+                if on {
+                    assert!(row.starts_with(&a.palette.background(surface)), "{row:?}");
+                }
+                if body_rows == 3 {
+                    assert!(overlay_rows(&out).iter().any(|row| row.starts_with("> ")));
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn the_autocomplete_query_line_reads_the_query_with_the_count_at_the_right() {
     let (tx, _rx) = channel();
     let mut a = colour_app();

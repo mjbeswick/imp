@@ -42,13 +42,18 @@ pub(crate) fn draw_box(palette: &Palette, body: &[String], cols: usize, gap: boo
 /// body below, and no background is set, so the upper half shows the terminal's own background. The theme's
 /// background colour is not used: it can differ from the terminal's real background.
 pub(crate) fn top_edge(palette: &Palette, cols: usize) -> String {
+    top_edge_on(palette, cols, palette.panel_rgb())
+}
+
+/// Draw the lower half in the colour of the surface immediately below the edge.
+pub(crate) fn top_edge_on(palette: &Palette, cols: usize, surface: [u8; 3]) -> String {
     let glyphs = TOP_EDGE.to_string().repeat(cols);
     if !palette.on {
         return glyphs;
     }
     format!(
         "{}{glyphs}\x1b[0m",
-        foreground(palette, palette.panel_rgb())
+        foreground(palette, surface)
     )
 }
 
