@@ -11271,3 +11271,19 @@ fn every_picker_keeps_a_highlighted_row_on_one_line() {
         assert!(rows[0].trim_end().ends_with('…'), "{kind:?}: the cut description has no …: {rows:?}");
     }
 }
+
+#[test]
+fn the_message_actions_use_the_same_bordered_frame() {
+    // modal-frame 1.4, with the_provider_form_is_drawn_in_the_bordered_frame
+    let mut a = colour_app();
+    a.push(Role::User, "change the file");
+    a.push(Role::Assistant, "changed");
+    a.frame(80, 30);
+    a.open_message_actions(0);
+    let (out, _, _, _) = a.overlay(80, 30).expect("actions overlay");
+    let rows = overlay_rows(&out);
+    let top = rows.iter().find(|r| r.contains("message")).expect("no actions title");
+    assert!(top.trim_start().starts_with('╭') && top.trim_end().ends_with('╮'), "the actions title is not on a bordered top edge: {top:?}");
+    assert!(rows.iter().any(|r| r.contains("Revert")), "the actions are not in the frame");
+    assert!(rows.iter().any(|r| r.trim_start().starts_with('╰')), "the actions have no bordered bottom edge");
+}

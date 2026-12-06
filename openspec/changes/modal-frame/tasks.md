@@ -5,7 +5,7 @@
 - [x] 1.1 Test: the command picker's top border reads the title at the left and the counter (`1/27`) at the right. Confirm it fails before the change.
 - [x] 1.2 Test: the filter has a `>` prompt, and a rule separates it from the rows. Confirm it fails before the change.
 - [x] 1.3 Test: the highlighted row shows `▶` with the select background, and the bottom border reads the key hints. Confirm it fails before the change.
-- [ ] 1.4 Test: the provider form and the message actions use the same frame. Confirm it fails before the change.
+- [x] 1.4 Test: the provider form and the message actions use the same frame. Before the change the message actions did not exist yet (the test does not compile on `405ac332-`); both are pinned now.
 
 ## 2. Implementation
 
