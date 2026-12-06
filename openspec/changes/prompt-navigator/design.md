@@ -44,3 +44,12 @@ Manual check in a real terminal (task 3.3): Ctrl+Up and Ctrl+Down in Terminal.ap
 - `cargo test` is green now that startup-keys-kept fixed the two tty tests. `openspec validate --all --strict` still fails in 4 unrelated open changes, so 3.1 stays open.
 
 - 3.1 done 2026-12-06: `cargo test` green (1148 unit, 7 line-mode, 5 tty); `openspec validate --all --strict` 101/101 after the four other changes were split.
+
+## Pseudo-terminal capture (2026-12-06)
+
+The installed build in a 100x30 pty, rendered with pyte, against a local stub model. Not a substitute for 3.4.
+Three sent messages: Ctrl+Up showed `prompt 3/3`, `2/3`, `1/3`; Ctrl+Down `2/3`. Enter on the empty draft opened
+the message actions with Jump highlighted; Esc closed them; Ctrl+Up then Esc left navigation. In `/model`, Ctrl+Down
+moved the highlight from the first row to the second.
+Finding: the navigated message has no mark in the transcript. When the transcript fits the screen nothing scrolls,
+so only the status line says which message is selected.

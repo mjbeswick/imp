@@ -46,3 +46,9 @@ Run on the parent of `e8e7c012` ("tui: Ctrl+C never quits"), the code before thi
 
 1.2 and 1.6 said "as now", but the code then followed ctrl-d-confirm, since closed as superseded by this change.
 Both behaviours are this change's, so the tasks now say they fail before and pass after.
+
+## Pseudo-terminal capture (2026-12-06)
+
+The installed build in a pty, against a local server that never answers. Idle Ctrl+C printed `Ctrl+D to quit` and
+imp stayed open. During the running turn, Ctrl+D printed `Ctrl+D again to quit` and the turn kept running; a second
+Ctrl+D within two seconds exited the process. Task 3.4 still needs the check in a real terminal.
