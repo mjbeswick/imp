@@ -1487,7 +1487,7 @@ enum Line {
 
 /// One entry's rows at `cols`, led by a blank row when `gap` opens a turn. A user message is drawn in
 /// the shared box, without a prompt prefix.
-fn entry_lines(entry: &Entry, cols: usize, markdown: bool, gap: bool, palette: &Palette) -> Vec<(Role, Line)> {
+fn entry_lines(entry: &Entry, cols: usize, markdown: bool, gap: bool, palette: &Palette, marked: bool) -> Vec<(Role, Line)> {
     if !entry.marks.is_empty() {
         return diff_rows(entry, cols);
     }
@@ -1514,9 +1514,11 @@ fn entry_lines(entry: &Entry, cols: usize, markdown: bool, gap: bool, palette: &
     // A user message: its text wrapped inside the prompt box's padding, in the text colour, with no prefix.
     if entry.role == Role::User {
         let text = crate::render::clean(&entry.text).replace('\t', "    ");
+        // The message Ctrl+Up is on carries an accent bar in its padding column.
+        let lead = if marked { format!("{}{}", palette.paint_slot(crate::theme::Slot::Accent, "▌"), " ".repeat(boxes::PAD - 1)) } else { boxes::indent() };
         let body: Vec<String> = wrap(&text, cols.saturating_sub(2 * boxes::PAD).max(1))
             .into_iter()
-            .map(|part| format!("{}{}", boxes::indent(), palette.paint(Role::Assistant, &part)))
+            .map(|part| format!("{lead}{}", palette.paint(Role::Assistant, &part)))
             .collect();
         lines.extend(boxes::draw_box(palette, &body, cols, false).into_iter().map(|row| (entry.role, Line::Boxed(row))));
         return lines;
@@ -8427,8 +8429,9 @@ impl App {
                 && self.entries.get(i + 1).is_some_and(|n| n.role == Role::Add);
             let pair_second = wide && entry.role == Role::Add && i > 0 && self.entries[i - 1].role == Role::Delete;
             let partner = if pair_first { self.entries[i + 1].text.as_str() } else { "" };
+            let marked = self.prompt_nav == Some(i);
             let mut h = std::collections::hash_map::DefaultHasher::new();
-            (width, markdown, gap, entry.role as u8, &entry.text, &entry.marks, partner, pair_second).hash(&mut h);
+            (width, markdown, gap, entry.role as u8, &entry.text, &entry.marks, partner, pair_second, marked).hash(&mut h);
             let key = h.finish();
             if self.drawn.get(i).map(|slot| slot.0) != Some(key) {
                 let slot = (
@@ -8440,7 +8443,7 @@ impl App {
                     } else if pair_second {
                         Vec::new()
                     } else {
-                        entry_lines(entry, width, markdown, gap, &self.palette)
+                        entry_lines(entry, width, markdown, gap, &self.palette, marked)
                     },
                 );
                 if i < self.drawn.len() {

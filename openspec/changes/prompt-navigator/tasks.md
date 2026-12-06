@@ -33,4 +33,4 @@
 ## 5. Mark the navigated message
 
 - [x] 5.1 Test: the navigated message's text rows start with `▌`, others do not, and the mark goes when navigation ends. Confirm it fails first.
-- [ ] 5.2 Pass the navigated index into `entry_lines` and draw the accent bar in the user box's padding column; include it in the draw cache key (`src/tui.rs`).
+- [x] 5.2 Pass the navigated index into `entry_lines` and draw the accent bar in the user box's padding column; include it in the draw cache key (`src/tui.rs`).
