@@ -262,12 +262,34 @@ fn read_keys(fd: c_int, tx: Sender<Vec<u8>>, attached: &std::sync::atomic::Atomi
     }
 }
 
+/// Cut the OSC 11 answer out of what was read during the query. The rest is
+/// keys the user typed meanwhile, in order.
+fn split_osc_reply(read: &[u8]) -> (Vec<u8>, Vec<u8>) {
+    let Some(start) = read.windows(5).position(|w| w == b"\x1b]11;") else {
+        return (Vec::new(), read.to_vec());
+    };
+    let body = &read[start..];
+    let end = body
+        .iter()
+        .enumerate()
+        .find_map(|(i, &b)| match b {
+            0x07 => Some(i + 1),
+            b'\\' if i > 0 && body[i - 1] == 0x1b => Some(i + 1),
+            _ => None,
+        })
+        .unwrap_or(body.len());
+    let mut rest = read[..start].to_vec();
+    rest.extend_from_slice(&body[end..]);
+    (body[..end].to_vec(), rest)
+}
+
 /// Ask the terminal for its background with OSC 11, waiting at most about
-/// 100 ms. Runs in raw mode, before the input thread starts.
-fn query_light() -> Option<bool> {
+/// 100 ms. Runs in raw mode, before the input thread starts. Also returns the
+/// keys typed while it waited, for the key reader.
+fn query_light() -> (Option<bool>, Vec<u8>) {
     let mut saved = std::mem::MaybeUninit::<Termios>::uninit();
     if unsafe { tcgetattr(0, saved.as_mut_ptr()) } != 0 {
-        return None;
+        return (None, Vec::new());
     }
     let saved = unsafe { saved.assume_init() };
     let mut timed = saved;
@@ -290,7 +312,8 @@ fn query_light() -> Option<bool> {
         }
     }
     unsafe { tcsetattr(0, TCSANOW, &saved) };
-    crate::theme::light_from_osc(&reply)
+    let (answer, typed) = split_osc_reply(&reply);
+    (crate::theme::light_from_osc(&answer), typed)
 }
 
 /// Put the terminal back the way it was found. Safe to call more than once.
@@ -10869,8 +10892,11 @@ pub fn run(session: Session, cfg: Config, fresh: Fresh, missing_key: Option<Stri
         .ok()
         .and_then(|v| crate::theme::light_from_colorfgbg(&v))
         .is_some();
+    let mut typed = Vec::new();
     if crate::theme::saved().is_none() && !hinted {
-        crate::theme::set_light(query_light().unwrap_or(false));
+        let (light, keys) = query_light();
+        crate::theme::set_light(light.unwrap_or(false));
+        typed = keys;
     }
     let mut app = App::new(
         cfg,
@@ -10897,6 +10923,10 @@ pub fn run(session: Session, cfg: Config, fresh: Fresh, missing_key: Option<Stri
     // Key reader.
     let (key_tx, key_rx) = channel::<Vec<u8>>();
     let key_tx_resize = key_tx.clone();
+    // Keys typed during the background query come first.
+    if !typed.is_empty() {
+        let _ = key_tx.send(typed);
+    }
     std::thread::spawn(move || read_keys(0, key_tx, &ATTACHED, &PARKED));
 
     wake_on_resize(key_tx_resize);

@@ -6,7 +6,7 @@
 
 ## 2. Implementation
 
-- [ ] 2.1 Add `split_osc_reply`; `query_light` returns the kept bytes and `run` queues them for the key reader (`src/tui.rs`).
+- [x] 2.1 Add `split_osc_reply`; `query_light` returns the kept bytes and `run` queues them for the key reader (`src/tui.rs`).
 
 ## 3. Validation
 
