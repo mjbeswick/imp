@@ -14,7 +14,7 @@
 - [x] 3.1 Update menu tests that assumed no edge row.
 - [x] 3.2 Run `cargo test` and `openspec validate --all --strict`.
 - [x] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
-- [ ] 3.4 Check the autocomplete edge in a real terminal.
+- [x] 3.4 Check the autocomplete edge in a real terminal.
 
 ## 4. Border refinement
 
