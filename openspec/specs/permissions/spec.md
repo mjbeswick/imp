@@ -7,14 +7,14 @@ Decides, for every action the agent takes, whether it runs, asks first, or is re
 
 ### Requirement: One setting selects the policy
 
-The system SHALL read a single `permissions` setting with values `normal`, `strict`, or `yolo`, defaulting to `normal`, and SHALL report the active mode at startup.
+The system SHALL read a single `permissions` setting with values `normal`, `strict`, `auto`, or `yolo`, defaulting to `normal`, and SHALL report the active mode at startup.
 
 #### Scenario: Default mode
 - **WHEN** the config has no permissions setting
 - **THEN** the session starts in `normal` and says so
 
 #### Scenario: Unknown value
-- **WHEN** the setting is not one of the three values
+- **WHEN** the setting is not one of the four values
 - **THEN** the session refuses to start and names the valid values
 
 ### Requirement: Reads never prompt
@@ -103,7 +103,7 @@ The system SHALL run a command without confirmation in `normal` only when every 
 
 ### Requirement: Everything else asks before acting
 
-The system SHALL require confirmation for any file mutation outside the session directory and for any command not on the safe list, SHALL treat a refusal as a tool result rather than an error, and SHALL let the model continue.
+The system SHALL require confirmation for any file mutation outside the session directory and for any command not on the safe list, except as `auto` and `yolo` allow, SHALL treat a refusal as a tool result rather than an error, and SHALL let the model continue.
 
 #### Scenario: Approved mutation
 - **WHEN** the model writes outside the session directory and the user approves
@@ -456,7 +456,7 @@ The system SHALL list every allow below the modes in the `/mode` picker, marked 
 
 #### Scenario: Listed
 - **WHEN** `npm test` was allowed for the session and `cargo test` always, and the user runs `/mode`
-- **THEN** the picker shows the three modes, then `npm test · session` and `cargo test · always`
+- **THEN** the picker shows the four modes, then `npm test · session` and `cargo test · always`
 
 #### Scenario: Revoke a session allow
 - **WHEN** the user highlights `npm test · session` and presses `d`
@@ -472,7 +472,7 @@ The system SHALL list every allow below the modes in the `/mode` picker, marked 
 
 #### Scenario: Nothing allowed
 - **WHEN** there are no allows and nothing was asked
-- **THEN** the picker shows the three modes and the add row
+- **THEN** the picker shows the four modes and the add row
 
 #### Scenario: Add a rule
 - **WHEN** the user presses `a` on the add row and types `cargo test`
@@ -493,3 +493,39 @@ The system SHALL list every allow below the modes in the `/mode` picker, marked 
 #### Scenario: Already allowed
 - **WHEN** a shape is allowed and was also asked
 - **THEN** it is listed once, as an allow, not among the asks
+
+### Requirement: Auto runs contained commands
+
+The system SHALL provide an `auto` mode between `normal` and `yolo`, SHALL run without asking a command line made only of safe-listed commands and development commands from a built-in list, SHALL ask for every other command, and SHALL keep the deny list, the path jail, `allow_sudo`, the secret rules, and the file and `fetch` prompts exactly as in `normal`.
+
+#### Scenario: Development loop
+- **WHEN** the mode is `auto` and the model runs `cargo test 2>&1 | tail -5`
+- **THEN** it runs with no prompt
+
+#### Scenario: Installs ask
+- **WHEN** the mode is `auto` and the model runs `npm install left-pad`
+- **THEN** the prompt asks, as in `normal`
+
+#### Scenario: Chains ask
+- **WHEN** the mode is `auto` and the model runs `cargo build && ./target/debug/tool`
+- **THEN** the prompt asks
+
+#### Scenario: Pushes ask
+- **WHEN** the mode is `auto` and the model runs `git push`
+- **THEN** the prompt asks
+
+#### Scenario: Deny list
+- **WHEN** the mode is `auto` and the model runs `git push --force`
+- **THEN** it is refused without a prompt
+
+### Requirement: Each mode has one role
+
+The system SHALL describe each mode in one line wherever the modes are listed: `strict` asks before every command and change, `normal` asks before commands that are not plainly read-only, `auto` runs the build and test loop and asks about the rest, and `yolo` asks about nothing but the deny list.
+
+#### Scenario: Mode picker
+- **WHEN** the user opens `/mode`
+- **THEN** the four modes are listed in that order of trust, each with its role line
+
+#### Scenario: Switching
+- **WHEN** the user presses Shift+Tab into `auto`
+- **THEN** the line written says `auto` and its role
