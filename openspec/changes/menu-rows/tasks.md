@@ -22,5 +22,5 @@
 ## 4. Every picker (merged from picker-one-line)
 
 - [x] 4.1 Test: a highlighted provider row whose description is too long stays on one line and ends in `…`; so do the model and session pickers. Confirm it fails first.
-- [ ] 4.2 Stop wrapping the highlighted description in every picker; cut it with `…` on its row (`src/tui.rs`).
+- [x] 4.2 Stop wrapping the highlighted description in every picker; cut it with `…` on its row (`src/tui.rs`).
 - [ ] 4.3 Update picker tests that assumed a wrapped second line; run `cargo test`, `openspec validate --all --strict`, `./scripts/size.sh`, and reinstall.

@@ -2695,21 +2695,20 @@ fn mark_current(current: bool, about: &str) -> String {
 }
 
 /// One list row as drawn lines: mark, label, and an aligned description when
-/// the picker has any. A wrapped row continues its description on a second
-/// line under the description column; every other row is cut with `…`.
-fn picker_row(picker: &Picker, at: usize, index: usize, inner: usize, more: bool) -> Vec<String> {
+/// the picker has any, cut with `…` when it does not fit. A row is always one line.
+fn picker_row(picker: &Picker, at: usize, index: usize, inner: usize) -> Vec<String> {
     let item = &picker.items[index];
     let Some(tag) = session_tag(picker, item) else {
-        return picker_row_text(picker, at, index, inner, more);
+        return picker_row_text(picker, at, index, inner);
     };
     let tag_w = tag.chars().count();
     // The name is dropped first: a row keeps its whole label or loses the name.
     let label_w = 3 + shown_label(picker, item).chars().count() + 2;
     if label_w + tag_w + 2 > inner {
-        return picker_row_text(picker, at, index, inner, more);
+        return picker_row_text(picker, at, index, inner);
     }
     let room = inner - tag_w - 2;
-    let text = picker_row_text(picker, at, index, room, false).remove(0);
+    let text = picker_row_text(picker, at, index, room).remove(0);
     let base = fit(&text, room);
     let pad = room.saturating_sub(base.chars().count());
     vec![format!("{base}{}  {tag}", " ".repeat(pad))]
@@ -2760,7 +2759,7 @@ fn change_tags(metas: &[crate::store::Meta]) -> Vec<(String, String)> {
 }
 
 /// The text of one picker row, without any change name at its right edge.
-fn picker_row_text(picker: &Picker, at: usize, index: usize, inner: usize, more: bool) -> Vec<String> {
+fn picker_row_text(picker: &Picker, at: usize, index: usize, inner: usize) -> Vec<String> {
     let item = &picker.items[index];
     if is_heading(item) {
         // A day heading is one plain row; the highlight never reaches it.
@@ -2793,27 +2792,7 @@ fn picker_row_text(picker: &Picker, at: usize, index: usize, inner: usize, more:
     if picker.kind != PickKind::Command && !whole {
         label = fit(&label, left);
     }
-    let room = inner.saturating_sub(start);
-    // The command and `@` menus never wrap: a description that does not fit is cut.
-    if more && room >= 8 && picker.kind != PickKind::Session && !bare && desc.chars().count() > room {
-        let mut parts = wrap(&desc, room);
-        if parts.len() > 2 {
-            // Two lines are all a row may take; the rest is cut.
-            let tail = parts[2..].join(" ");
-            parts.truncate(2);
-            parts[1] = fit(&format!("{} {}", parts[1], tail), room);
-        }
-        if let [first, rest] = parts.as_slice() {
-            // Both lines of a wrapped row carry the state, so the strike or dim
-            // covers the whole row.
-            // Each line is clipped to the picker, so a long unbroken URL cannot
-            // run past the border. Styling is added later, at the draw site.
-            return vec![
-                fit(&format!("{marker}{label:<left$}  {first}"), inner),
-                fit(&format!("{}{}", " ".repeat(start), rest), inner),
-            ];
-        }
-    }
+    // No row wraps: a description that does not fit is cut with `…`.
     vec![fit(&format!("{marker}{label:<left$}  {desc}"), inner)]
 }
 
@@ -2877,12 +2856,12 @@ fn shown_label(picker: &Picker, item: &PickItem) -> String {
 }
 
 /// The visible list as drawn lines, each with its item index and highlight.
-fn picker_lines(picker: &Picker, matches: &[usize], visible: usize, inner: usize, wrap: bool) -> Vec<(String, usize, bool)> {
-    picker_lines_from(picker, picker.offset, matches, visible, inner, wrap)
+fn picker_lines(picker: &Picker, matches: &[usize], visible: usize, inner: usize) -> Vec<(String, usize, bool)> {
+    picker_lines_from(picker, picker.offset, matches, visible, inner)
 }
 
 /// `picker_lines` from the match at `top`, for a caller that scrolls its own window.
-fn picker_lines_from(picker: &Picker, top: usize, matches: &[usize], visible: usize, inner: usize, wrap: bool) -> Vec<(String, usize, bool)> {
+fn picker_lines_from(picker: &Picker, top: usize, matches: &[usize], visible: usize, inner: usize) -> Vec<(String, usize, bool)> {
     if matches.is_empty() {
         // A title filter that finds nothing can still search what the sessions said.
         let text = if picker.kind == PickKind::Session && !picker.title.starts_with("search") && !picker.filter.trim().is_empty() {
@@ -2892,21 +2871,13 @@ fn picker_lines_from(picker: &Picker, top: usize, matches: &[usize], visible: us
         };
         return vec![(text.into(), 0, false)];
     }
-    // Items are added while their lines fit in `visible`, the box's item rows.
-    // A row that would overflow is drawn on one line, and the list stops when
-    // even that does not fit.
+    // Items are added while they fit in `visible`, the box's item rows.
     let mut out = Vec::new();
     let mut at = top;
     while out.len() < visible {
         let Some(&index) = matches.get(at) else { break };
         let selected = at == picker.index;
-        // Provider rows wrap whether selected or not, so moving the selection
-        // never changes the list's height.
-        let wraps = wrap && (selected || picker.kind == PickKind::Provider);
-        let mut lines = picker_row(picker, at, index, inner, wraps);
-        if out.len() + lines.len() > visible {
-            lines = picker_row(picker, at, index, inner, false);
-        }
+        let lines = picker_row(picker, at, index, inner);
         if out.len() + lines.len() > visible {
             break;
         }
@@ -3199,7 +3170,7 @@ impl Picker {
         self.window = picker_window(rows);
         let matches = self.matches();
         while self.offset < self.index {
-            let shown = picker_lines(self, &matches, self.window, inner, true);
+            let shown = picker_lines(self, &matches, self.window, inner);
             if shown.iter().any(|(_, at, _)| *at == self.index) {
                 break;
             }
@@ -8945,7 +8916,7 @@ impl App {
         // The frame has a fixed height: the top border, the filter, the rule, the window's item rows, and
         // the bottom border. Short lists pad with blank rows, which take no click.
         let window = picker.window.max(1);
-        let mut lines = picker_lines(picker, &matches, window, inner, true);
+        let mut lines = picker_lines(picker, &matches, window, inner);
         while lines.len() < window {
             lines.push((String::new(), usize::MAX, false));
         }
@@ -9062,7 +9033,7 @@ impl App {
         } else {
             (PICK_ROWS, picker.offset)
         };
-        let lines = picker_lines_from(picker, top, &matches, window, inner, false);
+        let lines = picker_lines_from(picker, top, &matches, window, inner);
         let height = lines.len().min(room);
         let y = body + 1 - height;
         let column = desc_column(picker, inner);
