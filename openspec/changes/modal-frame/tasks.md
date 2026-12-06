@@ -15,5 +15,5 @@
 
 - [x] 3.1 Update picker and dialog tests that asserted the panel fill or the old rows.
 - [x] 3.2 Run `cargo test` and `openspec validate --all --strict`.
-- [ ] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
+- [x] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
 - [ ] 3.4 Open the command picker and a dialog in a real terminal, and record the result in design.md.

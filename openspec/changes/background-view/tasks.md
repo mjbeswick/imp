@@ -17,5 +17,5 @@
 
 - [x] 3.1 Update status row tests that assumed the count does nothing when clicked.
 - [x] 3.2 Run `cargo test` and `openspec validate --all --strict`.
-- [ ] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
+- [x] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
 - [ ] 3.4 Run an agent and a job, open the Background modal in a real terminal, and record the result in design.md.
