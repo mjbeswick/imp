@@ -35,3 +35,14 @@ Pickers, confirmations, and the queued-message editor keep their existing Ctrl+C
 ## Expected bytes
 
 A few lines in the key handler, and a small amount of test code. The size change is measured with `./scripts/size.sh` after implementation. No fixed figure is claimed here.
+
+## Tests 1.2, 1.6, 1.7 (2026-12-06)
+
+Run on the parent of `e8e7c012` ("tui: Ctrl+C never quits"), the code before this change, in a separate jj workspace:
+
+- 1.2 `ctrl_c_clears_an_idle_draft_and_never_quits`: fails before (Ctrl+C kept the draft), passes after.
+- 1.6 `an_idle_ctrl_d_quits_at_once`: fails before (an idle Ctrl+D asked, from ctrl-d-confirm), passes after.
+- 1.7 `esc_stops_a_running_turn_and_stays_open`: passes before and after.
+
+1.2 and 1.6 said "as now", but the code then followed ctrl-d-confirm, since closed as superseded by this change.
+Both behaviours are this change's, so the tasks now say they fail before and pass after.
