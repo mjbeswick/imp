@@ -20,3 +20,7 @@ nothing, installs and pushes included. There is no step between them.
 
 No new keys. One more stop on Shift+Tab. Classification is string matching
 with no extra process or request.
+
+## Narrowed (2026-12-06)
+
+The Tab requirement moved out: tab-agent-key modifies the same requirement and includes all of this, plus Ctrl+B and `/` completion.

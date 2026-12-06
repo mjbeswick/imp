@@ -2,7 +2,7 @@
 
 ### Requirement: Tab cycles the agent and Shift+Tab the mode
 
-The system SHALL cycle the permission mode through `normal`, `auto`, `yolo`, and `strict` on Shift+Tab, and on Ctrl+B, applying it at once, SHALL cycle agent profiles on Tab when the draft is empty and no picker is open, applying a change made during a turn when that turn ends, SHALL complete a slash command on Tab when the draft begins with `/`, SHALL write one transcript line for each mode change, and SHALL show the mode in the status line when it is not `normal`.
+The system SHALL cycle the permission mode through `normal`, `auto`, `yolo`, and `strict` on Shift+Tab, and on Ctrl+B, applying it at once, SHALL cycle agent profiles on Tab when the draft is empty and no picker is open, applying a change made during a turn when that turn ends, SHALL complete a slash command on Tab when the draft begins with `/`, SHALL write one transcript line for each mode change, and SHALL show the mode in the status bar.
 
 #### Scenario: Mode
 - **WHEN** the mode is `yolo` and the user presses Shift+Tab
