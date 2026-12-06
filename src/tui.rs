@@ -6737,8 +6737,9 @@ impl App {
                 }
             }
             "help" => {
-                let width = self.cols.load(Ordering::Relaxed) as usize;
-                let help = crate::help::commands(width.saturating_sub(2).max(40), true, self.palette.on);
+                // The modal's text width: the widest modal, less its two side columns and the row marker.
+                let width = modal_width(self.cols.load(Ordering::Relaxed) as usize, usize::MAX).saturating_sub(5).max(20);
+                let help = crate::help::chat_commands(width, self.palette.on);
                 // Shown output keeps its codes; help's cyan becomes the accent.
                 // The reference opens in the scrollable viewer; the transcript keeps no copy of it.
                 self.pending = Some(Pending::Pick(Self::viewer("help", &help)));

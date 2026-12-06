@@ -11302,6 +11302,14 @@ fn a_long_help_row_is_cut_on_its_row_and_does_not_continue() {
     assert!(rows[at].contains('…'), "the long /btw description is not cut: {:?}", rows[at]);
     assert!(!rows[at + 1].contains("conversation"), "the cut description continues on the next row: {:?}", rows[at + 1]);
     // The closing note is prose, not a table row: it wraps inside the modal and is never cut.
-    let note: Vec<&String> = rows.iter().filter(|r| r.contains("Anything else") || r.contains("shell command")).collect();
-    assert!(!note.is_empty() && note.iter().all(|r| !r.contains('…')), "the note is cut: {note:?}");
+    // It sits below the visible window, so check the viewer's rows: each fits the modal's text width.
+    let room = modal_width(100, usize::MAX) - 5;
+    let note: Vec<String> = open_picker(&a)
+        .items
+        .iter()
+        .map(|i| i.label.clone())
+        .filter(|l| l.contains("Anything else") || l.contains("shell command"))
+        .collect();
+    assert!(!note.is_empty(), "no closing note");
+    assert!(note.iter().all(|l| l.chars().count() <= room), "a note row is wider than the modal: {note:?}");
 }

@@ -11,4 +11,4 @@
 
 ## 2. Help fix
 
-- [ ] 2.1 Build the chat's help table unwrapped, one row per command, so the modal cuts a long description with `…`; wrap the closing note to the modal's text width (`src/help.rs`, `src/tui.rs`).
+- [x] 2.1 Build the chat's help table unwrapped, one row per command, so the modal cuts a long description with `…`; wrap the closing note to the modal's text width (`src/help.rs`, `src/tui.rs`).

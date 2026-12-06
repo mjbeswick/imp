@@ -289,6 +289,17 @@ fn shown(name: &str) -> &str {
 /// `/help`, wrapped to `width`, with the keys of the chat or of line mode.
 /// `color` gives bold titles and cells in SGR 36, which the chat swaps for its accent.
 pub fn commands(width: usize, chat: bool, color: bool) -> String {
+    commands_in(width, width, chat, color)
+}
+
+/// The chat's `/help` for its modal: one table row per command, never wrapped, so the modal cuts a long
+/// description with `…` on its row; the closing note wraps to `width`, the modal's text width.
+pub fn chat_commands(width: usize, color: bool) -> String {
+    commands_in(usize::MAX / 2, width, true, color)
+}
+
+/// The command reference with its table laid out for `table_width` and its note wrapped to `note_width`.
+fn commands_in(table_width: usize, note_width: usize, chat: bool, color: bool) -> String {
     let desc = |name: &str| {
         COMMANDS
             .iter()
@@ -306,10 +317,10 @@ pub fn commands(width: usize, chat: bool, color: bool) -> String {
         }
     }
     let mut out = String::new();
-    table(&mut out, &sections, width, color);
+    table(&mut out, &sections, table_width, color);
     out.push('\n');
     let note = "Anything else goes to the model. Prefix a line with `!` to run it as a shell command.";
-    out.push_str(&wrap(note, width).join("\n"));
+    out.push_str(&wrap(note, note_width).join("\n"));
     if chat {
         out.push_str("\nKeys: ? or /keys");
     }
