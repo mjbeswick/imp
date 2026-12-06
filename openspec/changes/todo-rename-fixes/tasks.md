@@ -19,5 +19,5 @@
 
 ## 3. Validation
 
-- [ ] 3.1 Run `cargo test`, `openspec validate --all --strict` and `./scripts/size.sh`; record the size in design.md.
+- [x] 3.1 Run `cargo test`, `openspec validate --all --strict` and `./scripts/size.sh`; record the size in design.md.
 - [x] 3.2 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.

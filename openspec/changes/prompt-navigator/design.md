@@ -42,3 +42,5 @@ Manual check in a real terminal (task 3.3): Ctrl+Up and Ctrl+Down in Terminal.ap
 
 - Navigation per pane, ended on cuts and on any other key; Ctrl+arrows move pickers. Size unchanged within padding (1139440 bytes).
 - `cargo test` is green now that startup-keys-kept fixed the two tty tests. `openspec validate --all --strict` still fails in 4 unrelated open changes, so 3.1 stays open.
+
+- 3.1 done 2026-12-06: `cargo test` green (1148 unit, 7 line-mode, 5 tty); `openspec validate --all --strict` 101/101 after the four other changes were split.
