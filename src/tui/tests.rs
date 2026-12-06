@@ -4599,8 +4599,8 @@ fn a_long_label_gives_way_to_the_right_column() {
     // A list of free-text labels keeps its right column whole; the session list
     // shows only the highlight's directory, tested with the session picker.
     let picker = Picker::new("skills", items, PickKind::Skill);
-    let short = picker_row(&picker, 0, 0, 50, false).remove(0);
-    let long = picker_row(&picker, 1, 1, 50, false).remove(0);
+    let short = picker_row(&picker, 0, 0, 50).remove(0);
+    let long = picker_row(&picker, 1, 1, 50).remove(0);
     assert!(long.contains('…') && long.ends_with("60 msgs"), "{long}");
     assert!(long.chars().count() <= 50, "{long}");
     // Compare columns, not bytes: the long row's `…` is three bytes wide.
@@ -4617,7 +4617,7 @@ fn command_rows_show_aligned_descriptions() {
             .iter()
             .position(|item| item.label == label)
             .unwrap_or_else(|| panic!("no row {label}"));
-        picker_row(&picker, at, at, 70, false).remove(0)
+        picker_row(&picker, at, at, 70).remove(0)
     };
     let compact = row("/compact");
     let help = row("/help");
@@ -4648,7 +4648,7 @@ fn the_highlighted_command_description_is_cut_on_one_line() {
     picker.index = at;
     picker.offset = at;
     // Even with room for a second line, the highlighted row takes one line.
-    let lines = picker_lines(&picker, &picker.matches(), 8, 46, true);
+    let lines = picker_lines(&picker, &picker.matches(), 8, 46);
     let row: Vec<&String> = lines
         .iter()
         .filter(|(_, i, _)| *i == at)
@@ -4672,7 +4672,7 @@ fn a_description_too_long_for_the_row_is_cut_on_one_line() {
         .position(|i| i.label == "/goal")
         .expect("/goal");
     picker.index = at;
-    let row = picker_row(&picker, at, at, 38, true);
+    let row = picker_row(&picker, at, at, 38);
     assert_eq!(row.len(), 1, "{row:?}");
     assert!(row[0].ends_with('…'), "{:?}", row[0]);
     assert!(
@@ -7808,7 +7808,7 @@ fn provider_names_stay_whole_and_the_url_is_what_gets_cut() {
     .collect();
     let picker = Picker::new("provider", items, PickKind::Provider);
     let at = picker.items.iter().position(|i| i.label == "anthropic").unwrap();
-    let row = picker_row(&picker, at, at, 68, false).remove(0);
+    let row = picker_row(&picker, at, at, 68).remove(0);
     // Check the label column itself: the URL also contains "anthropic".
     assert!(row.starts_with("   anthropic "), "the provider name was clipped: {row:?}");
     assert!(row.chars().count() <= 68, "{row:?}");
@@ -8575,7 +8575,7 @@ fn provider_rows_never_run_past_the_picker_width() {
     // 70 is the widest picker inner width (72 columns less its border).
     for width in [60usize, 70, 80, 100] {
         for index in 0..picker.items.len() {
-            for row in picker_row(&picker, 0, index, width, true) {
+            for row in picker_row(&picker, 0, index, width) {
                 let visible = strip(&row).chars().count();
                 assert!(visible <= width, "row is {visible} columns in a {width}-column picker: {row:?}");
             }
@@ -9337,14 +9337,15 @@ fn u_still_switches_to_the_highlighted_provider() {
 }
 
 #[test]
-fn an_unselected_provider_row_wraps_like_the_selected_one() {
+fn a_provider_row_takes_one_line_selected_or_not() {
+    // menu-rows 4.3: no picker row wraps any more.
     let a = app();
     let mut picker = a.value_picker("provider", a.provider_items(), PickKind::Provider);
     let matches = picker.matches();
     let visible = matches.len();
     let at = picker.items.iter().position(|i| i.value == "deepseek").expect("deepseek row");
     let rows = |p: &Picker| {
-        picker_lines(p, &matches, visible, 46, true)
+        picker_lines(p, &matches, visible, 46)
             .iter()
             .filter(|(_, i, _)| *i == at)
             .count()
@@ -9353,8 +9354,8 @@ fn an_unselected_provider_row_wraps_like_the_selected_one() {
     let unselected = rows(&picker);
     picker.index = at;
     let selected = rows(&picker);
-    assert_eq!(selected, 2, "the selected row did not wrap");
-    assert_eq!(unselected, selected, "the unselected row did not wrap like the selected one");
+    assert_eq!(selected, 1, "the selected row wrapped");
+    assert_eq!(unselected, 1, "the unselected row wrapped");
 }
 
 #[test]
@@ -9366,7 +9367,7 @@ fn provider_rows_keep_their_height_as_the_selection_moves() {
     let mut heights = Vec::new();
     for at in 0..visible {
         picker.index = at;
-        heights.push(picker_lines(&picker, &matches, visible, 50, true).len());
+        heights.push(picker_lines(&picker, &matches, visible, 50).len());
     }
     assert!(
         heights.iter().all(|h| *h == heights[0]),
@@ -11265,7 +11266,7 @@ fn every_picker_keeps_a_highlighted_row_on_one_line() {
             PickItem { label: "second".into(), value: "second".into(), desc: "short".into(), actions: Vec::new() },
         ];
         let picker = Picker::new("pick", items, kind);
-        let rows = picker_row(&picker, 0, 0, 50, true);
+        let rows = picker_row(&picker, 0, 0, 50);
         assert_eq!(rows.len(), 1, "{kind:?}: the highlighted row wrapped: {rows:?}");
         assert!(rows[0].trim_end().ends_with('…'), "{kind:?}: the cut description has no …: {rows:?}");
     }
