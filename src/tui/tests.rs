@@ -8671,6 +8671,54 @@ fn an_editor_command_gets_the_target_as_one_argument() {
 }
 
 #[test]
+fn editor_tab_completes_a_nested_path_with_spaces_before_enter_opens_it() {
+    let root = mention_root("editor-completes-file");
+    std::fs::write(root.join("src/my notes.md"), "").unwrap();
+    let mut a = app_at(root);
+    a.cfg.visual = Some("example-editor --reuse".into());
+    let (tx, rx) = channel();
+    type_keys(&mut a, &tx, "/editor src/my n");
+    assert_eq!(open_picker(&a).kind, PickKind::Editor);
+    a.frame(80, 20);
+    let (menu, _, _, _) = a.overlay(80, 20).expect("editor suggestions");
+    assert!(overlay_rows(&menu).iter().any(|row| row.contains("my notes.md")));
+    a.handle_key(Key::Tab, &tx);
+    assert_eq!(a.input, "/editor src/my notes.md");
+    assert!(rx.try_recv().is_err());
+    a.handle_key(Key::Enter, &tx);
+    assert!(matches!(rx.try_recv(), Ok(Cmd::Open(argv)) if argv == ["example-editor", "--reuse", "src/my notes.md"]));
+}
+
+#[test]
+fn editor_opens_directories_and_keeps_target_checks() {
+    let root = mention_root("editor-opens-directories");
+    let mut a = app_at(root.clone());
+    a.cfg.visual = Some("example-editor".into());
+    let (tx, rx) = channel();
+
+    type_keys(&mut a, &tx, "/editor");
+    a.handle_key(Key::Enter, &tx);
+    assert!(matches!(rx.try_recv(), Ok(Cmd::Open(argv)) if argv[1] == root.to_string_lossy()));
+
+    type_keys(&mut a, &tx, "/editor sr");
+    a.handle_key(Key::Enter, &tx);
+    assert!(matches!(rx.try_recv(), Ok(Cmd::Open(argv)) if argv[1] == "src/"));
+    assert_eq!(a.root, root);
+
+    type_keys(&mut a, &tx, "/editor ../");
+    assert!(open_picker(&a).matches().is_empty());
+    a.handle_key(Key::Enter, &tx);
+    assert_eq!(open_picker(&a).kind, PickKind::Confirm);
+    assert!(rx.try_recv().is_err());
+
+    a.handle_key(Key::Esc, &tx);
+    type_keys(&mut a, &tx, "/open");
+    a.handle_key(Key::Enter, &tx);
+    assert!(a.entries.iter().any(|entry| entry.text.contains("unknown command /open")));
+    assert!(rx.try_recv().is_err());
+}
+
+#[test]
 fn the_providers_list_marks_unconfigured_and_disabled_rows() {
     let (mut a, _config) = provider_app();
     a.cfg.set("provider.anthropic.enabled", "false").unwrap();

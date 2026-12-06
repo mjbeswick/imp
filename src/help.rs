@@ -43,7 +43,7 @@ const LINE_KEYS: &[(&str, &str)] = &[("Enter", "send"), ("Ctrl+D", "leave")];
 const GROUPS: &[(&str, &[&str])] = &[
     ("Conversation", &["/new", "/spawn", "/goal", "/compact", "/retry", "/think", "/queue", "/todo", "/copy", "/btw"]),
     ("Model and agent", &["/model", "/provider", "/agent", "/mode", "/effort", "/reload"]),
-    ("Workspace", &["/cwd", "/cd", "/image", "/shell", "/edit", "/open", "/skills", "/skill", "/diff"]),
+    ("Workspace", &["/cwd", "/cd", "/image", "/shell", "/edit", "/editor", "/skills", "/skill", "/diff"]),
     ("Session", &["/sessions", "/change", "/next", "/fork", "/rename", "/background", "/quit"]),
     ("Interface", &["/help", "/keys", "/bind", "/unbind", "/theme", "/verbosity", "/settings"]),
 ];
@@ -86,7 +86,7 @@ pub const COMMANDS: &[(&str, &str, Surface)] = &[
     ("/settings", "change settings in a form", Surface::Chat),
     ("/shell", "open a shell", Surface::Both),
     ("/edit", "edit a file or folder in the terminal editor", Surface::Both),
-    ("/open", "open a file or folder in the GUI editor", Surface::Both),
+    ("/editor", "open a file or folder in the GUI editor", Surface::Both),
     ("/skills", "turn each skill on or off; applies on /reload", Surface::Chat),
     ("/skill", "load a skill's instructions into your next message", Surface::Chat),
     ("/diff", "what imp changed this session; git for git diff", Surface::Both),

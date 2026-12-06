@@ -359,7 +359,7 @@ fn diff_lines(files: &[agent::FileDiff], git: bool) -> Vec<String> {
     out
 }
 
-/// `/edit` runs the terminal editor and waits; `/open` starts the GUI editor
+/// `/edit` runs the terminal editor and waits; `/editor` starts the GUI editor
 /// and does not. A target outside the session, or missing, is an error here.
 fn open_in_editor(cfg: &config::Config, root: &std::path::Path, rest: &str, gui: bool) -> Result<(), String> {
     let target = if rest.is_empty() { root.display().to_string() } else { rest.to_string() };
@@ -370,7 +370,11 @@ fn open_in_editor(cfg: &config::Config, root: &std::path::Path, rest: &str, gui:
     let (program, args) = argv.split_first().ok_or("no editor is set")?;
     let mut command = std::process::Command::new(program);
     command.args(args);
-    let ran = if gui { command.spawn().map(|_| ()) } else { command.status().map(|_| ()) };
+    let ran = if gui {
+        command.current_dir(root).spawn().map(|_| ())
+    } else {
+        command.status().map(|_| ())
+    };
     ran.map_err(|e| format!("{program}: {e}"))
 }
 
@@ -597,9 +601,9 @@ fn repl(session: &mut Session, cli: &mut Cli, sessions_dir: &std::path::Path) ->
                         Err(e) => eprintln!("imp: {e}"),
                     }
                 }
-                other if other == "edit" || other.starts_with("edit ") || other == "open" || other.starts_with("open ") => {
-                    let gui = other == "open" || other.starts_with("open ");
-                    let rest = other.trim_start_matches(if gui { "open" } else { "edit" }).trim();
+                other if other == "edit" || other.starts_with("edit ") || other == "editor" || other.starts_with("editor ") => {
+                    let gui = other == "editor" || other.starts_with("editor ");
+                    let rest = other.trim_start_matches(if gui { "editor" } else { "edit" }).trim();
                     if let Err(e) = open_in_editor(&session.cfg, &session.tools.root, rest, gui) {
                         println!("{}", cli.palette.paint(tui::Role::Error, &e));
                     }

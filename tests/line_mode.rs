@@ -87,6 +87,14 @@ fn new_refuses_a_command_as_its_prompt_and_background_says_it_is_chat_only() {
 }
 
 #[test]
+fn editor_replaces_open_in_line_mode() {
+    let (out, err) = run("/editor missing-editor-test-target\n/open\n/quit\n");
+    assert!(out.contains("missing-editor-test-target does not exist"), "{out}");
+    assert!(out.contains("unknown command /open"), "{out}");
+    assert!(!err.contains("127.0.0.1"), "{err}");
+}
+
+#[test]
 fn every_command_line_help_lists_is_handled() {
     let (help, _) = run("/help\n/quit\n");
     let mut names: Vec<String> = help

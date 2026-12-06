@@ -1163,7 +1163,7 @@ fn utf8_len(b: u8) -> usize {
 pub enum Cmd {
     /// `/edit`: run this argument list in the foreground.
     Edit(Vec<String>),
-    /// `/open`: start this argument list detached, without waiting.
+    /// `/editor`: start this argument list detached, without waiting.
     Open(Vec<String>),
     Prompt(String),
     /// Send this typed message again, dropping what followed it.
@@ -2121,7 +2121,7 @@ pub struct App {
     chord_first: Option<(String, Key, Instant)>,
     /// Keys captured by a bare `/bind`, in display form (`ctrl+x`, `n`), until Enter or Esc.
     capturing: Option<Vec<String>>,
-    /// An `/edit` or `/open` waiting on the user's yes: GUI or not, the argument
+    /// An `/edit` or `/editor` waiting on the user's yes: GUI or not, the argument
     /// list, and a file to create first when the target is missing.
     confirm_open: Option<(bool, Vec<String>, Option<std::path::PathBuf>)>,
     /// The sent message whose actions are open, by its entry index.
@@ -2404,6 +2404,7 @@ enum PickKind {
     Verbosity,
     Dir,
     Image,
+    Editor,
     Command,
     Model,
     Theme,
@@ -2416,7 +2417,7 @@ enum PickKind {
     ProviderModel,
     /// `/skills`: each skill on or off; a choice flips it and saves the config.
     Skill,
-    /// `/edit` or `/open` on a target outside the session, or missing: "No" first.
+    /// `/edit` or `/editor` on a target outside the session, or missing: "No" first.
     Confirm,
     /// The `@` menu: skills, then files and folders under the session root.
     Mention,
@@ -2669,8 +2670,8 @@ fn attach_argv(argv: &[String]) -> Option<i32> {
     attach(|| std::process::Command::new(program).args(args).status())
 }
 
-/// The argument list for `/edit` (terminal) or `/open` (GUI): the configured
-/// editor, else the environment's, else for `/open` the OS opener. The target is
+/// The argument list for `/edit` (terminal) or `/editor` (GUI): the configured
+/// editor, else the environment's, else for `/editor` the OS opener. The target is
 /// one argument; nothing goes through a shell.
 pub(crate) fn editor_argv_for(
     cfg: &crate::config::Config,
@@ -2770,7 +2771,7 @@ fn picker_row_text(picker: &Picker, at: usize, index: usize, inner: usize) -> Ve
     // gutter: a blank where a marker would be, then the `■` on the current
     // entry, then a space. The highlighted row is marked by its select
     // background alone, in every picker.
-    let bare = matches!(picker.kind, PickKind::Command | PickKind::Mention);
+    let bare = matches!(picker.kind, PickKind::Command | PickKind::Mention | PickKind::Editor);
     let accent = if at == picker.index && bare { ">" } else { " " };
     // The provider picker has no current entry, so its rows never get the `■`.
     let square = if picker.kind != PickKind::Provider && item.desc.starts_with("current") { "■" } else { " " };
@@ -3063,7 +3064,8 @@ impl Picker {
     /// heading is kept only when a session under it matches, and grouped lists
     /// keep their day order.
     fn matches(&self) -> Vec<usize> {
-        let needle = self.filter.to_lowercase();
+        let editor = self.kind == PickKind::Editor;
+        let needle = self.match_filter().to_lowercase();
         let mut out: Vec<usize> = Vec::new();
         let mut heading: Option<usize> = None;
         for (i, item) in self.items.iter().enumerate() {
@@ -3080,9 +3082,18 @@ impl Picker {
         let session = self.kind == PickKind::Session;
         out.sort_by_key(|&i| {
             let label = if session { strip_mark(&self.items[i].label) } else { self.items[i].label.as_str() };
-            !label.trim_start_matches('/').to_lowercase().starts_with(&needle)
+            let label = label.trim_start_matches('/').to_lowercase();
+            (editor && label.trim_end_matches('/') != needle, !label.starts_with(&needle))
         });
         out
+    }
+
+    fn match_filter(&self) -> &str {
+        if self.kind == PickKind::Editor {
+            editor_path_parts(&self.filter).1
+        } else {
+            &self.filter
+        }
     }
 
     /// The first row the highlight may rest on: the first one that is not a heading.
@@ -3274,6 +3285,11 @@ enum Listing {
     Dirs,
     Images,
     Paths,
+    Editor,
+}
+
+fn editor_path_parts(path: &str) -> (&str, &str) {
+    path.rfind('/').map_or(("", path), |at| path.split_at(at + 1))
 }
 
 /// The most rows an `@` menu lists for one folder; the filter narrows the rest.
@@ -3314,6 +3330,7 @@ fn browse_items(dir: &std::path::Path, root: &std::path::Path, listing: Listing)
         // Hidden files stay out of the `@` menu; hidden directories are listed above.
         } else if (listing == Listing::Images && is_image_name(&name))
             || (listing == Listing::Paths && !is_image_name(&name) && !name.starts_with('.'))
+            || (listing == Listing::Editor && meta.is_file())
         {
             out.push(PickItem {
                 label: name,
@@ -3324,7 +3341,7 @@ fn browse_items(dir: &std::path::Path, root: &std::path::Path, listing: Listing)
         }
     }
     out.sort_by_cached_key(|item| item.label.to_lowercase());
-    if listing == Listing::Paths {
+    if matches!(listing, Listing::Paths | Listing::Editor) {
         out.truncate(MENTION_LIMIT);
     }
     out
@@ -3820,6 +3837,13 @@ impl App {
         self.dirty = true;
         let flat: String = text.chars().map(|c| if c == '\n' || c == '\t' { ' ' } else { c }).filter(|c| !c.is_control()).collect();
         match &mut self.pending {
+            Some(Pending::Pick(picker)) if picker.kind == PickKind::Editor => {
+                self.input.insert_str(self.cursor, &flat);
+                self.cursor += flat.len();
+                if let Some(Pending::Pick(picker)) = self.pending.take() {
+                    self.sync_editor_picker(picker);
+                }
+            }
             // A picker's letters can act on rows, such as `d` revoking an allow.
             Some(Pending::Confirm { .. } | Pending::ConfirmDelete { .. } | Pending::Pick(_)) => {}
             Some(Pending::Question { mode, typed, .. }) => {
@@ -5373,6 +5397,11 @@ impl App {
             "change" => Some(simple("change", self.change_items(), PickKind::Change)),
             "skill" => Some(simple("skill", self.skill_items(), PickKind::SkillName)),
             "sessions" => Some((self.session_picker(), "/sessions ".into(), rest.to_string())),
+            "editor" => {
+                let mut picker = Picker::new("editor", Vec::new(), PickKind::Editor);
+                picker.root = self.root.canonicalize().unwrap_or_else(|_| self.root.clone());
+                Some((picker, "/editor ".into(), rest.to_string()))
+            }
             "cd" if rest.is_empty() => Some((
                 Picker::browse("cd", PickKind::Dir, &self.root),
                 String::new(),
@@ -5605,12 +5634,43 @@ impl App {
                 if !prefix.is_empty() {
                     picker.prefix = Some(prefix);
                 }
-                self.pending = Some(Pending::Pick(picker));
+                if picker.kind == PickKind::Editor {
+                    self.sync_editor_picker(picker);
+                } else {
+                    self.pending = Some(Pending::Pick(picker));
+                }
                 self.dirty = true;
                 return;
             }
         }
         self.sync_mention();
+    }
+
+    /// Update the path filter without reading the directory again for each letter.
+    fn sync_editor_picker(&mut self, mut picker: Picker) {
+        let Some(path) = self.input.strip_prefix("/editor ") else {
+            self.sync_menu();
+            return;
+        };
+        let (parent, _) = editor_path_parts(path);
+        let dir = picker.root.join(parent);
+        if picker.current != dir {
+            picker.items.clear();
+            if let Some(path) = dir.canonicalize().ok().filter(|path| path.starts_with(&picker.root) && path.is_dir()) {
+                picker.items = browse_items(&path, &picker.root, Listing::Editor);
+                picker.items.insert(0, PickItem {
+                    label: "./".into(),
+                    value: path.display().to_string(),
+                    desc: String::new(),
+                    actions: Vec::new(),
+                });
+            }
+            picker.current = dir;
+        }
+        picker.filter = path.to_string();
+        picker.reset();
+        self.pending = Some(Pending::Pick(picker));
+        self.dirty = true;
     }
 
     /// Open, move, or close the `@` menu from the draft. It is open while the
@@ -7032,9 +7092,9 @@ impl App {
                 self.pending = Some(Pending::Pick(Picker::new("skills", items, PickKind::Skill)));
                 self.dirty = true;
             }
-            other if other == "edit" || other.starts_with("edit ") || other == "open" || other.starts_with("open ") => {
-                let gui = other == "open" || other.starts_with("open ");
-                let rest = other.trim_start_matches(if gui { "open" } else { "edit" }).trim();
+            other if other == "edit" || other.starts_with("edit ") || other == "editor" || other.starts_with("editor ") => {
+                let gui = other == "editor" || other.starts_with("editor ");
+                let rest = other.trim_start_matches(if gui { "editor" } else { "edit" }).trim();
                 // With no target, the session directory is the target.
                 let target = if rest.is_empty() { self.root.display().to_string() } else { rest.to_string() };
                 let checked = if rest.is_empty() { Ok(()) } else { check_target(&self.root, &target) };
@@ -7418,6 +7478,28 @@ impl App {
             }
             Pending::Pick(mut picker) => {
                 match key {
+                    Key::Char(_) | Key::Backspace | Key::Delete | Key::DeleteWord(_) | Key::Word(_)
+                    | Key::Left | Key::Right | Key::Home | Key::End | Key::Ctrl('a' | 'u' | 'k' | 'w' | 'v')
+                        if picker.kind == PickKind::Editor =>
+                    {
+                        self.follow_tail();
+                        edit_line(&mut self.input, &mut self.cursor, &key, &self.clip);
+                        self.sync_editor_picker(picker);
+                        return;
+                    }
+                    Key::Tab | Key::Enter if picker.kind == PickKind::Editor => {
+                        if let Some(choice) = picker.selected() {
+                            let (parent, _) = editor_path_parts(&picker.filter);
+                            let name = if choice.label == "./" && !parent.is_empty() { "" } else { &choice.label };
+                            self.input = format!("/editor {parent}{name}");
+                            self.cursor = self.input.len();
+                        }
+                        if key == Key::Enter {
+                            self.submit(tx, false);
+                        }
+                        self.dirty = true;
+                        return;
+                    }
                     // Typing edits the draft, and the menu follows its `@` text.
                     Key::Char(_) | Key::Backspace | Key::Delete | Key::DeleteWord(_) | Key::Word(_) | Key::Ctrl('a' | 'u' | 'k' | 'w')
                         if picker.kind == PickKind::Mention =>
@@ -7899,7 +7981,7 @@ impl App {
                                 self.dirty = true;
                                 return;
                             }
-                            PickKind::Command | PickKind::Mention => {}
+                            PickKind::Command | PickKind::Mention | PickKind::Editor => {}
                             // An argument row runs its command with the value, and the typed argument clears below.
                             PickKind::Effort => self.run_command(&format!("effort {}", choice.value), tx),
                             PickKind::Change => self.run_command(&format!("change {}", choice.value), tx),
@@ -8877,7 +8959,7 @@ impl App {
             return self.provider_form_overlay(name, fields, *at, self.form_caret, cols, rows);
         }
         let picker = match &self.pending {
-            Some(Pending::Pick(picker)) if matches!(picker.kind, PickKind::Command | PickKind::Mention) => {
+            Some(Pending::Pick(picker)) if matches!(picker.kind, PickKind::Command | PickKind::Mention | PickKind::Editor) => {
                 return self.command_menu(picker, cols, rows);
             }
             Some(Pending::Pick(picker)) => picker,
@@ -9028,7 +9110,7 @@ impl App {
         // The command menu draws its scroll window, so the rows drawn match the
         // rows the selection moves through. A short terminal shows fewer rows and
         // scrolls to keep the highlight visible. The `@` menu keeps its row count.
-        let (window, top) = if picker.kind == PickKind::Command {
+        let (window, top) = if matches!(picker.kind, PickKind::Command | PickKind::Editor) {
             let window = picker.window.max(1).min(room);
             (window, menu_top(picker, window, matches.len()))
         } else {
@@ -9062,7 +9144,7 @@ impl App {
             // highlighted row, where the whole row takes the text colour on the select background.
             let marks = index.map_or_else(Vec::new, |i| {
                 let label = shown_label(picker, &picker.items[i]);
-                match_marks(&plain, &label, &picker.filter)
+                match_marks(&plain, &label, picker.match_filter())
             });
             let text_row = self.paint_matches(&plain, &marks, column, *selected);
             // The highlight covers the whole row, from the left edge to the right.
@@ -10782,7 +10864,11 @@ fn spawn_worker(session: Session, sessions_dir: std::path::PathBuf) -> Worker {
                 Ok(Cmd::Open(argv)) => {
                     let what = argv.last().cloned().unwrap_or_default();
                     let result = match argv.split_first() {
-                        Some((program, args)) => std::process::Command::new(program).args(args).spawn().map(|_| ()),
+                        Some((program, args)) => std::process::Command::new(program)
+                            .args(args)
+                            .current_dir(&worker_session.tools.root)
+                            .spawn()
+                            .map(|_| ()),
                         None => Err(std::io::Error::other("no opener")),
                     };
                     match result {

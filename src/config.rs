@@ -250,7 +250,7 @@ pub struct Config {
     pub bindings: Vec<(String, String)>,
     /// Terminal editor command for `/edit`, e.g. `vim -u NONE`.
     pub editor: Option<String>,
-    /// GUI editor command for `/open`, e.g. `code --wait`.
+    /// GUI editor command for `/editor`, e.g. `code --wait`.
     pub visual: Option<String>,
     /// MCP servers, from `mcp.<name>.<field>` lines, in the order first named.
     pub mcp: Vec<crate::mcp::Server>,
