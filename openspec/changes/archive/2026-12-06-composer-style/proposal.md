@@ -57,3 +57,7 @@ None.
   command picker, and the rule above the input.
 - Specs: `openspec/specs/tui/spec.md`, through a delta in this change.
 - Users see the new composer, status bar and menu. Keyboard behaviour is unchanged.
+
+## Superseded (2026-12-06)
+
+Closed without applying its spec. Later changes replaced its design: `prompt-simple` put a rule above the input and a `build>` prompt on its row, and `menu-no-left` removed the menu edges and scroll track. A pty capture of the installed build matched neither its composer block, its footer row nor its menu. The status-bar part that still matched the code moved to `status-bar-spec`. Archived with `--skip-specs`.
