@@ -2,7 +2,7 @@
 
 ### Requirement: A cut description continues on the highlighted row
 
-The system SHALL keep every command and `@` menu row on one line, SHALL cut a description that does not fit on its row with `…` at the right edge, SHALL NOT wrap a description onto a second line for the highlighted row or any other row, and SHALL keep each item's description in the description column.
+The system SHALL keep every row on one line in the command and `@` menus and in every picker, the provider, model, and session pickers included, SHALL cut a description that does not fit on its row with `…` at the right edge, SHALL NOT wrap a description onto a second line for the highlighted row or any other row, and SHALL keep each item's description in the description column.
 
 #### Scenario: Description continues
 - **WHEN** the command picker highlights `/goal` at 60 columns
@@ -19,3 +19,7 @@ The system SHALL keep every command and `@` menu row on one line, SHALL cut a de
 #### Scenario: Short screen
 - **WHEN** the fixed box has no spare row
 - **THEN** every listed item keeps its row and the highlighted description is cut on its one line
+
+#### Scenario: Provider picker
+- **WHEN** the provider picker highlights a provider whose description is too long for its row
+- **THEN** the description is cut with `…` at the right edge on the same line and does not continue on a second line

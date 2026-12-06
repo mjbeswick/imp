@@ -31,3 +31,7 @@ None.
 - Code: the picker row layout in `src/tui.rs`, and its tests in `src/tui/tests.rs`.
 - Specs: `openspec/specs/picker/spec.md` through a MODIFIED requirement in this change. The header matches the
   requirement that `menu-rows` also modifies; archive `menu-rows` first, then this change.
+
+## Merged (2026-12-06)
+
+Merged into `menu-rows`, which modifies the same requirement for the command and `@` menus. Its requirement text and tasks moved there as section 4; no task here had started. Archived with `--skip-specs`.
