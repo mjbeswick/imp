@@ -2,12 +2,13 @@
 
 ## Why
 
-The autocomplete lists commands with no query line and no sense of how many match. The user wants the layout of fzf: a
-query line with a count, matched letters highlighted, and a marker on the selected row.
+The autocomplete lists commands with no sense of which letters match. The user wants the layout of fzf:
+matched letters highlighted, and a marker on the selected row.
 
 ## What Changes
 
-- A query line at the top shows the typed text after `>`, with the match count `n/m` at its right.
+- No query line: the composer already shows the typed text, so the rows start under the top edge. A query line with
+  an `n/m` count was built first, then removed because it repeated the composer and took a row from short terminals.
 - Each row shows `>` when selected, and the selected row keeps the select background across its width.
 - Matched letters of each row are drawn in the accent colour.
 - The autocomplete keeps no side lines.

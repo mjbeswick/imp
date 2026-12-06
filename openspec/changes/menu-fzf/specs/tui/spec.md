@@ -2,12 +2,12 @@
 
 ### Requirement: The autocomplete is laid out like fzf
 
-The system SHALL draw the slash command and `@` autocomplete as a query line followed by the matching rows: the query line shows the typed text after a `>` and the match count `n/m` at its right; each matching row shows a `>` marker when selected, with the selected row carrying the select background across its width; and the letters of each row that match the query SHALL be drawn in the accent colour.
+The system SHALL draw the slash command and `@` autocomplete as the matching rows alone, with no query line above them, since the composer already shows the typed text; each matching row shows a `>` marker when selected, with the selected row carrying the select background across its width; and the letters of each row that match the query SHALL be drawn in the accent colour.
 
-#### Scenario: Query line and count
+#### Scenario: No query line
 
-- **WHEN** the user types `/he` and four commands match out of twenty-seven
-- **THEN** the top line reads `> he` with `4/27` at its right
+- **WHEN** the user types `/he`
+- **THEN** the row under the top edge is the first matching row, and no row reads `> he` or a match count
 
 #### Scenario: Matched letters
 

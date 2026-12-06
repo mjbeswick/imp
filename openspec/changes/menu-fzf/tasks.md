@@ -17,3 +17,9 @@
 - [x] 3.2 Run `cargo test` and `openspec validate --all --strict`.
 - [x] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
 - [ ] 3.4 Type a query in the autocomplete in a real terminal, and record the result in design.md.
+
+## 4. No query line
+
+- [ ] 4.1 Test: no query line or match count is drawn, and the first result sits directly under the top edge. Confirm it fails before the change.
+- [ ] 4.2 Remove the query line and the count from `command_menu`, and match the edge to the first result row (`src/tui.rs`).
+- [ ] 4.3 Update the top-edge tests that assumed the query row, run `cargo test` and `openspec validate --all --strict`, and reinstall.
