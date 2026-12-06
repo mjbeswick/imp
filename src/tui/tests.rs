@@ -11254,3 +11254,19 @@ fn the_navigated_message_is_marked_and_the_mark_leaves_with_it() {
     a.handle_key(Key::Esc, &tx);
     assert!(!row(&mut a, "older message").starts_with('▌'), "the mark stayed after Esc");
 }
+
+#[test]
+fn every_picker_keeps_a_highlighted_row_on_one_line() {
+    // menu-rows 4.1 (from picker-one-line)
+    let long = "a description that is far too long to fit on the row of this picker at this width";
+    for kind in [PickKind::Provider, PickKind::Model] {
+        let items = vec![
+            PickItem { label: "first".into(), value: "first".into(), desc: long.into(), actions: Vec::new() },
+            PickItem { label: "second".into(), value: "second".into(), desc: "short".into(), actions: Vec::new() },
+        ];
+        let picker = Picker::new("pick", items, kind);
+        let rows = picker_row(&picker, 0, 0, 50, true);
+        assert_eq!(rows.len(), 1, "{kind:?}: the highlighted row wrapped: {rows:?}");
+        assert!(rows[0].trim_end().ends_with('…'), "{kind:?}: the cut description has no …: {rows:?}");
+    }
+}
