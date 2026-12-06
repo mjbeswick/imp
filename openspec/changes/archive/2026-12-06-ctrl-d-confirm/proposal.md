@@ -32,3 +32,7 @@ None.
 - Code: the Ctrl+D arm in `src/tui.rs` (around line 3739), next to the Ctrl+C handler, and its tests in `src/tui/tests.rs`.
 - Tests: `tests/tty.rs` sends one Ctrl+D and waits for exit. It must send the second press. This is the same test that flaked.
 - Specs: `openspec/specs/tui/spec.md` through a delta in this change.
+
+## Superseded (2026-12-06)
+
+Closed without applying its spec. `quit-keys` replaced it: Ctrl+D exits at once from an idle empty composer and asks once only while a turn runs, which is what the code does. Archived with `--skip-specs`.

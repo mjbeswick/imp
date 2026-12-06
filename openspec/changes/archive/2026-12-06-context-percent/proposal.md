@@ -27,3 +27,7 @@ The status line shows the estimated context as a token count, such as `12.3K tok
 - `src/tui.rs` status line rendering.
 - `src/config.rs` new `context_window` key.
 - The window table, in a new module, with a cited source for each entry.
+
+## Superseded (2026-12-06)
+
+Closed without applying its spec. `composer-style` replaced its status-line wording: the code shows `674.6K (67%)` with no `tok`, and always shows the permission mode in the footer. Archived with `--skip-specs`.
