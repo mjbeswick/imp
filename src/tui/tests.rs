@@ -11287,3 +11287,21 @@ fn the_message_actions_use_the_same_bordered_frame() {
     assert!(rows.iter().any(|r| r.contains("Revert")), "the actions are not in the frame");
     assert!(rows.iter().any(|r| r.trim_start().starts_with('╰')), "the actions have no bordered bottom edge");
 }
+
+#[test]
+fn a_long_help_row_is_cut_on_its_row_and_does_not_continue() {
+    // modal-layout-clamp 1.1: at 100 columns the `/btw` row was cut with `…` and its rest also continued below.
+    let (tx, _rx) = channel();
+    let mut a = colour_app();
+    a.cols.store(100, Ordering::Relaxed);
+    a.run_command("help", &tx);
+    a.frame(100, 60);
+    let (out, _, _, _) = a.overlay(100, 60).expect("help overlay");
+    let rows = overlay_rows(&out);
+    let at = rows.iter().position(|r| r.contains("/btw")).expect("no /btw row");
+    assert!(rows[at].contains('…'), "the long /btw description is not cut: {:?}", rows[at]);
+    assert!(!rows[at + 1].contains("conversation"), "the cut description continues on the next row: {:?}", rows[at + 1]);
+    // The closing note is prose, not a table row: it wraps inside the modal and is never cut.
+    let note: Vec<&String> = rows.iter().filter(|r| r.contains("Anything else") || r.contains("shell command")).collect();
+    assert!(!note.is_empty() && note.iter().all(|r| !r.contains('…')), "the note is cut: {note:?}");
+}

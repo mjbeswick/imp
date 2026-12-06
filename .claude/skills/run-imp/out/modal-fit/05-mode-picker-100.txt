@@ -1,0 +1,31 @@
+# /mode picker right after a mode change  (100x30)
+         | 
+         | 
+         | 
+ default |               ╭─ mode ───────────────────────────────────────────────────────────────╮
+ default |               │> type to filter                                                      │
+ default |               ├──────────────────────────────────────────────────────────────────────┤
+ default |               │   normal        unlisted commands ask                                │
+  24324a |               │ ■ auto          current · builds, tests and local git run            │
+ default |               │   strict        every action asks                                    │
+ default |               │   yolo          never asks; deny list holds                          │
+ default |               │   add a rule    a                                                    │
+         |               │                                                                      │
+         |               │                                                                      │
+         |               │                                                                      │
+         |               │                                                                      │
+         |               │                                                                      │
+         |               │                                                                      │
+         |               │                                                                      │
+         |               │                                                                      │
+         |               │                                                                      │
+         |               │                                                                      │
+         |               │                                                                      │
+         |               │                                                                      │
+ default |               ╰─ Enter choose · Esc close ───────────────────────────────────────────╯
+         | 
+         | 
+ default | mode: auto · builds, tests and local git run · unlisted commands ask
+ default | ────────────────────────────────────────────────────────────────────────────────────────────────────
+         | build>
+ default | ~/src/imp                         0 (0%) · deepseek-flash · auto · default · $0.00 · ctrl+p commands

@@ -1,0 +1,31 @@
+# after Shift+Tab: the mode-change line and status row  (100x30)
+         | 
+         | 
+         | 
+         | 
+         | 
+         | 
+         | 
+         | 
+         | 
+         | 
+         | 
+         | 
+         | 
+         | 
+         | 
+         | 
+         | 
+         | 
+         | 
+         | 
+         | 
+         | 
+         | 
+         | 
+         | 
+         | 
+ default | mode: auto · builds, tests and local git run · unlisted commands ask
+ default | ────────────────────────────────────────────────────────────────────────────────────────────────────
+         | build>
+ default | ~/src/imp                         0 (0%) · deepseek-flash · auto · default · $0.00 · ctrl+p commands

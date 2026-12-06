@@ -1,0 +1,31 @@
+# /help modal at 100 columns  (100x30)
+         | 
+         | 
+         | 
+ default |      ╭─ help ────────────────────────────────────────────────────────────────────────── 1/52 ─╮
+ default |      │> type to filter                                                                        │
+ default |      ├────────────────────────────────────────────────────────────────────────────────────────┤
+  24324a |      │   Conversation                                                                         │
+ default |      │     /new              start another live session; /new <prompt> sends the prompt first │
+ default |      │     /spawn            run a prompt in another live session, staying here               │
+ default |      │     /goal             keep working until a goal is met; off to stop                    │
+ default |      │     /compact [focus]  compact the conversation now                                     │
+ default |      │     /retry            send the last message again, dropping its reply                  │
+ default |      │     /think            toggle thinking for the next turn                                │
+ default |      │     /queue            messages waiting to send: add, pop, delete, clear                │
+ default |      │     /todo             to-do items for this session: add, done, rm, clear               │
+ default |      │     /copy             copy the last reply; code for its last block                     │
+ default |      │     /btw              ask a side question; the answer shows in a modal and is not kept…│
+ default |      │                       conversation                                                     │
+         |      │                                                                                        │
+ default |      │   Model and agent                                                                      │
+ default |      │     /model            set or pick the session model; f marks a favourite               │
+ default |      │     /provider         providers: space on/off, u use, e edit, d delete, n new          │
+ default |      │     /agent            switch agent profile                                             │
+ default |      ╰─ Enter choose · Esc close ─────────────────────────────────────────────────────────────╯
+         | 
+         | 
+         | 
+ default | ────────────────────────────────────────────────────────────────────────────────────────────────────
+         | build>
+ default | ~/src/imp                       0 (0%) · deepseek-flash · normal · default · $0.00 · ctrl+p commands
