@@ -37,3 +37,8 @@ Manual check in a real terminal (task 3.3): Ctrl+Up and Ctrl+Down in Terminal.ap
   (`tui_pushes_and_pops_the_keyboard_protocol`, `tui_restores_the_terminal_on_exit`). They fail the same way on the
   base commit, so they predate this change.
 - Manual terminal check (task 3.4) not yet done.
+
+## Review fixes (2026-12-06)
+
+- Navigation per pane, ended on cuts and on any other key; Ctrl+arrows move pickers. Size unchanged within padding (1139440 bytes).
+- `cargo test` is green now that startup-keys-kept fixed the two tty tests. `openspec validate --all --strict` still fails in 4 unrelated open changes, so 3.1 stays open.

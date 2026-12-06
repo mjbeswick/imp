@@ -7,3 +7,9 @@
 ## Size
 
 Expected under 300 bytes.
+
+## Measured (2026-12-06)
+
+- Size: 1139440 bytes after todo-rename-fixes and startup-keys-kept. The release builds before and after measured 1139440 / 1139456 / 1139440, within linker padding.
+- `cargo test`: 1148 unit, 7 line-mode and 5 tty tests pass. The two tty tests that failed before startup-keys-kept now pass.
+- `openspec validate --all --strict`: this change is valid; 4 other open changes fail (composer-style, context-percent, ctrl-d-confirm, quit-keys) because their deltas no longer match the main tui spec. Task 3.1 stays open until they are fixed.
