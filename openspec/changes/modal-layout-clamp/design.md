@@ -34,3 +34,7 @@ Small. Measured at archive.
 - The help rows in the harness wrap with an aligned second line, which is the
   designed behaviour; the pty capture shows a cut `…` plus a continuation, which
   is a different output. Settle which is correct before changing either.
+
+## Help fix (2026-12-06)
+
+The help text was wrapped to the terminal width less two (98 at 100 columns), but the modal is at most 90% of the screen, so the viewer cut each long row with `…` while its wrapped rest still showed below. `/help` in the chat now builds its table unwrapped (`help::chat_commands`) and wraps only the closing note, to the modal text width. Re-captured `03-help-100.txt` after the fix. Size 1139424 bytes, unchanged.
