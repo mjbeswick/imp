@@ -11233,3 +11233,24 @@ fn keys_typed_during_the_background_query_are_kept() {
     assert!(reply.is_empty(), "a key was taken for an answer");
     assert_eq!(rest, b"\x04".to_vec(), "a key with no answer was dropped");
 }
+
+#[test]
+fn the_navigated_message_is_marked_and_the_mark_leaves_with_it() {
+    // prompt-navigator 5.1
+    let (tx, _rx) = channel();
+    let mut a = app();
+    a.push(Role::User, "older message");
+    a.push(Role::Assistant, "reply");
+    a.push(Role::User, "newer message");
+    let row = |a: &mut App, text: &str| {
+        let frame = strip(&a.frame(80, 30));
+        frame.split("\r\n").find(|r| r.contains(text)).unwrap_or_default().to_string()
+    };
+    assert!(!row(&mut a, "older message").starts_with('▌'), "marked before navigating");
+    a.handle_key(Key::CtrlUp, &tx);
+    a.handle_key(Key::CtrlUp, &tx);
+    assert!(row(&mut a, "older message").starts_with('▌'), "the navigated message is not marked: {:?}", row(&mut a, "older message"));
+    assert!(!row(&mut a, "newer message").starts_with('▌'), "another message is marked");
+    a.handle_key(Key::Esc, &tx);
+    assert!(!row(&mut a, "older message").starts_with('▌'), "the mark stayed after Esc");
+}
