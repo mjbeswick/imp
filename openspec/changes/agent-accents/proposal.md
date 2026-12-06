@@ -44,3 +44,7 @@ None.
 - The composer requirement this change modifies, "The composer is a filled block with an accent bar", is
   added by the unarchived `composer-style` change. Archive `composer-style` first, or the MODIFIED header is
   not found in the main spec.
+
+## Narrowed (2026-12-06)
+
+Dropped "The composer is a filled block with an accent bar" (no such requirement remains; prompt-simple removed the block) and "The composer ends in a half row". Agent colours now apply to the prompt label and the rule above the input, as the code does. Found in the open-change audit against a pty capture of the installed build.

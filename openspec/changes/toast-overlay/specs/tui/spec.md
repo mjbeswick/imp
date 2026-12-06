@@ -1,13 +1,13 @@
 ## ADDED Requirements
 
-### Requirement: Toasts draw as a top-right overlay with a variant colour
+### Requirement: Toasts draw as a top-right overlay
 
-The system SHALL draw each toast as an overlay at the top right of the screen, SHALL colour its left border by its variant (`info`, `success`, `warning`, or `error`), and SHALL limit its width to 60 columns or the screen width less six, whichever is smaller.
+The system SHALL draw each toast as an overlay at the top right of the screen, in its variant's colour (`info`, `success`, `warning`, or `error`), and SHALL limit its width to 60 columns or the screen width less six, whichever is smaller.
 
 #### Scenario: Success toast
 
 - **WHEN** a success toast is shown
-- **THEN** it appears at the top right with a left border in the success colour
+- **THEN** it appears at the top right in the success colour
 
 #### Scenario: Narrow screen
 

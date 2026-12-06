@@ -31,3 +31,7 @@ None.
 
 - Code: the command menu drawing in `src/tui.rs` (around `PICK_ROWS`, `picker_lines`, and the command menu call), and its tests in `src/tui/tests.rs`.
 - Specs: `openspec/specs/tui/spec.md` through an ADDED requirement in this change.
+
+## Narrowed (2026-12-06)
+
+Dropped "keep the scroll track on the rail": menu-no-left removed the track. Found in the open-change audit against a pty capture of the installed build.

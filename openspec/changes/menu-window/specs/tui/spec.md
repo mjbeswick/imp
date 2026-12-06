@@ -2,12 +2,12 @@
 
 ### Requirement: The command menu draws its whole scroll window
 
-The system SHALL draw the command menu with as many item rows as its scroll window holds for the current terminal height, SHALL make every selectable row visible when the selection moves through the window, and SHALL keep the scroll track on the rail.
+The system SHALL draw the command menu with as many item rows as its scroll window holds for the current terminal height, and SHALL make every selectable row visible when the selection moves through the window.
 
 #### Scenario: Selection past eight rows
 
 - **WHEN** the terminal is 24 rows and the user moves the selection to the twelfth command
-- **THEN** the menu shows that command highlighted, with the scroll track on the rail
+- **THEN** the menu shows that command highlighted
 
 #### Scenario: Short terminal
 

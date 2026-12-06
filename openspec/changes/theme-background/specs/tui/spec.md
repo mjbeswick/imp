@@ -2,17 +2,17 @@
 
 ### Requirement: The panel follows the theme
 
-The system SHALL fill the composer box, the menus, and the status area with a panel colour taken from the active theme, SHALL make the panel a slightly lighter shade of the theme's background for dark themes and a slightly darker shade for light themes, and SHALL NOT use one fixed colour in every theme.
+The system SHALL fill the menus and the user-message boxes with a panel colour taken from the active theme, SHALL make the panel a slightly lighter shade of the theme's background for dark themes and a slightly darker shade for light themes, and SHALL NOT use one fixed colour in every theme.
 
 #### Scenario: Light theme panel
 
 - **WHEN** the `default-light` theme is active
-- **THEN** the composer box is filled with a shade darker than white, not with the dark grey
+- **THEN** the command menu is filled with a shade darker than white, not with the dark grey
 
 #### Scenario: Dark theme panel
 
 - **WHEN** the `default` theme is active
-- **THEN** the composer box is filled with the theme's panel colour, a shade of its own dark background
+- **THEN** the command menu is filled with the theme's panel colour, a shade of its own dark background
 
 ### Requirement: Text reads in every theme
 

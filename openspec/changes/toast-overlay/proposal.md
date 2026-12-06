@@ -38,3 +38,7 @@ None.
   drawing next to the other overlays.
 - Tests: the toast tests in `src/tui/tests.rs`.
 - Cost: the timer uses the existing event loop. No extra redraws while idle, so idle CPU does not rise.
+
+## Narrowed (2026-12-06)
+
+The toast takes its variant colour without the left border; toast-frame draws the bordered frame. Found in the open-change audit against a pty capture of the installed build.

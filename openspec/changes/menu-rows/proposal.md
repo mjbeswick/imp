@@ -35,3 +35,7 @@ None.
 - Code: the command and `@` menu drawing in `src/tui.rs`, and their tests in `src/tui/tests.rs`.
 - Specs: `openspec/specs/picker/spec.md` through a MODIFIED block, and `openspec/specs/tui/spec.md` through ADDED
   requirements, both in this change.
+
+## Narrowed (2026-12-06)
+
+Dropped the rail, gutter and scroll-track requirements: menu-no-left removed the rail and the track. One-line rows cut with `…` stay. Found in the open-change audit against a pty capture of the installed build.

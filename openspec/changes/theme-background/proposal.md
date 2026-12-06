@@ -33,3 +33,7 @@ None.
 
 - Code: the theme table in `src/theme.rs` and the panel fill in `src/tui.rs`.
 - Tests: the theme contrast tests in `src/theme.rs`, extended to the panel and the text slots.
+
+## Narrowed (2026-12-06)
+
+The panel fills the menus and the user-message boxes; the composer box it named is gone. Found in the open-change audit against a pty capture of the installed build.

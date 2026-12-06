@@ -36,3 +36,7 @@ None.
 - Code: the Ctrl+D guard in `src/tui.rs` (around line 3739), the picker key routing, and the row-action table.
 - Tests: `ctrl_d_keeps_a_draft` and the picker delete tests in `src/tui/tests.rs`.
 - Specs: `openspec/specs/tui/spec.md` now, and `openspec/specs/picker/spec.md` after `modal-shortcuts` is archived.
+
+## Narrowed (2026-12-06)
+
+Dropped the tui delta that removed and re-added the keyboard requirement: quit-keys owns the quit rules. The picker Ctrl-key actions and the footer stay, with Ctrl+D exiting from a picker. Found in the open-change audit against a pty capture of the installed build.
