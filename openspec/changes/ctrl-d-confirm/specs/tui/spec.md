@@ -1,8 +1,18 @@
+## ADDED Requirements
+
+### Requirement: Quit keys
+
+The system SHALL use Ctrl+C to decline, close, clear, or stop before it quits, and Ctrl+D to ask once and then exit from an empty draft on a second press within two seconds.
+
+#### Scenario: Ctrl+D twice
+- **WHEN** the draft is empty and the user presses Ctrl+D twice within two seconds
+- **THEN** the first press asks and the second exits
+
 ## MODIFIED Requirements
 
 ### Requirement: The interface is keyboard first
 
-The system SHALL provide Enter to send, or mid-turn to steer or queue, Ctrl+Q to switch that, Shift+Enter, Alt+Enter, or Ctrl+J for a newline, Esc to cancel a turn, Ctrl+R to retry, Ctrl+T to toggle thinking, Ctrl+E to expand tool rows, Ctrl+L to clear the view, PgUp/PgDn to scroll, Ctrl+C to decline, close, clear, or stop before it quits, and Ctrl+D to ask once and then exit from an empty draft on a second press within two seconds, SHALL decode those keys from control bytes or `CSI` sequences, and SHALL NOT type escape parameters as text.
+The system SHALL provide Enter to send, or mid-turn to steer or queue, Ctrl+Q to switch that, Shift+Enter, Alt+Enter, or Ctrl+J for a newline, Esc to cancel a turn, Ctrl+R to retry, Ctrl+T to toggle thinking, Ctrl+E to expand tool rows, Ctrl+L to clear the view, PgUp/PgDn to scroll, and Ctrl+C and Ctrl+D as the quit keys require, SHALL decode those keys from control bytes or `CSI` sequences, and SHALL NOT type escape parameters as text.
 
 #### Scenario: Send a message
 - **WHEN** the user types text and presses Enter

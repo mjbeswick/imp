@@ -1,8 +1,18 @@
+## ADDED Requirements
+
+### Requirement: Quit keys
+
+The system SHALL use Ctrl+C to decline, close, clear, or stop a turn, and never to quit. Ctrl+D SHALL be the only quit key: it SHALL exit at once from an empty draft when nothing runs, and while a turn runs it SHALL ask once and exit on a second press within two seconds.
+
+#### Scenario: Only Ctrl+D quits
+- **WHEN** nothing runs, the draft is empty, and the user presses Ctrl+C and then Ctrl+D
+- **THEN** Ctrl+C leaves imp open and Ctrl+D exits
+
 ## MODIFIED Requirements
 
 ### Requirement: The interface is keyboard first
 
-The system SHALL provide Enter to send, or mid-turn to steer or queue, Ctrl+Q to switch that, Shift+Enter, Alt+Enter, or Ctrl+J for a newline, Esc to cancel a turn, Ctrl+R to retry, Ctrl+T to toggle thinking, Ctrl+E to expand tool rows, Ctrl+L to clear the view, PgUp/PgDn to scroll, Ctrl+C to decline, close, clear, or stop a turn, where Ctrl+C never quits, and Ctrl+D as the only quit key: it exits at once from an empty draft when nothing runs, and while a turn runs it asks once and exits on a second press within two seconds, SHALL decode those keys from control bytes or `CSI` sequences, and SHALL NOT type escape parameters as text.
+The system SHALL provide Enter to send, or mid-turn to steer or queue, Ctrl+Q to switch that, Shift+Enter, Alt+Enter, or Ctrl+J for a newline, Esc to cancel a turn, Ctrl+R to retry, Ctrl+T to toggle thinking, Ctrl+E to expand tool rows, Ctrl+L to clear the view, PgUp/PgDn to scroll, and Ctrl+C and Ctrl+D as the quit keys require, SHALL decode those keys from control bytes or `CSI` sequences, and SHALL NOT type escape parameters as text.
 
 #### Scenario: Send a message
 - **WHEN** the user types text and presses Enter

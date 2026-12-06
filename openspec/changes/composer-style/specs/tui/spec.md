@@ -1,5 +1,29 @@
 ## ADDED Requirements
 
+### Requirement: The command menu is drawn as an open box
+
+The system SHALL draw the command menu with no title row and no footer, with a `│` in the border colour at the left and right edge of each row and no top or bottom edge, SHALL draw the scroll thumb over the left edge only, SHALL draw the menu directly above the composer block with no blank row, and SHALL draw the highlighted row on the select background with a thin accent bar at its left edge.
+
+#### Scenario: Highlighted row
+- **WHEN** the command menu is open
+- **THEN** the highlighted row is on the select background with an accent bar at its left edge, and no title or footer row is drawn
+
+### Requirement: Status figures are abbreviated
+
+The system SHALL abbreviate 1,000 as K and 1,000,000 as M with one decimal, SHALL render cost with three decimals below $0.10 and two above, and SHALL NOT show the cache hit share.
+
+#### Scenario: Figures in a frame
+- **WHEN** any frame shows the context 12,345 tokens and a cost of 0.0531
+- **THEN** the status bar shows `12.3K` and `$0.053`, and no cache percentage
+
+### Requirement: The footer names the model and mode
+
+The system SHALL show the model name, the served model when it differs, the provider, the permission mode, and the reasoning effort in the footer row under the input, and SHALL show the permission mode even when it is `normal`.
+
+#### Scenario: Footer in normal mode
+- **WHEN** the permission mode is `normal` and the composer is drawn
+- **THEN** the footer row names the model, the provider, `normal`, and the reasoning effort
+
 ### Requirement: The composer is a filled block with an accent bar
 
 The system SHALL draw the composer as one block with the panel background and a left accent bar in the accent colour that spans every row of the block, SHALL leave one blank row above and one below the input inside the block, and SHALL draw no prompt glyph before the input.
@@ -108,7 +132,7 @@ The system SHALL render a scrolling transcript, the composer block with its foot
 
 ### Requirement: The status line reports tokens and cost
 
-The system SHALL draw the status bar as one row at the bottom with the session directory at the left, the goal state next when a goal is set, the estimated context tokens with their share of the context window in the form `674.6K (67%)`, the cost of this process's messages, and the hint `ctrl+p commands` at the right, SHALL show no `/ for commands` hint in the status bar, SHALL show the model name, the served model when it differs, the provider, the permission mode, and the reasoning effort in the footer row under the input, SHALL refresh both figures after every request, SHALL abbreviate 1,000 as K and 1,000,000 as M with one decimal, SHALL render cost with three decimals below $0.10 and two above, SHALL NOT show the cache hit share, SHALL show the permission mode even when it is `normal`, and SHALL omit a figure it cannot compute.
+The system SHALL draw the status bar as one row at the bottom with the session directory at the left, the goal state next when a goal is set, the estimated context tokens with their share of the context window in the form `674.6K (67%)`, the cost of this process's messages, and the hint `ctrl+p commands` at the right, SHALL show no `/ for commands` hint in the status bar, SHALL refresh both figures after every request, and SHALL omit a figure it cannot compute.
 
 #### Scenario: Status bar layout
 - **WHEN** a goal is paused, the context is 674,600 tokens in a 1,000,000-token window, and the cost is $3.04
@@ -156,7 +180,7 @@ The system SHALL draw the status bar as one row at the bottom with the session d
 
 ### Requirement: Slash commands autocomplete
 
-The system SHALL open the command menu above the composer when the input begins with `/`, SHALL show commands filtered by the word before the first space, SHALL rank prefix matches before substring matches, SHALL show no title row and no footer in the menu, SHALL draw a box line `│` in the border colour at the left and right edge of each menu row, forming a box with no top or bottom edge, SHALL draw the scroll indicator over the left box line on the rows of the scroll thumb when the list scrolls, and SHALL draw nothing over the right box line, SHALL draw the menu directly above the composer block with no blank row between them, SHALL draw the highlighted row on the select background with a thin accent bar at its left edge and its name and description in the primary text colour, SHALL accept the highlighted command with Tab or Enter, SHALL open the value picker after a command word and space when that command has values, SHALL seed its filter with the text after the space, and SHALL keep it closed for free-text arguments.
+The system SHALL open the command menu above the composer when the input begins with `/`, SHALL show commands filtered by the word before the first space, SHALL rank prefix matches before substring matches, SHALL accept the highlighted command with Tab or Enter, SHALL open the value picker after a command word and space when that command has values, SHALL seed its filter with the text after the space, and SHALL keep it closed for free-text arguments.
 
 #### Scenario: Box lines and gap
 - **WHEN** the command menu is open above the composer

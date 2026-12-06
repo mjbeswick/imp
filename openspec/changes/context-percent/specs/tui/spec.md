@@ -1,8 +1,18 @@
+## ADDED Requirements
+
+### Requirement: Status figures are abbreviated
+
+The system SHALL abbreviate 1,000 as K and 1,000,000 as M with one decimal, SHALL render cost with three decimals below $0.10 and two above, and SHALL NOT show the cache hit share.
+
+#### Scenario: Figures in a frame
+- **WHEN** any frame shows the context 12,345 tokens and a cost of 0.0531
+- **THEN** the status bar shows `12.3K` and `$0.053`, and no cache percentage
+
 ## MODIFIED Requirements
 
 ### Requirement: The status line reports tokens and cost
 
-The system SHALL show the model name, the served model when it differs, the estimated context tokens, and the cost of this process's messages, SHALL show the share of the context window in use as a whole percent after the context tokens when the window size is known, SHALL cap that percent at 100, SHALL refresh the figures after every request, SHALL abbreviate 1,000 as K and 1,000,000 as M with one decimal, SHALL render cost with three decimals below $0.10 and two above, SHALL NOT show the cache hit share, SHALL show the permission mode only when it is not `normal`, and SHALL omit a figure it cannot compute.
+The system SHALL show the model name, the served model when it differs, the estimated context tokens, and the cost of this process's messages, SHALL show the share of the context window in use as a whole percent after the context tokens when the window size is known, SHALL cap that percent at 100, SHALL refresh the figures after every request, SHALL show the permission mode only when it is not `normal`, and SHALL omit a figure it cannot compute.
 
 #### Scenario: Abbreviated tokens
 - **WHEN** the estimated context is 3,400 tokens
