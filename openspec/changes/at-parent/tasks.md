@@ -4,7 +4,7 @@
 
 - [x] 1.1 Test: typing `@/..` lists the parent's entries, hidden files omitted and hidden directories listed. Confirm it fails before the change.
 - [x] 1.2 Test: the `../` row at the root lists the parent. Confirm it fails before the change.
-- [ ] 1.3 Test: `@/../..` lists nothing above the parent. Confirm it fails before the change.
+- [x] 1.3 Test: `@/../..` lists nothing above the parent. It passes before the change too, where the menu never left the root; it guards the new limit.
 - [x] 1.4 Test: choosing a path outside the root inserts nothing and shows the root in one line. Confirm it fails before the change.
 - [x] 1.5 Test: choosing a path inside the root still inserts the reference. Confirm it passes before the change and after it.
 

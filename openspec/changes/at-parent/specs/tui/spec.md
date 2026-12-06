@@ -17,7 +17,7 @@ The system SHALL list the parent of the session root in the `@` menu when the us
 #### Scenario: Nothing above the parent
 
 - **WHEN** the user types `@/../..` in a session rooted at `/home/m/shop/src`
-- **THEN** no entries above `/home/m` are listed
+- **THEN** no entries of `/home/m` or above are listed
 
 #### Scenario: Choosing a path outside the root
 

@@ -33,3 +33,7 @@
 
 A few lines in the menu's listing and insert path. The size change is measured with `./scripts/size.sh` after
 implementation. No fixed figure is claimed.
+
+## Task 1.3 (2026-12-06)
+
+`at_slash_dot_dot_slash_dot_dot_lists_nothing_above_the_parent` passes now, and passes on `300d2c55-` too: before this change the menu never left the root. It guards the one-level limit. The scenario now says no entries of `/home/m` or above, matching "one level above".
