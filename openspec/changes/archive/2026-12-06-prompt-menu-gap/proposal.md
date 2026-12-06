@@ -36,3 +36,7 @@ None.
 
 - Code: `prompt_box` and the box drawing in `src/tui/boxes.rs`, where the top edge is drawn, and the menu state that
   tells the prompt box the menu is open. Tests in `src/tui/tests.rs`.
+
+## Superseded (2026-12-06)
+
+Closed without applying its spec. Its centre line was replaced by `prompt-divider`, and that by the rule of `prompt-simple`. Found in the open-change audit against a pty capture of the installed build. Archived with `--skip-specs`.

@@ -37,3 +37,7 @@ None.
   in the fill colour.
 - Tests: the composer row tests in `src/tui/tests.rs`.
 - Specs: `openspec/specs/tui/spec.md` through a delta in this change.
+
+## Superseded (2026-12-06)
+
+Closed without applying its spec. `prompt-simple` removed the composer box, so there is no box to close with a strip. Found in the open-change audit against a pty capture of the installed build. Archived with `--skip-specs`.

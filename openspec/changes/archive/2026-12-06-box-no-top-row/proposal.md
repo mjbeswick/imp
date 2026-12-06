@@ -33,3 +33,7 @@ None.
 - `src/tui/tests.rs`: the composer tests that counted the blank row above the input are updated, and new tests
   pin the row order.
 - No change to the footer, the bottom edge, the picker, the command menu, or the status row.
+
+## Superseded (2026-12-06)
+
+Closed without applying its spec. `prompt-simple` removed the prompt box: the input sits under a rule with a `build>` label. Found in the open-change audit against a pty capture of the installed build. Archived with `--skip-specs`.

@@ -37,3 +37,7 @@ None.
 - The status row below the box.
 - Installing the release binary into `~/.local/bin`. This change builds the release binary only.
 - The `composer-style` change, which is not touched.
+
+## Superseded (2026-12-06)
+
+Closed without applying its spec. `prompt-simple` removed the prompt box and its footer. Found in the open-change audit against a pty capture of the installed build. Archived with `--skip-specs`.

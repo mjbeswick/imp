@@ -43,3 +43,7 @@ None.
 - Code: `src/tui/boxes.rs` (the `EDGE` constant and the comments that name the glyph) and the tests in
   `src/tui/tests.rs` that assert `🮄`.
 - Cost: none in rows or columns. Each edge is still one row, one cell per column.
+
+## Superseded (2026-12-06)
+
+Closed without applying its spec. Its `▀` top edge was replaced by `box-top-terminal`, which draws `▄` on the terminal background, as the user-message box shows. Found in the open-change audit against a pty capture of the installed build. Archived with `--skip-specs`.

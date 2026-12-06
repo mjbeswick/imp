@@ -22,3 +22,7 @@ adds a hidden state: the same Enter does different things.
 Ctrl+S is one chord, easy on the Hackberry's keyboard. imp's raw mode clears
 `IXON` on macOS and Linux, so the terminal does not swallow it as XOFF. Ctrl+Q
 is freed. No cost.
+
+## Superseded (2026-12-06)
+
+Closed without applying its spec. The keyboard requirement now has Ctrl+Q switching steer and queue, not Ctrl+S, and the prompt reads `build>`, not `»`. Found in the open-change audit against a pty capture of the installed build. Archived with `--skip-specs`.

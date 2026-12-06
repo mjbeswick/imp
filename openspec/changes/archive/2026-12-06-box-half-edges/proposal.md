@@ -44,3 +44,7 @@ None.
 - Code: `src/tui/boxes.rs` (new), `prompt_box`, `half_row`, and the composer rows in `src/tui.rs`, and their
   tests in `src/tui/tests.rs`.
 - Cost: the box is two rows taller than the input alone, one row on each edge. The glyph is one cell wide.
+
+## Superseded (2026-12-06)
+
+Closed without applying its spec. Its `🮄` edges were replaced by the `▄`/`▀` edges of `box-top-terminal` and the user-message box. Found in the open-change audit against a pty capture of the installed build. Archived with `--skip-specs`.

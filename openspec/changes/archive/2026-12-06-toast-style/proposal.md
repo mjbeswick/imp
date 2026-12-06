@@ -28,3 +28,7 @@ None.
 ## Impact
 
 - Code: the toast drawing in `src/tui.rs` (the toast overlay drawing near `TOAST` and `expire_toast`), and the toast tests.
+
+## Superseded (2026-12-06)
+
+Closed without applying its spec. Its filled, borderless toast was replaced by `toast-frame`, a three-row bordered frame in the code. Found in the open-change audit against a pty capture of the installed build. Archived with `--skip-specs`.

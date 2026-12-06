@@ -25,3 +25,7 @@ None.
 
 - Code: the divider row in the prompt box drawing in `src/tui.rs`, and its tests.
 - Order: after `toast-style` applies, since both touch the same drawing code.
+
+## Superseded (2026-12-06)
+
+Closed without applying its spec. It drew a divider in the prompt box top row; `prompt-simple` replaced the box with a rule above the input that is always drawn. Found in the open-change audit against a pty capture of the installed build. Archived with `--skip-specs`.
