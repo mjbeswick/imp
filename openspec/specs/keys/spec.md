@@ -55,8 +55,7 @@ config as `bind.<chord>` lines.
 
 ### Requirement: Command lists show bindings
 
-The system SHALL show each command's bound key or chord beside the command in the slash command list and in
-the command palette, SHALL leave the description of a command with no binding unchanged, and SHALL update the
+The system SHALL show each command's bound key or chord beside the command in the slash command list, SHALL leave the description of a command with no binding unchanged, and SHALL update the
 shown key when a binding is added, removed or reset.
 
 #### Scenario: Bound command in the slash list
@@ -64,8 +63,8 @@ shown key when a binding is added, removed or reset.
 - **THEN** the `/model` row shows `ctrl+x n` beside its description
 
 #### Scenario: Bound command in the palette
-- **WHEN** the user has bound `ctrl+p` to `/skills` and opens the command palette with Ctrl+P
-- **THEN** the `/skills` row shows `ctrl+p` beside its description
+- **WHEN** the user has bound `ctrl+p` to `/skills` and types `/`
+- **THEN** the `/skills` row shows `ctrl+p` beside its description, and Ctrl+P runs `/skills`
 
 #### Scenario: Unbound command
 - **WHEN** a command has no binding

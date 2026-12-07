@@ -279,7 +279,7 @@ The system SHALL render a frame only when a key was handled, an event arrived fr
 
 ### Requirement: The interface is one chat column
 
-The system SHALL render a scrolling transcript, an input area of one or more rows, and one dim status line at the bottom, SHALL draw a rule above the input only when it carries a label or a warning tint and SHALL draw none otherwise, SHALL NOT use panes, tabs, or widgets, SHALL allow exactly one centred bordered overlay for the picker and no other border, and SHALL tell the model the terminal width, and the height when known, before a turn whenever either has changed since the previous turn.
+The system SHALL render a scrolling transcript, an input area of one or more rows, and one dim status line at the bottom, SHALL draw a rule above the input only when it carries a label or a warning tint and SHALL draw none otherwise, SHALL NOT use panes, tabs, or widgets, SHALL draw an open picker as rows above the input with no border, and SHALL tell the model the terminal width, and the height when known, before a turn whenever either has changed since the previous turn.
 
 #### Scenario: Quiet layout
 - **WHEN** the session is idle and the transcript is empty
@@ -319,11 +319,11 @@ The system SHALL render a scrolling transcript, an input area of one or more row
 
 #### Scenario: One overlay
 - **WHEN** the picker is open
-- **THEN** it is the only bordered element and the chat column resumes unchanged when it closes
+- **THEN** it is drawn above the input with no border, and the chat column resumes unchanged when it closes
 
 ### Requirement: The status line reports tokens and cost
 
-The system SHALL end the status bar with the estimated context tokens, with their whole-percent share of the context window, capped at 100, when the window is known, then the model name, the served model when it differs, the permission mode, even when `normal`, the reasoning effort or `default`, the cost of this process's messages, and `ctrl+p commands`. It SHALL refresh the figures after every request, SHALL NOT show the cache hit share, and SHALL omit a figure it cannot compute.
+The system SHALL end the status bar with the estimated context tokens, with their whole-percent share of the context window, capped at 100, when the window is known, then the model name, the served model when it differs, the permission mode, even when `normal`, the reasoning effort or `default`, and the cost of this process's messages. It SHALL refresh the figures after every request, SHALL NOT show the cache hit share, and SHALL omit a figure it cannot compute.
 
 #### Scenario: Abbreviated tokens
 - **WHEN** the estimated context is 3,400 tokens in a 128,000-token window
@@ -367,7 +367,7 @@ The system SHALL end the status bar with the estimated context tokens, with thei
 
 #### Scenario: Idle bar
 - **WHEN** a new session is idle in `~/src/imp` with model `deepseek-flash`, mode `normal` and no effort set
-- **THEN** the status bar reads `~/src/imp` at the left and `0 (0%) · deepseek-flash · normal · default · $0.00 · ctrl+p commands` at the right
+- **THEN** the status bar reads `~/src/imp` at the left and `0 (0%) · deepseek-flash · normal · default · $0.00` at the right
 
 ### Requirement: The app prints its session id on exit
 
@@ -571,7 +571,7 @@ The system SHALL print help in named sections, SHALL show defaults as `(default:
 
 ### Requirement: Slash commands autocomplete
 
-The system SHALL open the picker overlay when the input begins with `/`, SHALL show commands filtered by the word before the first space, SHALL rank prefix matches before substring matches, SHALL show a title and a footer naming Enter and Esc, SHALL accept the highlighted command with Tab or Enter, SHALL open the value picker after a command word and space when that command has values, SHALL seed its filter with the text after the space, and SHALL keep it closed for free-text arguments.
+The system SHALL open the picker above the prompt when the input begins with `/`, SHALL show commands filtered by the word before the first space, SHALL rank prefix matches before substring matches, SHALL name Enter and Esc in the status line, SHALL accept the highlighted command with Tab or Enter, SHALL open the value picker after a command word and space when that command has values, SHALL seed its filter with the text after the space, and SHALL keep it closed for free-text arguments.
 
 #### Scenario: Narrowing
 - **WHEN** the user types `/co`
@@ -579,7 +579,7 @@ The system SHALL open the picker overlay when the input begins with `/`, SHALL s
 
 #### Scenario: Accept
 - **WHEN** the user presses Tab
-- **THEN** the highlighted command is completed in the input line and the overlay closes
+- **THEN** the highlighted command is completed in the input line and the picker closes
 
 #### Scenario: Run immediately
 - **WHEN** the user presses Enter on the highlighted command
@@ -587,7 +587,7 @@ The system SHALL open the picker overlay when the input begins with `/`, SHALL s
 
 #### Scenario: Dismiss
 - **WHEN** the user presses Esc
-- **THEN** the overlay closes and the typed text stays
+- **THEN** the picker closes and the typed text stays
 
 #### Scenario: Values follow the command
 - **WHEN** the user types `/theme ` and then `gru`
@@ -1294,11 +1294,11 @@ The system SHALL paint the composer prompt glyph and the rule above the composer
 
 ### Requirement: Eleven roles cover the screen
 
-The system SHALL give every theme eleven roles, `text`, `user`, `muted`, `border`, `accent`, `tool`, `success`, `error`, `code`, `link`, and `select`, SHALL paint rules and the picker frame in `border`, `✓` marks and added lines in `success`, `✗` marks and removed lines in `error`, links in `link`, and the highlighted picker row on the `select` background.
+The system SHALL give every theme eleven roles, `text`, `user`, `muted`, `border`, `accent`, `tool`, `success`, `error`, `code`, `link`, and `select`, SHALL paint rules in `border`, `✓` marks and added lines in `success`, `✗` marks and removed lines in `error`, links in `link`, and the highlighted picker row on the `select` background.
 
 #### Scenario: Picker highlight
 - **WHEN** a picker is open in a colour terminal
-- **THEN** the highlighted row has the `select` background across the inner width
+- **THEN** the highlighted row has the `select` background across its width
 
 #### Scenario: Marks
 - **WHEN** a tool call succeeds
@@ -1415,7 +1415,7 @@ The system SHALL remove control characters and escape sequences, other than newl
 
 ### Requirement: A keys card lists the chat keys
 
-The system SHALL open a keys card listing the chat keys in the picker overlay when the user types `?` into an empty composer or runs `/keys`, SHALL close it with Esc or `?`, and SHALL show the keys that act in every overlay and confirmation in that view's bottom edge or hint.
+The system SHALL open a keys card listing the chat keys in the picker when the user types `?` into an empty composer or runs `/keys`, SHALL close it with Esc or `?`, and SHALL show the keys that act in every overlay and confirmation in the status line or that view's hint.
 
 #### Scenario: Keys card
 - **WHEN** the composer is empty and the user types `?`
@@ -1609,7 +1609,7 @@ The system SHALL put `(default: X)` on its own row, SHALL indent long-only flags
 
 ### Requirement: Clicks act like the key they show
 
-The system SHALL, when `mouse` is on, treat a left click on a picker row, a confirm chip, a question option, or a picker footer hint as the key that item shows, and SHALL ignore clicks anywhere else.
+The system SHALL, when `mouse` is on, treat a left click on a picker row, a confirm chip, or a question option as the key that item shows, and SHALL ignore clicks anywhere else.
 
 #### Scenario: Picker row
 - **WHEN** the session picker is open and the user clicks its third row
@@ -1624,8 +1624,8 @@ The system SHALL, when `mouse` is on, treat a left click on a picker row, a conf
 - **THEN** option two is the answer
 
 #### Scenario: Footer hint
-- **WHEN** a picker is open and the user clicks `Esc close`
-- **THEN** the picker closes
+- **WHEN** a picker is open and the user clicks the keys in the status line
+- **THEN** nothing changes, because the keys there are text only
 
 #### Scenario: Elsewhere
 - **WHEN** the user clicks a transcript row with no copy label
@@ -2007,57 +2007,13 @@ The system SHALL set thinking rows and other muted asides in italic, SHALL leave
 - **WHEN** the user runs `/help` at 40 or 54 columns
 - **THEN** every row matches the plain help text, flush left and uncut
 
-### Requirement: Ctrl+P opens a palette
-
-The system SHALL open a filterable palette on `Ctrl+P` listing every slash command and the keyboard actions, Ctrl+Q and Ctrl+V included, that do something without one, SHALL show each action's shortcut and a command's key when it does the same, SHALL run the highlighted row on Enter, SHALL say `one session` when next session has nowhere to go, SHALL close on Esc, and SHALL keep `/` opening the command list alone.
-
-#### Scenario: Open
-- **WHEN** the user presses Ctrl+P with an empty draft
-- **THEN** a picker titled `palette` lists the commands and the key actions
-
-#### Scenario: Command
-- **WHEN** the user filters to `theme` and presses Enter
-- **THEN** the theme picker opens, as `/theme` does
-
-#### Scenario: Keyboard action
-- **WHEN** the user picks `expand tools` and presses Enter
-- **THEN** the latest turn's tool rows expand, as Ctrl+E does
-
-#### Scenario: Filter
-- **WHEN** the user types `copy`
-- **THEN** the rows narrow to the copy command and any action whose label holds it
-
-#### Scenario: Close
-- **WHEN** the user presses Esc
-- **THEN** the palette closes and nothing runs
-
-#### Scenario: Sessions
-- **WHEN** two live sessions exist and the user presses Ctrl+N
-- **THEN** the next session comes into view, and Ctrl+P still opens the palette
-
-#### Scenario: Keys card
-- **WHEN** the user opens the keys card
-- **THEN** it lists Ctrl+P for the palette and Ctrl+N for the next session
-
-#### Scenario: Command key
-- **WHEN** the palette is open
-- **THEN** the `/keys` row ends with `· ?` and the `/next` row ends with `· Ctrl+O`
-
-#### Scenario: Keys without a command
-- **WHEN** the user picks `steer or queue`
-- **THEN** the send mode switches, as Ctrl+Q does
-
-#### Scenario: One session
-- **WHEN** only one session is live and the user picks `next session`
-- **THEN** a line says `one session` and the view stays
-
 ### Requirement: Every listed key acts
 
-The system SHALL handle every key the keys card lists and every action the palette lists, each in the state the card names, and SHALL be checked by a test that fails when a listed key has no effect or no mapping.
+The system SHALL handle every key the keys card lists, each in the state the card names, and SHALL be checked by a test that fails when a listed key has no effect or no mapping.
 
 #### Scenario: Dead palette row
-- **WHEN** a palette action replays a key that nothing handles
-- **THEN** the test fails and names the action
+- **WHEN** the user presses Ctrl+P on an empty composer with no binding for it
+- **THEN** nothing opens, because no palette exists, and the test of listed keys has no palette rows to check
 
 #### Scenario: New keys card row
 - **WHEN** a row is added to the keys card without a key mapping
@@ -2401,7 +2357,7 @@ The system SHALL save a provider form for a built-in provider as a named profile
 
 ### Requirement: Enter opens the form, u switches, and the footer names both
 
-The system SHALL open the configuration form when the user presses Enter on a row of the provider picker, SHALL switch the session to the highlighted provider when the user presses `u` on that row, or Ctrl+U in a provider picker opened by a typed `/provider`, SHALL keep Enter switching during first-run setup, and SHALL show `u use` and `e configure` in the footer of the provider picker when a row is highlighted.
+The system SHALL open the configuration form when the user presses Enter on a row of the provider picker, SHALL switch the session to the highlighted provider when the user presses `u` on that row, or Ctrl+U in a provider picker opened by a typed `/provider`, SHALL keep Enter switching during first-run setup, and SHALL show `u use` and `e configure` in the status line while the provider picker is open when a row is highlighted.
 
 #### Scenario: Enter opens the form
 - **WHEN** the user highlights `ollama` in the provider picker and presses Enter
@@ -2413,11 +2369,11 @@ The system SHALL open the configuration form when the user presses Enter on a ro
 
 #### Scenario: Footer
 - **WHEN** the provider picker is open with a row highlighted
-- **THEN** the footer reads `u use` and `e configure`
+- **THEN** the status line shows `u use` and `e configure`
 
 ### Requirement: Ctrl+E configures a row of a typed provider picker
 
-The system SHALL open the configuration form for the highlighted provider when the user presses Ctrl+E in the provider picker opened by a typed `/provider`, where letters filter the list, SHALL NOT send the key to the composer, and SHALL show `^E configure` in that picker's footer.
+The system SHALL open the configuration form for the highlighted provider when the user presses Ctrl+E in the provider picker opened by a typed `/provider`, where letters filter the list, SHALL NOT send the key to the composer, and SHALL show `^E configure` in the status line while that picker is open.
 
 #### Scenario: Ctrl+E after typing
 - **WHEN** the user types `/provider`, highlights `work`, and presses Ctrl+E
@@ -2425,7 +2381,7 @@ The system SHALL open the configuration form for the highlighted provider when t
 
 #### Scenario: Footer after typing
 - **WHEN** the provider picker was opened by a typed `/provider`
-- **THEN** its footer reads `^E configure`, and no `e configure` hint is shown
+- **THEN** the status line shows `^E configure`, and no `e configure` hint is shown
 
 ### Requirement: The provider form saves an API key to the key store
 
@@ -2485,11 +2441,11 @@ The system SHALL show the `api_key` row as `set` or `not set`, SHALL open a mask
 
 ### Requirement: Grouped settings stay in the config file
 
-The system SHALL NOT list `auth`, `render`, `pass_env`, or `allow` as rows of the settings modal, and SHALL show a footer line in the modal that names the config file as the place to change them.
+The system SHALL NOT list `auth`, `render`, `pass_env`, or `allow` as rows of the settings modal, and SHALL show a muted first row in the settings picker, which cannot be chosen, that names the config file as the place to change them.
 
 #### Scenario: Footer names the file
-- **WHEN** the settings modal is open
-- **THEN** its footer names the config file for the grouped settings
+- **WHEN** the settings picker is open
+- **THEN** its first row names the config file for the grouped settings
 
 ### Requirement: The provider dialect is chosen from a list
 
@@ -2589,11 +2545,11 @@ The system SHALL draw every row of the provider picker with the same wrapping, w
 
 ### Requirement: Enter on a provider opens its editor
 
-The system SHALL open the provider editor in the modal when the user presses Enter on any provider row, built-in or custom, SHALL NOT change the active provider on Enter, and SHALL keep `u` for switching.
+The system SHALL open the provider form when the user presses Enter on any provider row, built-in or custom, SHALL NOT change the active provider on Enter, and SHALL keep `u` for switching.
 
 #### Scenario: Enter on custom
 - **WHEN** the user selects the `custom` row in the provider picker and presses Enter
-- **THEN** the provider editor opens in the modal and the active provider is unchanged
+- **THEN** the provider form opens and the active provider is unchanged
 
 #### Scenario: Switch with u
 - **WHEN** the user presses `u` on a provider row
@@ -2761,69 +2717,6 @@ The system SHALL mark the selected row of a picker or dialog with the select bac
 - **WHEN** a row is not selected
 - **THEN** it has no marker and no select background
 
-### Requirement: Modals are bordered frames with their title and hints on the border
-
-The system SHALL draw every picker and dialog as a bordered frame: the title and the position counter (such as `1/27`) on the top border, a `>` filter prompt with the caret on the first inner row, a rule separating the filter from the rows, the rows below it, and the key hints (such as `Enter choose · Esc close`) on the bottom border. The highlighted row SHALL carry a `▶` marker and the select background across its width. This supersedes the panel-filled picker design.
-
-#### Scenario: Top border
-
-- **WHEN** the command picker is open with 27 commands and `/help` is highlighted
-- **THEN** the top border reads `commands` at the left and `1/27` at the right, and `/help` shows `▶` with the select background
-
-#### Scenario: Filter and rule
-
-- **WHEN** a picker is open
-- **THEN** its first inner row is the `>` prompt with the caret, and a rule separates it from the rows
-
-#### Scenario: Bottom border hints
-
-- **WHEN** a picker is open
-- **THEN** its bottom border reads the key hints, such as `Enter choose · Esc close`
-
-### Requirement: The provider form and the message actions use the same frame
-
-The system SHALL draw the provider form and the message actions modal in the same bordered frame, with their title and hints on the border.
-
-#### Scenario: Provider form frame
-
-- **WHEN** the provider form opens
-- **THEN** it is drawn in the bordered frame, with its title on the top border
-
-### Requirement: Modals fit the terminal
-
-The system SHALL draw every modal row within the terminal width, SHALL cut a help or palette description that does not fit with `…` on the same row, SHALL NOT draw a modal's bottom border over the status line, and SHALL keep a key's description visible at narrow widths by cutting the key text first.
-
-#### Scenario: Help row too long
-- **WHEN** a help row's description is wider than the modal at 100 columns
-- **THEN** the description is cut with `…` on that row and no part of it appears on the next row
-
-#### Scenario: Mode picker above the status line
-- **WHEN** the mode picker is open in a 100-column terminal
-- **THEN** its bottom border is on its own row above the status line, and the status line is whole
-
-#### Scenario: Keys modal when narrow
-- **WHEN** the keys modal is open in a 48-column terminal
-- **THEN** each row shows its description, with the key text cut first
-
-### Requirement: The provider form is drawn in the modal component
-
-The system SHALL draw the provider form, when editing or adding a provider, inside the same modal component the other pickers and dialogs use, with that component's frame, title row, and footer, and SHALL keep the form's fields, caret, and save and cancel keys unchanged.
-
-#### Scenario: Edit opens the shared modal
-
-- **WHEN** the user edits a provider
-- **THEN** the provider form opens inside the shared modal frame, with the same border and title row as other modals
-
-#### Scenario: Add opens the shared modal
-
-- **WHEN** the user adds a provider
-- **THEN** the provider form opens inside the same shared modal frame
-
-#### Scenario: Keys unchanged
-
-- **WHEN** the provider form is open inside the modal
-- **THEN** the field, caret, save, and cancel keys work as before
-
 ### Requirement: A Background modal lists running agents and jobs
 
 The system SHALL open a Background modal, from `/background` and from the running count in the status row, listing every running child agent and background job, each with its name, its current step, its elapsed time, and its last output line, and SHALL show an empty state when nothing is running.
@@ -2860,3 +2753,15 @@ The system SHALL update the Background modal while it is open, so each row's ste
 
 - **WHEN** a job finishes while the modal is open
 - **THEN** its row is removed and the count in the status row drops by one
+
+### Requirement: The provider form is drawn as picker rows
+
+The system SHALL draw the provider form, when adding or editing a provider, as one row per field above the prompt, each row as the field name and its value, SHALL highlight the current field and draw its caret in its row, SHALL name the provider in the prompt row as `provider <name>`, SHALL show the form's keys in the status line, and SHALL keep the form's keys unchanged.
+
+#### Scenario: Edit a provider
+- **WHEN** the user edits the provider `work`
+- **THEN** its fields are drawn as full-width rows above the prompt with no border, the first field is highlighted with the caret in its row, the prompt row reads `provider work`, and the status line shows the form's keys
+
+#### Scenario: Keys unchanged
+- **WHEN** the provider form is open
+- **THEN** ↑, ↓, Enter and Esc move, save and cancel as before

@@ -75,7 +75,7 @@ The system SHALL open a browser for `/image` with no argument, SHALL show direct
 
 ### Requirement: Picker rows can carry shortcut actions
 
-The system SHALL allow a picker row to declare Ctrl-key actions, SHALL show each key and its action in the footer bar of the picker, SHALL run the action against the highlighted row without closing the picker, and SHALL keep every letter typing into the filter when the filter is not empty.
+The system SHALL allow a picker row to declare Ctrl-key actions, SHALL show each key and its action in the status line while the picker is open, SHALL run the action against the highlighted row without closing the picker, and SHALL keep every letter typing into the filter when the filter is not empty.
 
 #### Scenario: Row shortcut
 - **WHEN** the session picker highlights a row
@@ -91,15 +91,15 @@ The system SHALL allow a picker row to declare Ctrl-key actions, SHALL show each
 
 #### Scenario: Footer
 - **WHEN** a picker has row actions
-- **THEN** the footer bar lists each key and its action
+- **THEN** the status line lists each key and its action
 
 ### Requirement: The picker filter takes focus and shows a cursor
 
-The system SHALL put the keyboard focus in the picker filter while the overlay is open, SHALL draw a visible cursor at the end of the filter text, SHALL append typed characters and remove them with Backspace, SHALL hide the cursor again when the overlay closes, and SHALL leave the terminal unchanged when the overlay does not fit.
+The system SHALL put the keyboard focus in the picker filter while the overlay is open, SHALL draw the filter in the prompt row as the picker's title, a colon and the filter text, with a visible cursor at its end, SHALL leave the composer's draft unchanged, SHALL append typed characters and remove them with Backspace, and SHALL show the draft again when the picker closes. The slash, `@` and editor lists filter on the composer text instead.
 
 #### Scenario: Cursor
 - **WHEN** the picker opens with an empty filter
-- **THEN** a cursor is visible in the filter line
+- **THEN** the prompt row reads the picker's title and a colon, with a cursor after it
 
 #### Scenario: Typing
 - **WHEN** the user types `rev`
@@ -111,7 +111,7 @@ The system SHALL put the keyboard focus in the picker filter while the overlay i
 
 #### Scenario: Close
 - **WHEN** the picker closes
-- **THEN** the cursor returns to the composer and no cursor remains in the overlay region
+- **THEN** the prompt row shows the draft again, with the cursor where it was
 
 ### Requirement: Picker columns stay aligned
 
@@ -132,26 +132,6 @@ The system SHALL align a picker's right column across its rows, SHALL keep the r
 #### Scenario: Directory on the highlight
 - **WHEN** the session picker highlights a session
 - **THEN** its directory is shown in the right column, cut from the left, and other rows show no right column
-
-### Requirement: A cut description continues on the highlighted row
-
-The system SHALL continue the highlighted row's description on one further line indented to the description column when it does not fit, SHALL wrap that line at spaces, SHALL cut it with `…` when two lines are still not enough, and SHALL show that line only when the fixed box has a row for it, taking the row from the item at the bottom of the window.
-
-#### Scenario: Description continues
-- **WHEN** the command picker highlights `/goal` at 60 columns in a terminal tall enough for the box
-- **THEN** its description continues on a second line under the description column and is not cut
-
-#### Scenario: Other rows stay tight
-- **WHEN** a command picker row is not highlighted and its description does not fit
-- **THEN** that row keeps one line and its description ends in `…`
-
-#### Scenario: Too long for two lines
-- **WHEN** the highlighted description does not fit in two lines at 40 columns
-- **THEN** the second line ends in `…`
-
-#### Scenario: Short screen
-- **WHEN** the fixed box has no row left for the second line
-- **THEN** the highlighted description is cut on one line and every listed item keeps its row
 
 ### Requirement: Pickers mark the current value one way
 
@@ -215,7 +195,7 @@ The system SHALL open a directory browser for `/cd` with no argument at the sess
 
 ### Requirement: The directory list starts with this folder and its parent
 
-The system SHALL begin every `/cd` listing with a `./` row for the folder being browsed, followed by a `../` row when a parent exists, SHALL make either the session root on Enter, SHALL open the parent when Tab or Right is pressed on `../`, SHALL ignore Tab and Right on `./`, and SHALL show `esc` at the right of its title row with no other key hint.
+The system SHALL begin every `/cd` listing with a `./` row for the folder being browsed, followed by a `../` row when a parent exists, SHALL make either the session root on Enter, SHALL open the parent when Tab or Right is pressed on `../`, and SHALL ignore Tab and Right on `./`.
 
 #### Scenario: Row order
 - **WHEN** the user opens `/cd` in a folder with subfolders
@@ -265,106 +245,6 @@ The system SHALL mark each live session whose agent is working with a spinner be
 - **WHEN** a live session is idle
 - **THEN** its row shows only the message count
 
-### Requirement: The picker is one borderless overlay
-
-The system SHALL draw the picker as a centred block over the transcript with no border, corner, side wall, or bottom edge, SHALL size it to at least 40 columns and at most the smaller of 72 columns and 80% of the terminal width, SHALL erase the region when it closes, and SHALL draw no border characters anywhere.
-
-#### Scenario: Narrow terminal
-- **WHEN** the terminal is 50 columns
-- **THEN** the picker is 40 columns wide and centred
-
-#### Scenario: Wide terminal
-- **WHEN** the terminal is 200 columns
-- **THEN** the picker is 72 columns wide and centred
-
-#### Scenario: No border
-- **WHEN** the command picker opens
-- **THEN** no border characters appear and the title row reads `commands` at its left with `esc` at its right
-
-#### Scenario: Close
-- **WHEN** the picker closes
-- **THEN** no picker characters remain on screen
-
-#### Scenario: Transcript untouched
-- **WHEN** the picker opens
-- **THEN** the rows outside the overlay are unchanged
-
-### Requirement: The picker height follows the terminal
-
-The system SHALL give the picker a fixed height, set by the terminal: the item rows are three fifths of the terminal rows less one, at least five, at most twenty, and at most the terminal rows less five, SHALL keep that height for any number of items by leaving spare rows blank, and SHALL keep the highlighted row in the window as the height changes.
-
-#### Scenario: Long list
-- **WHEN** forty profiles are available in a 30-row terminal
-- **THEN** seventeen item rows are visible, the title row shows `1/40` before `esc`, and the highlight scrolls the window
-
-#### Scenario: Short list keeps the height
-- **WHEN** the picker has three items in a 30-row terminal
-- **THEN** the box is as tall as with forty items and the spare rows are blank
-
-#### Scenario: Resize
-- **WHEN** the terminal grows from 30 rows to 40 rows
-- **THEN** the box grows to twenty item rows, the upper bound
-
-### Requirement: The picker has padding and a gap
-
-The system SHALL draw one blank padding row above the title row, one blank row between the title row and the first item, and one blank padding row below the last item row, SHALL fill the box to its full width with no right margin, and SHALL paint the padding with the panel background.
-
-#### Scenario: Padding and gap
-- **WHEN** the picker opens with forty items in a 30-row terminal
-- **THEN** the title row has a blank row above it and a blank row below it, the first item follows a blank row, and the item rows reach the box's right edge
-
-### Requirement: The picker title row carries its labels
-
-The system SHALL draw the filter in the picker's title row, SHALL show the picker title in muted text as a placeholder while the filter is empty, SHALL show `esc` at the right of the title row with the scroll position before it when the list scrolls, SHALL draw no rule in the picker and keep key hints in the modal footer bar rather than the title row, SHALL leave one blank column to the right of `esc` in the title row, and SHALL paint the selected row across the full inner width.
-
-#### Scenario: Esc margin
-- **WHEN** the picker title row is drawn
-- **THEN** `esc` ends one column before the box's right edge, and the item rows still reach that edge
-
-#### Scenario: Placeholder
-- **WHEN** the theme picker opens with an empty filter
-- **THEN** the title row shows `theme` in muted text with `esc` at its right and no rule below it
-
-#### Scenario: Typed filter
-- **WHEN** the user types `dark`
-- **THEN** the title row shows `dark` in place of the placeholder and `esc` stays at its right
-
-#### Scenario: Selected row
-- **WHEN** a row is highlighted
-- **THEN** the highlight spans the full inner width of the picker
-
-### Requirement: The picker is drawn on a panel background
-
-The system SHALL fill the picker's block with a panel background derived from the active theme's text colour, SHALL draw a near-white panel in a light theme and a near-black panel in a dark theme, SHALL keep the panel behind the title row and every item row, and SHALL draw no panel in the mono theme.
-
-#### Scenario: Light theme
-- **WHEN** the picker opens in a light theme
-- **THEN** its block is filled with a near-white panel and the dark text stays readable on it
-
-#### Scenario: Dark theme
-- **WHEN** the picker opens in a dark theme
-- **THEN** its block is filled with a near-black panel and the light text stays readable on it
-
-#### Scenario: Highlight on the panel
-- **WHEN** a row is highlighted
-- **THEN** the highlight takes its own background and the panel resumes after the row
-
-#### Scenario: Mono
-- **WHEN** the mono theme is active
-- **THEN** the picker has no fill and draws as before
-
-### Requirement: The modal footer shows shortcut keys
-
-The system SHALL draw a footer bar at the bottom of a picker box when the picker declares row actions, SHALL fill the bar with the panel background, SHALL list each action as its name and its key with the key muted, SHALL place the first action at the left and the others at the right in declaration order, and SHALL draw no key-hint text elsewhere in the picker.
-
-#### Scenario: Sessions footer
-- **WHEN** the session picker is open
-- **THEN** the footer bar lists `current directory ctrl+a` at the left and `delete ctrl+x` and `rename ctrl+r` at the right
-
-#### Scenario: No actions
-- **WHEN** a picker declares no row actions
-- **THEN** no footer bar is drawn and the box keeps its height
-
 ### Requirement: The session picker groups sessions by day
 
 The system SHALL group the session picker's rows under a heading for the local calendar day of each session's last activity, SHALL title the first group `Today` and every other group its full date, SHALL draw each heading as a row that is not selectable, SHALL count headings within the fixed window, and SHALL skip headings when the highlight moves.
@@ -396,30 +276,6 @@ The system SHALL filter the session picker to sessions whose directory is the cu
 #### Scenario: Filter off
 - **WHEN** the directory filter is on and the user presses Ctrl+A again
 - **THEN** all sessions are listed again
-
-### Requirement: Command palette
-
-The system SHALL open a command palette with Ctrl+P on an empty composer, lists every command from the `/help` table with its description, SHALL filter that list as the user types, SHALL run the highlighted command with Enter, SHALL close the palette with Esc and leave the composer unchanged, and SHALL keep the slash commands working as before.
-
-#### Scenario: Open the palette
-- **WHEN** the user presses Ctrl+P with no other picker open and the composer empty
-- **THEN** the palette opens with every command listed, each with its description, and the filter empty
-
-#### Scenario: Filter the palette
-- **WHEN** the user types `qu` in the palette
-- **THEN** only commands whose names contain `qu` remain, such as `/quit`, and the highlight moves to the first
-
-#### Scenario: Run a command from the palette
-- **WHEN** the user filters to `/quit` and presses Enter
-- **THEN** the session quits, as it does for `/quit` typed in the composer
-
-#### Scenario: Close the palette
-- **WHEN** the user presses Esc in the palette
-- **THEN** the palette closes and the composer text is unchanged
-
-#### Scenario: Slash commands unchanged
-- **WHEN** the user types `/quit` in the composer
-- **THEN** the session quits, as before this change
 
 ### Requirement: Model favourites
 
@@ -457,58 +313,6 @@ The system SHALL let the user mark model rows in the `/model` picker as favourit
 - **WHEN** the favourites file cannot be written
 - **THEN** an error row is shown and the picker keeps its previous favourite state
 
-### Requirement: Picker width follows its content
-
-The system SHALL size a picker's modal to fit its widest row, SHALL keep the modal between 72 and 120
-columns, SHALL never draw it wider than 90% of the terminal, and SHALL keep the old width on terminals
-narrower than 60 columns.
-
-#### Scenario: Long descriptions get room
-- **WHEN** the terminal is 200 columns wide and the widest picker row needs 110 columns
-- **THEN** the modal is 110 columns wide, and its descriptions are not cut for width
-
-#### Scenario: Short pickers stay at the minimum
-- **WHEN** the terminal is 200 columns wide and the widest row needs 60 columns
-- **THEN** the modal is 72 columns wide
-
-#### Scenario: Capped at 120
-- **WHEN** the terminal is 200 columns wide and the widest row needs 300 columns
-- **THEN** the modal is 120 columns wide
-
-#### Scenario: Leaves a margin
-- **WHEN** the terminal is 100 columns wide and the widest row needs 110 columns
-- **THEN** the modal is 90 columns wide
-
-#### Scenario: Narrow terminal
-- **WHEN** the terminal is 50 columns wide
-- **THEN** the modal is 46 columns wide, as before
-
-### Requirement: The model picker's selected row has no left border
-
-The system SHALL draw the selected row of the model picker with its highlight across the full width and without the left accent bar, and SHALL keep the current-model marker and the other rows unchanged.
-
-#### Scenario: Selected model
-
-- **WHEN** the model picker is open and a model is selected
-- **THEN** the selected row is highlighted across its full width with no left accent bar
-
-#### Scenario: Other pickers unchanged
-
-- **WHEN** a picker other than the model picker is open
-- **THEN** its selected row keeps its left accent bar
-
-### Requirement: The session picker title row is a search prompt
-
-The system SHALL draw the session picker's title row as the search prompt `search sessions` with the filter cursor at its left, SHALL draw `esc` at the right of the same row, and SHALL NOT show the listed-of-total count in the title row.
-
-#### Scenario: Empty filter
-- **WHEN** the session picker opens with no filter text
-- **THEN** the title row reads `search sessions` with the cursor at the left and `esc` at the right
-
-#### Scenario: Count not shown
-- **WHEN** the picker lists 20 of 101 sessions
-- **THEN** the title row does not show a count
-
 ### Requirement: Session rows show their change name
 
 The system SHALL draw a session's change name, when the session has one, muted at the right of its row, SHALL omit the change label when no change name is set, and SHALL drop that name before cutting the session title when the row is narrow.
@@ -524,3 +328,31 @@ The system SHALL draw a session's change name, when the session has one, muted a
 #### Scenario: Narrow row
 - **WHEN** a row is too narrow for both its title and its change name
 - **THEN** the change name is dropped and the title is kept whole where it fits
+
+### Requirement: Every picker is drawn above the prompt
+
+The system SHALL draw every picker, list and form as full-width rows directly above the prompt, under the half-cell top edge, in the same layout as the slash command list, SHALL NOT draw a centred box, border, title row, filter row, rule or padding row, SHALL give every picker the slash list's window height and scroll the highlight within it, and SHALL erase the rows when the picker closes.
+
+#### Scenario: Session picker
+- **WHEN** the user runs `/sessions`
+- **THEN** the sessions are drawn as full-width rows directly under the top edge above the prompt, with no border and no title row
+
+#### Scenario: Long list
+- **WHEN** a picker has more items than its window
+- **THEN** the window scrolls to keep the highlighted row visible
+
+#### Scenario: Close
+- **WHEN** the picker closes
+- **THEN** no picker row remains and the transcript fills the rows again
+
+### Requirement: The open picker's keys show in the status line
+
+The system SHALL, while a picker is open, end the status line with its keys: `enter choose` when it has rows, `esc close`, then each row action as its name and key, SHALL show them as text only, and SHALL restore the status line's figures when the picker closes.
+
+#### Scenario: Sessions keys
+- **WHEN** the session picker is open
+- **THEN** the status line ends with `enter choose · esc close`, then `current directory ctrl+a`, `delete ctrl+x` and `rename ctrl+r`
+
+#### Scenario: Closed
+- **WHEN** the picker closes
+- **THEN** the status line ends with the cost again
