@@ -18,4 +18,4 @@
 - [x] 3.1 Update session tests that assumed the change field is always empty.
 - [x] 3.2 Run `cargo test`, `openspec validate --all --strict`, and `./scripts/size.sh`.
 - [x] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
-- [ ] 3.4 Set a change in a real session, and check its label in the sessions picker in a real terminal. Record the result in design.md.
+- [x] 3.4 Set a change in a real session, and check its label in the sessions picker in a real terminal. Record the result in design.md.

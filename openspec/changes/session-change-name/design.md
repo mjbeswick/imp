@@ -31,3 +31,9 @@
 
 A small command and a few lines in the store and agent. The size change is measured after implementation with
 `./scripts/size.sh`. No fixed figure is claimed.
+
+## Real-terminal check
+
+Run on 2026-12-08 in tmux at 100×30 with the installed release build, from a scratch folder with `openspec/changes/demo-change/`.
+
+- `/change demo-change`, then `/sessions`: the current session's row shows `demo-change` at the right, after the directory.
