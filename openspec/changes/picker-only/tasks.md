@@ -2,11 +2,11 @@
 
 ## 1. Tests first
 
-- [ ] 1.1 Test: the session, model and theme pickers draw full-width rows directly under the top edge above the prompt, with no border, title row or `>` filter row. Confirm it fails before the change.
-- [ ] 1.2 Test: a picker's typed filter shows in the prompt row as `<title>: <filter>`, and the draft returns when the picker closes. Confirm it fails before the change.
-- [ ] 1.3 Test: while the session picker is open, the status line ends with `enter choose · esc close` and its row actions; when it closes, it ends with the cost. Confirm it fails before the change.
-- [ ] 1.4 Test: Ctrl+P on an empty composer opens nothing, and the status line does not contain `ctrl+p`. Confirm it fails before the change.
-- [ ] 1.5 Test: the provider form draws one full-width row per field above the prompt with no border, the caret in the current row, and its keys in the status line; ↑, ↓, Enter and Esc work as before. Confirm it fails before the change.
+- [x] 1.1 Test: the session, model and theme pickers draw full-width rows directly under the top edge above the prompt, with no border, title row or `>` filter row. Confirm it fails before the change.
+- [x] 1.2 Test: a picker's typed filter shows in the prompt row as `<title>: <filter>`, and the draft returns when the picker closes. Confirm it fails before the change.
+- [x] 1.3 Test: while the session picker is open, the status line ends with `enter choose · esc close` and its row actions; when it closes, it ends with the cost. Confirm it fails before the change.
+- [x] 1.4 Test: Ctrl+P on an empty composer opens nothing, and the status line does not contain `ctrl+p`. Confirm it fails before the change.
+- [x] 1.5 Test: the provider form draws one full-width row per field above the prompt with no border, the caret in the current row, and its keys in the status line; ↑, ↓, Enter and Esc work as before. Confirm it fails before the change.
 
 ## 2. Implementation
 

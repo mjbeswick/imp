@@ -11400,3 +11400,104 @@ fn a_long_help_row_is_cut_on_its_row_and_does_not_continue() {
     assert!(!note.is_empty(), "no closing note");
     assert!(note.iter().all(|l| l.chars().count() <= room), "a note row is wider than the modal: {note:?}");
 }
+
+// picker-only: every picker draws above the prompt, with no frame.
+
+/// The overlay's rows for this app, with the escapes taken out.
+fn plain_overlay(a: &mut App, cols: usize, rows: usize) -> (Vec<String>, Vec<(usize, usize, usize, Target)>) {
+    a.frame(cols, rows);
+    let (out, _, _, targets) = a.overlay(cols, rows).expect("overlay");
+    (overlay_rows(&out).iter().map(|r| strip(r)).collect(), targets)
+}
+
+#[test]
+fn every_picker_draws_full_width_rows_above_the_prompt_with_no_frame() {
+    let (tx, _rx) = channel();
+    for command in ["sessions", "model", "theme"] {
+        let mut a = multi_app("picker-only-rows");
+        a.run_command(command, &tx);
+        assert!(matches!(a.pending, Some(Pending::Pick(_))), "/{command} opened no picker");
+        let (rows, targets) = plain_overlay(&mut a, 80, 24);
+        let joined = rows.join("\n");
+        for frame in ['╭', '╮', '╰', '╯', '│'] {
+            assert!(!joined.contains(frame), "/{command} draws a frame: {rows:?}");
+        }
+        assert!(!rows.iter().any(|r| r.trim_start().starts_with("> ")), "/{command} draws a filter row: {rows:?}");
+        let first = targets.iter().map(|t| t.0).min().expect("rows");
+        // The rows start at the left edge and reach the right edge.
+        assert!(targets.iter().all(|t| t.1 == 0 && t.2 == 80), "/{command} rows are not full width: {targets:?}");
+        // The last row sits on the transcript's last row, just above the prompt.
+        let last = targets.iter().map(|t| t.0).max().unwrap();
+        assert_eq!(last, a.body_rows, "/{command} does not end above the prompt");
+        assert!(first > 1, "/{command} has no room for the top edge");
+    }
+}
+
+#[test]
+fn a_picker_filter_shows_in_the_prompt_row_and_the_draft_returns() {
+    let (tx, _rx) = channel();
+    let mut a = multi_app("picker-only-filter");
+    a.input = "half a thought".into();
+    a.cursor = a.input.len();
+    a.run_command("theme", &tx);
+    for c in "gru".chars() {
+        a.handle_key(Key::Char(c), &tx);
+    }
+    let title = open_picker(&a).title.clone();
+    let frame = strip(&a.frame(80, 24));
+    assert!(frame.contains(&format!("{title}: gru")), "the filter is not in the prompt row: {frame:?}");
+    a.handle_key(Key::Esc, &tx);
+    assert!(a.pending.is_none(), "the picker did not close");
+    assert_eq!(a.input, "half a thought", "the draft did not return");
+}
+
+#[test]
+fn the_status_line_shows_the_open_pickers_keys() {
+    let (tx, _rx) = channel();
+    let mut a = multi_app("picker-only-keys");
+    a.run_command("sessions", &tx);
+    let line = a.status_line(200);
+    assert!(line.contains("enter choose · esc close"), "no picker keys: {line}");
+    for (key, label) in open_picker(&a).row_actions() {
+        assert!(line.contains(&format!("{label} ctrl+{key}")), "no {label} key: {line}");
+    }
+    a.handle_key(Key::Esc, &tx);
+    let line = a.status_line(200);
+    assert!(!line.contains("esc close"), "the keys stayed after close: {line}");
+}
+
+#[test]
+fn ctrl_p_opens_nothing_and_the_status_line_does_not_name_it() {
+    let (tx, _rx) = channel();
+    let mut a = app();
+    a.handle_key(Key::Ctrl('p'), &tx);
+    assert!(a.pending.is_none(), "Ctrl+P opened something");
+    assert!(!a.status_line(200).contains("ctrl+p"), "{}", a.status_line(200));
+    assert!(!crate::help::KEYS.iter().any(|(k, _)| k.contains("Ctrl+P")), "the keys card lists Ctrl+P");
+}
+
+#[test]
+fn the_provider_form_draws_full_width_rows_above_the_prompt() {
+    let (tx, _rx) = channel();
+    let mut a = colour_app();
+    let fields = vec![
+        ("dialect".to_string(), "openai".to_string()),
+        ("model".to_string(), "m".to_string()),
+        ("api_key".to_string(), String::new()),
+        ("env".to_string(), "KEY".to_string()),
+    ];
+    a.pending = Some(Pending::ProviderForm { name: "acme".into(), fields, at: 1 });
+    let (rows, _) = plain_overlay(&mut a, 80, 24);
+    let joined = rows.join("\n");
+    for frame in ['╭', '╮', '╰', '╯', '│'] {
+        assert!(!joined.contains(frame), "the form draws a frame: {rows:?}");
+    }
+    for field in ["dialect", "model", "api_key", "env"] {
+        assert!(rows.iter().any(|r| r.contains(field)), "no {field} row: {rows:?}");
+    }
+    assert!(a.status_line(200).contains("Esc cancel"), "the form's keys are not in the status line: {}", a.status_line(200));
+    a.handle_key(Key::Down, &tx);
+    assert!(matches!(a.pending, Some(Pending::ProviderForm { at: 2, .. })), "↓ did not move to the next field");
+    a.handle_key(Key::Esc, &tx);
+    assert!(a.pending.is_none(), "Esc did not cancel");
+}
