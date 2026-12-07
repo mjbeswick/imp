@@ -204,11 +204,11 @@ The system SHALL, when `mouse` is on, treat a left click on a picker row, a conf
 
 ### Requirement: Grouped settings stay in the config file
 
-The system SHALL NOT list `auth`, `render`, `pass_env`, or `allow` as rows of the settings modal, and SHALL show a muted last row in the settings picker, which cannot be chosen, that names the config file as the place to change them.
+The system SHALL NOT list `auth`, `render`, `pass_env`, or `allow` as rows of the settings modal, and SHALL show a muted first row in the settings picker, which cannot be chosen, that names the config file as the place to change them.
 
 #### Scenario: Footer names the file
 - **WHEN** the settings picker is open
-- **THEN** its last row names the config file for the grouped settings
+- **THEN** its first row names the config file for the grouped settings
 
 ### Requirement: Enter opens the form, u switches, and the footer names both
 

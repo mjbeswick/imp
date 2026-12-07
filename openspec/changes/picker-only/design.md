@@ -33,7 +33,8 @@ need new prompt-row code.
 
 While a picker is open, the right of the status line shows its keys, `enter choose · esc close`, then each row
 action, in place of the figures. When the picker closes, the figures return. Hints are text only, with no click
-targets. The settings picker's note that names the config file becomes its last row, muted and not selectable.
+targets. The settings picker's note that names the config file becomes its first row, muted and not selectable, so it
+is in view when the picker opens.
 
 ## Ctrl+P
 

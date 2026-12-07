@@ -7553,8 +7553,11 @@ fn settings_lists_ten_settings_with_their_values() {
     a.run_command("settings", &tx);
     let picker = open_picker(&a);
     assert_eq!(picker.kind, PickKind::Settings);
-    // Nine from the first form, four enumerable rows, the API key, and nine text or number rows.
-    assert_eq!(picker.items.len(), 23);
+    // The config file note, then nine from the first form, four enumerable rows, the API key, and nine
+    // text or number rows.
+    assert_eq!(picker.items.len(), 24);
+    assert!(is_heading(&picker.items[0]), "the first row is not the note");
+    assert_eq!(picker.index, 1, "the highlight starts on the note");
     assert_eq!(setting_desc(&a, "thinking"), "off");
     assert_eq!(setting_desc(&a, "effort"), "default");
 }
@@ -11452,6 +11455,7 @@ fn a_picker_filter_shows_in_the_prompt_row_and_the_draft_returns() {
 fn the_status_line_shows_the_open_pickers_keys() {
     let (tx, _rx) = channel();
     let mut a = multi_app("picker-only-keys");
+    saved_session(&a.sessions_dir, "one", "first", "/work/one", now_secs());
     a.run_command("sessions", &tx);
     let line = a.status_line(200);
     assert!(line.contains("enter choose · esc close"), "no picker keys: {line}");

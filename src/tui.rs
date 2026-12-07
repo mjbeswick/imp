@@ -2448,8 +2448,8 @@ struct PickItem {
     actions: Vec<(char, &'static str)>,
 }
 
-/// The value prefix of a day heading row in the session picker. Headings are
-/// drawn in the window but the highlight never rests on them.
+/// The value prefix of a heading row: a session picker's day, or the settings picker's note.
+/// Headings are drawn in the window but the highlight never rests on them.
 const HEADING: &str = "::day";
 
 /// Whether an item is a day heading rather than a row that can be chosen.
@@ -5874,19 +5874,24 @@ impl App {
 
     /// The settings modal, with the row for `focus` highlighted.
     fn open_settings_at(&mut self, focus: Option<&str>) {
-        let items = SETTING_ROWS
-            .iter()
-            .map(|(key, label)| PickItem {
+        // The first row names the config file for the grouped settings. As a heading, it takes no choice.
+        let note = PickItem {
+            label: format!("auth, render, pass_env, allow: in the config file, {}", tilde(&crate::config::Config::config_path())),
+            value: format!("{HEADING}:config"),
+            desc: String::new(),
+            actions: Vec::new(),
+        };
+        let items = std::iter::once(note)
+            .chain(SETTING_ROWS.iter().map(|(key, label)| PickItem {
                 label: label.to_string(),
                 value: key.to_string(),
                 desc: self.setting_value(key),
                 actions: Vec::new(),
-            })
+            }))
             .collect();
         let mut picker = Picker::new("settings", items, PickKind::Settings);
-        if let Some(key) = focus {
-            picker.index = picker.items.iter().position(|i| i.value == key).unwrap_or(0);
-        }
+        // The highlight starts on the first setting, below the note, or on `focus`.
+        picker.index = focus.and_then(|key| picker.items.iter().position(|i| i.value == key)).unwrap_or(1);
         self.pending = Some(Pending::Pick(picker));
         self.dirty = true;
     }
@@ -9594,6 +9599,23 @@ impl App {
     /// The status bar: what it waits on and what the turn is doing on the
     /// left; the context tokens with their share, the cost, and the command
     /// hint on the right; the directory at the far right when it fits.
+    /// The keys of the open picker or form, for the status line: the choice when rows show, the
+    /// close key, then each row action. None when nothing is open.
+    fn picker_keys(&self) -> Option<Vec<String>> {
+        match &self.pending {
+            Some(Pending::Pick(p)) => {
+                let mut keys = Vec::new();
+                if !p.matches().is_empty() {
+                    keys.push("enter choose".to_string());
+                }
+                keys.push("esc close".into());
+                keys.extend(p.row_actions().into_iter().map(|(key, label)| format!("{label} ctrl+{key}")));
+                Some(keys)
+            }
+            _ => None,
+        }
+    }
+
     fn status_line(&self, cols: usize) -> String {
         if self.released {
             return fit(" mouse released · any key to take it back", cols);
@@ -9662,7 +9684,10 @@ impl App {
                 right.push(if c > 0.0 && c < 0.1 { format!("${c:.3}") } else { format!("${c:.2}") });
             }
         }
-        right.push("ctrl+p commands".into());
+        // An open picker's keys take the figures' place, as its frame's bottom edge once held them.
+        if let Some(keys) = self.picker_keys() {
+            right = keys;
+        }
         // The directory sits at the left with two spaces after it. It takes what
         // is left once the left part and the figures have their room, and it is
         // left out rather than cut the figures.

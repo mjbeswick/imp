@@ -12,7 +12,7 @@
 
 - [x] 2.1 Draw every picker through `command_menu`, and remove `modal_frame`, `modal_width`, `place_modal` and the frame code (`src/tui.rs`).
 - [x] 2.2 Draw a picker's filter in the prompt row through `pending_row` (`src/tui.rs`).
-- [ ] 2.3 Show the open picker's keys at the right of the status line, and make the settings note a muted last row (`src/tui.rs`).
+- [x] 2.3 Show the open picker's keys at the right of the status line, and make the settings note a muted first row (`src/tui.rs`).
 - [ ] 2.4 Remove Ctrl+P, the palette list and the `ctrl+p commands` hint (`src/tui.rs`, `src/help.rs`).
 - [ ] 2.5 Draw the provider form's rows above the prompt with no frame, and move its keys to the status line (`src/tui.rs`).
 
