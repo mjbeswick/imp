@@ -9549,17 +9549,21 @@ fn the_autocomplete_top_edge_joins_the_row_below_it() {
 }
 
 #[test]
-fn the_autocomplete_query_line_reads_the_query_with_the_count_at_the_right() {
+fn the_autocomplete_has_no_query_line_and_its_first_result_sits_under_the_edge() {
     let (tx, _rx) = channel();
     let mut a = colour_app();
     type_keys(&mut a, &tx, "/he");
     a.frame(80, 20);
-    let (out, _, _, _) = a.overlay(80, 20).expect("command menu");
+    let (out, _, _, targets) = a.overlay(80, 20).expect("command menu");
     let picker = open_picker(&a);
     let (n, m) = (picker.matches().len(), picker.items.len());
     let rows = overlay_rows(&out);
-    let query = rows.iter().find(|r| r.trim_start().starts_with("> he")).expect("no query line");
-    assert!(query.trim_end().ends_with(&format!("{n}/{m}")), "the count is not at the right: {query:?}");
+    assert!(!rows.iter().any(|r| r.trim_start().starts_with("> he")), "a query line is drawn: {rows:?}");
+    assert!(!rows.iter().any(|r| r.contains(&format!("{n}/{m}"))), "a match count is drawn: {rows:?}");
+    // The edge is the row directly above the first result.
+    let first = targets.iter().map(|t| t.0).min().expect("menu rows");
+    let edge = format!("\x1b[{};1H{}", first - 1, boxes::top_edge_on(&a.palette, 80, a.palette.theme.rgb(crate::theme::Slot::Select)));
+    assert!(out.contains(&edge), "the edge is not directly above the selected first result: {out:?}");
 }
 
 #[test]
