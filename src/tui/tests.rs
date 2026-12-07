@@ -4012,19 +4012,6 @@ fn a_reply_out_of_view_is_saved_unread_until_the_session_is_viewed() {
     assert!(!saved.meta().unread, "viewing the session did not clear the unread mark");
 }
 
-#[test]
-fn a_picker_grows_to_its_widest_row_within_the_bounds() {
-    assert_eq!(modal_width(200, 110), 110, "fits the content");
-    assert_eq!(modal_width(200, 60), 72, "short rows keep the minimum");
-    assert_eq!(modal_width(200, 300), 120, "capped at 120");
-}
-
-#[test]
-fn a_picker_leaves_a_margin_and_narrow_terminals_keep_their_width() {
-    assert_eq!(modal_width(100, 110), 90, "90% of 100");
-    assert_eq!(modal_width(50, 0), 46, "narrow terminals keep cols - 4");
-}
-
 fn bind_app(name: &str) -> (App, std::path::PathBuf) {
     let dir = scratch(name);
     let config = dir.join("config");
@@ -11320,8 +11307,8 @@ fn a_long_help_row_is_cut_on_its_row_and_does_not_continue() {
     assert!(rows[at].contains('…'), "the long /btw description is not cut: {:?}", rows[at]);
     assert!(!rows[at + 1].contains("conversation"), "the cut description continues on the next row: {:?}", rows[at + 1]);
     // The closing note is prose, not a table row: it wraps inside the modal and is never cut.
-    // It sits below the visible window, so check the viewer's rows: each fits the modal's text width.
-    let room = modal_width(100, usize::MAX) - 5;
+    // It sits below the visible window, so check the viewer's rows: each fits the picker's text width.
+    let room = 100 - 3;
     let note: Vec<String> = open_picker(&a)
         .items
         .iter()

@@ -1577,18 +1577,6 @@ fn entry_lines(entry: &Entry, cols: usize, markdown: bool, gap: bool, palette: &
 /// Diffs go side by side from this many columns; narrower stays inline.
 const SIDE_BY_SIDE_COLS: usize = 120;
 
-/// Width of a centred modal. Two-fifths of the screen on wide terminals, capped at
-/// 72. Narrow terminals give the modal nearly the whole width, minus a 4-column margin.
-fn modal_width(cols: usize, wanted: usize) -> usize {
-    if cols < 60 {
-        return cols.saturating_sub(4).max(40).min(cols);
-    }
-    // The 90% margin wins over the 72-column floor on terminals narrower than 80.
-    let cap = (cols * 90 / 100).min(120);
-    let floor = 72.min(cap);
-    wanted.clamp(floor, cap)
-}
-
 /// Whether a diff is drawn side by side at this terminal width.
 pub(crate) fn side_by_side(cols: usize) -> bool {
     cols >= SIDE_BY_SIDE_COLS
@@ -6788,8 +6776,8 @@ impl App {
                 }
             }
             "help" => {
-                // The modal's text width: the widest modal, less its two side columns and the row marker.
-                let width = modal_width(self.cols.load(Ordering::Relaxed) as usize, usize::MAX).saturating_sub(5).max(20);
+                // The picker is full width; its rows indent three columns.
+                let width = (self.cols.load(Ordering::Relaxed) as usize).saturating_sub(3).max(20);
                 let help = crate::help::chat_commands(width, self.palette.on);
                 // Shown output keeps its codes; help's cyan becomes the accent.
                 // The reference opens in the scrollable viewer; the transcript keeps no copy of it.
@@ -8618,15 +8606,10 @@ impl App {
         let mut tail = String::new();
         self.fit_picker(cols, rows);
         self.toast_rect = None;
-        if let Some((overlay, cursor_x, cursor_y, targets)) = self.overlay(cols, rows) {
+        if let Some((overlay, _, _, targets)) = self.overlay(cols, rows) {
             self.targets.extend(targets);
             tail.push_str("\x1b[?7l");
             tail.push_str(&overlay);
-            // Only a typed filter takes the cursor: an empty one shows the placeholder,
-            // which the cursor would cover. The command menu has none.
-            if cursor_y > 0 && matches!(&self.pending, Some(Pending::Pick(p)) if !p.filter.is_empty()) {
-                tail.push_str(&format!("\x1b[{cursor_y};{cursor_x}H\x1b[?25h"));
-            }
             tail.push_str("\x1b[?7h");
         }
         // The toast draws last, over any picker, so that it is never hidden.
@@ -8831,8 +8814,8 @@ impl App {
                 }
                 Pending::Prompt { label, value, .. } => format!("{label}: {value}{CARET}"),
                 Pending::RenameCurrent { value } => format!("new title: {value}{CARET}"),
-                // The boxed form draws every field, so the composer row stays free.
-                Pending::ProviderForm { .. } => return None,
+                // The form's rows sit above; the prompt row names the provider.
+                Pending::ProviderForm { name, .. } => format!("provider {name}"),
                 Pending::GoalReplace { text } => format!("replace the goal with \"{text}\"? y/N"),
                 Pending::SettingField { key, value, error } => {
                     let now = self.setting_value(key);
@@ -8862,71 +8845,37 @@ impl App {
         None
     }
 
-    /// The picker as a centred bordered block, drawn after the normal frame.
-    ///
-    /// Absolute cursor addressing paints the rectangle without disturbing the
-    /// transcript, and the next full frame replaces it, leaving no residue.
-    #[allow(clippy::type_complexity)]
-    /// The provider form in the shared modal frame: the title row carries the
-    /// form's name and `esc`, each field is a row, and the keys line is the footer.
-    /// A text field shows its caret; the dialect shows arrows; the key row shows
-    /// dots, never the key.
-    fn provider_form_overlay(
-        &self,
-        name: &str,
-        fields: &[(String, String)],
-        at: usize,
-        caret: usize,
-        cols: usize,
-        rows: usize,
-    ) -> Option<(String, usize, usize, Vec<(usize, usize, usize, Target)>)> {
-        let width = modal_width(cols, 0);
-        if width < 4 || rows < 8 {
+    /// The provider form: one full-width row per field above the prompt, under the top edge, with the
+    /// current field highlighted and its caret in its row. The form's keys are in the status line.
+    fn provider_form_overlay(&self, fields: &[(String, String)], at: usize, caret: usize, cols: usize, rows: usize) -> Option<(String, usize, usize, Vec<(usize, usize, usize, Target)>)> {
+        let body = self.body_rows.clamp(1, rows.saturating_sub(1).max(1));
+        if cols < 4 || body < fields.len() + 1 {
             return None;
         }
-        let inner = width - 2;
         let key_env = fields.get(3).map(|f| f.1.clone()).unwrap_or_default();
         let stored = !key_env.is_empty() && crate::config::load_keys().iter().any(|(n, _)| *n == key_env);
-        // Where the caret is drawn, as (row in the frame, column in the row). The top border is row 0.
-        let mut at_caret = (0usize, 0usize);
-        let mut items: Vec<String> = Vec::new();
+        let y = body + 1 - fields.len();
+        let surface = if at == 0 { self.palette.theme.rgb(crate::theme::Slot::Select) } else { self.palette.panel_rgb() };
+        let mut out = format!("\x1b[{};1H{}", y - 1, boxes::top_edge_on(&self.palette, cols, surface));
         for (i, (label, text)) in fields.iter().enumerate() {
             let active = i == at;
-            let marker = if active { "▸" } else { " " };
-            let prefix = format!("{marker} {label:<8} ");
+            let prefix = format!("   {label:<8} ");
             let row = if label == "dialect" {
                 select_row(&prefix, text)
             } else if label == "api_key" {
-                let dots = "•".repeat(text.chars().count().min(24));
-                let status = if text.is_empty() {
-                    if stored { "set (type to replace)".to_string() } else { "not set".to_string() }
-                } else {
-                    dots
+                let status = match (text.is_empty(), stored) {
+                    (false, _) => "•".repeat(text.chars().count().min(24)),
+                    (true, true) => "set (type to replace)".to_string(),
+                    (true, false) => "not set".to_string(),
                 };
                 format!("{prefix}{status}")
             } else {
-                let (row, col) = text_row(&prefix, text, active.then_some(caret));
-                if active {
-                    at_caret = (1 + items.len(), col);
-                }
-                row
+                text_row(&prefix, text, active.then_some(caret)).0
             };
-            items.push(self.boxed(&row, inner, active));
+            let line = if active { self.boxed(&row, cols, true) } else { self.fill(&self.palette.paint(Role::User, &fit(&row, cols)), cols) };
+            out.push_str(&format!("\x1b[{};1H{line}", y + i));
         }
-        let keys = match fields.get(at).map(|f| f.0.as_str()) {
-            Some("dialect") => "↑↓ field · ←→ choose · Enter next · Esc cancel",
-            Some("model") => "↑↓ field · Tab models · Enter next · Esc cancel",
-            _ => "↑↓ field · ←→ caret · Enter next · Esc cancel",
-        };
-        // The keys sit on the bottom border, as the picker's do.
-        let (block, _) = self.modal_frame(&format!("provider {name}"), "", None, items, &[(keys.to_string(), None)], width);
-        let height = block.len();
-        let body = self.body_rows.clamp(1, rows.saturating_sub(1).max(1));
-        let x = (cols.saturating_sub(width)) / 2 + 1;
-        let y = (body.saturating_sub(height)) / 2 + 1;
-        let out = self.place_modal(&block, x, y);
-        let (row, col) = at_caret;
-        Some((out, x + col, y + row, Vec::new()))
+        Some((out, 0, 0, Vec::new()))
     }
 
     /// Give the open picker the window for this terminal, before it is drawn.
@@ -8940,8 +8889,8 @@ impl App {
     }
 
     fn overlay(&self, cols: usize, rows: usize) -> Option<(String, usize, usize, Vec<(usize, usize, usize, Target)>)> {
-        if let Some(Pending::ProviderForm { name, fields, at }) = &self.pending {
-            return self.provider_form_overlay(name, fields, *at, self.form_caret, cols, rows);
+        if let Some(Pending::ProviderForm { fields, at, .. }) = &self.pending {
+            return self.provider_form_overlay(fields, *at, self.form_caret, cols, rows);
         }
         // Every picker draws as rows above the prompt. A delete confirmation keeps its list in view but
         // takes no clicks.
@@ -9062,62 +9011,6 @@ impl App {
         format!("{head}{tail}")
     }
 
-
-    /// Place each row of a modal block at its column. The frame is drawn on the terminal's own background,
-    /// with no panel fill.
-    fn place_modal(&self, block: &[String], x: usize, y: usize) -> String {
-        let mut out = String::new();
-        for (i, line) in block.iter().enumerate() {
-            out.push_str(&format!("\x1b[{};{}H{line}", y + i, x));
-        }
-        out
-    }
-
-    /// The bordered frame every modal shares, `width` columns wide. The title sits at the left of the top
-    /// border and the counter at its right. An optional filter row and a rule follow, then the rows between
-    /// side lines, each already `width - 2` columns, and the key hints on the bottom border. Returns the
-    /// frame's rows and each hint's span, as (from, to, key) in columns from the frame's left edge.
-    fn modal_frame(&self, title: &str, count: &str, head: Option<String>, rows: Vec<String>, hints: &[(String, Option<Key>)], width: usize) -> (Vec<String>, Vec<(usize, usize, Key)>) {
-        let inner = width.saturating_sub(2);
-        let muted = |text: &str| self.palette.paint(Role::Thinking, text);
-        // The top border: `╭─ title ` at the left, ` count ─╮` at the right, and dashes between.
-        let right = if count.is_empty() { "─╮".to_string() } else { format!(" {count} ─╮") };
-        let right_w = right.chars().count();
-        let title = fit(title, width.saturating_sub(right_w + 4));
-        let left = format!("╭─ {title} ");
-        let fill = width.saturating_sub(left.chars().count() + right_w);
-        let mut block = vec![muted(&format!("{left}{}{right}", "─".repeat(fill)))];
-        if let Some(head) = head {
-            let used = unpaint(&head).chars().count();
-            block.push(format!("{}{head}{}{}", muted("│"), " ".repeat(inner.saturating_sub(used)), muted("│")));
-            block.push(muted(&format!("├{}┤", "─".repeat(inner))));
-        }
-        for row in rows {
-            block.push(format!("{}{row}{}", muted("│"), muted("│")));
-        }
-        // The bottom border: `╰─ ` and the hints joined by ` · `, then dashes and `╯`. A hint that does not
-        // fit is dropped, with those after it.
-        let mut line = muted("╰─ ");
-        let mut col = 3usize;
-        let mut spans = Vec::new();
-        for (i, (text, key)) in hints.iter().enumerate() {
-            let sep = if i == 0 { "" } else { " · " };
-            let start = col + sep.chars().count();
-            let end = start + text.chars().count();
-            if end + 2 > width {
-                break;
-            }
-            line.push_str(&muted(sep));
-            line.push_str(&muted(text));
-            col = end;
-            if let Some(key) = key {
-                spans.push((start, end - 1, key.clone()));
-            }
-        }
-        let fill = width.saturating_sub(col + 2);
-        block.push(format!("{line}{}", muted(&format!(" {}╯", "─".repeat(fill)))));
-        (block, spans)
-    }
 
     /// Fit one row of text to the interior width and pad it with spaces.
     fn boxed(&self, text: &str, inner: usize, selected: bool) -> String {
@@ -9593,8 +9486,8 @@ impl App {
     /// The status bar: what it waits on and what the turn is doing on the
     /// left; the context tokens with their share, the cost, and the command
     /// hint on the right; the directory at the far right when it fits.
-    /// The keys of the open picker or form, for the status line: the choice when rows show, the
-    /// close key, then each row action. None when nothing is open.
+    /// The keys of the open picker or provider form, for the status line: for a picker, the choice when
+    /// rows show, the close key, then each row action. None when nothing is open.
     fn picker_keys(&self) -> Option<Vec<String>> {
         match &self.pending {
             Some(Pending::Pick(p)) => {
@@ -9605,6 +9498,14 @@ impl App {
                 keys.push("esc close".into());
                 keys.extend(p.row_actions().into_iter().map(|(key, label)| format!("{label} ctrl+{key}")));
                 Some(keys)
+            }
+            Some(Pending::ProviderForm { fields, at, .. }) => {
+                let keys = match fields.get(*at).map(|f| f.0.as_str()) {
+                    Some("dialect") => "↑↓ field · ←→ choose · Enter next · Esc cancel",
+                    Some("model") => "↑↓ field · Tab models · Enter next · Esc cancel",
+                    _ => "↑↓ field · ←→ caret · Enter next · Esc cancel",
+                };
+                Some(vec![keys.to_string()])
             }
             _ => None,
         }
