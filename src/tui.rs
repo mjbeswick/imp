@@ -9102,11 +9102,10 @@ impl App {
         let inner = cols;
         // The last menu row sits on the transcript's last row, above the composer.
         let body = self.body_rows.clamp(1, rows.saturating_sub(1).max(1));
-        // The top edge is the first row, and the query line sits under it, above the items. A body too
-        // short for both draws the items alone.
+        // The top edge is the first row, above the items. A body too short for both draws the items alone.
+        // There is no query line: the composer already shows the typed text.
         let edged = body > 1;
-        let query = body > 2;
-        let room = body.saturating_sub(usize::from(edged) + usize::from(query)).max(1);
+        let room = body.saturating_sub(usize::from(edged)).max(1);
         // The command menu draws its scroll window, so the rows drawn match the
         // rows the selection moves through. A short terminal shows fewer rows and
         // scrolls to keep the highlight visible. The `@` menu keeps its row count.
@@ -9123,17 +9122,14 @@ impl App {
         // Each row is drawn across the full width with no side line. The highlight covers the whole row.
         let mut out = String::new();
         if edged {
-            let edge_row = y - 1 - usize::from(query);
-            let surface = if !query && lines.first().is_some_and(|(_, _, selected)| *selected) {
+            // The edge takes the colour of the first row under it: the select colour when it is selected.
+            let edge_row = y - 1;
+            let surface = if lines.first().is_some_and(|(_, _, selected)| *selected) {
                 self.palette.theme.rgb(crate::theme::Slot::Select)
             } else {
                 self.palette.panel_rgb()
             };
             out.push_str(&format!("\x1b[{};1H{}", edge_row, boxes::top_edge_on(&self.palette, cols, surface)));
-        }
-        if query {
-            let line = self.query_line(picker, matches.len(), cols);
-            out.push_str(&format!("\x1b[{};1H{}", y - 1, self.fill(&line, cols)));
         }
         let mut targets = Vec::new();
         for (row, (text, at, selected)) in lines.iter().take(height).enumerate() {
@@ -9157,22 +9153,6 @@ impl App {
             targets.push((y + row, 0, cols, Target::Row(*at)));
         }
         Some((out, 0, 0, targets))
-    }
-
-    /// The query line above the autocomplete's items: `> ` and the typed query, then the count of matches
-    /// `matches/items` at the right, muted.
-    fn query_line(&self, picker: &Picker, matches: usize, cols: usize) -> String {
-        let count = format!("{matches}/{}", picker.items.len());
-        let query = fit(&picker.filter, cols.saturating_sub(count.chars().count() + 3));
-        let used = 2 + query.chars().count();
-        let gap = cols.saturating_sub(used + count.chars().count());
-        format!(
-            "{}{}{}{}",
-            self.palette.paint(Role::Info, "> "),
-            self.palette.paint(Role::User, &query),
-            " ".repeat(gap),
-            self.palette.paint(Role::Thinking, &count)
-        )
     }
 
     /// One item row with its matched letters in the accent colour. Text from `column` on is the description:
