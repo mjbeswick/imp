@@ -2,11 +2,11 @@
 
 ### Requirement: The provider form is drawn as picker rows
 
-The system SHALL draw the provider form, when adding or editing a provider, as one row per field above the prompt, each row as the field name and its value, SHALL highlight the current field, SHALL edit the current field's text in the prompt row as the field name, a colon and its value, and SHALL keep the form's keys unchanged.
+The system SHALL draw the provider form, when adding or editing a provider, as one row per field above the prompt, each row as the field name and its value, SHALL highlight the current field and draw its caret in its row, SHALL show the form's keys in the status line, and SHALL keep the form's keys unchanged.
 
 #### Scenario: Edit a provider
 - **WHEN** the user edits the provider `work`
-- **THEN** its fields are drawn as rows above the prompt, and the prompt row reads the first field's name and value with the cursor
+- **THEN** its fields are drawn as full-width rows above the prompt with no border, the first field is highlighted with the caret in its row, and the status line shows the form's keys
 
 #### Scenario: Keys unchanged
 - **WHEN** the provider form is open

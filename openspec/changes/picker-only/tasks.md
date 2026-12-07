@@ -6,7 +6,7 @@
 - [ ] 1.2 Test: a picker's typed filter shows in the prompt row as `<title>: <filter>`, and the draft returns when the picker closes. Confirm it fails before the change.
 - [ ] 1.3 Test: while the session picker is open, the status line ends with `enter choose · esc close` and its row actions; when it closes, it ends with the cost. Confirm it fails before the change.
 - [ ] 1.4 Test: Ctrl+P on an empty composer opens nothing, and the status line does not contain `ctrl+p`. Confirm it fails before the change.
-- [ ] 1.5 Test: the provider form draws one row per field above the prompt and edits the current field in the prompt row; ↑, ↓, Enter and Esc work as before. Confirm it fails before the change.
+- [ ] 1.5 Test: the provider form draws one full-width row per field above the prompt with no border, the caret in the current row, and its keys in the status line; ↑, ↓, Enter and Esc work as before. Confirm it fails before the change.
 
 ## 2. Implementation
 
@@ -14,7 +14,7 @@
 - [ ] 2.2 Draw a picker's filter in the prompt row through `pending_row` (`src/tui.rs`).
 - [ ] 2.3 Show the open picker's keys at the right of the status line, and make the settings note a muted last row (`src/tui.rs`).
 - [ ] 2.4 Remove Ctrl+P, the palette list and the `ctrl+p commands` hint (`src/tui.rs`, `src/help.rs`).
-- [ ] 2.5 Draw the provider form as picker rows, and remove `provider_form_overlay` (`src/tui.rs`).
+- [ ] 2.5 Draw the provider form's rows above the prompt with no frame, and move its keys to the status line (`src/tui.rs`).
 
 ## 3. Existing tests and validation
 

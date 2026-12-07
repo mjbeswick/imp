@@ -14,7 +14,7 @@ UI: one layout, no frame, and fewer keys to learn.
 - The centred modal frame is removed: its title row, filter row, rule, width rules, padding and key-hint border.
 - A picker's filter is shown in the prompt row as `<title>: <filter>`, the same way the rename and setting fields
   are already shown.
-- The provider form draws its fields as picker rows. The field being edited is shown in the prompt row.
+- The provider form draws its fields as full-width rows above the prompt, with no frame.
 - The open picker's keys (`enter`, `esc` and row actions such as `delete ctrl+x`) show at the right of the status
   line, in place of the modal's bottom border.
 - **BREAKING** Ctrl+P and the command palette are removed. The slash list reaches every command. The status line no

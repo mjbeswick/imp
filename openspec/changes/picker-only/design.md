@@ -24,9 +24,10 @@ when the picker closes.
 
 ## The provider form
 
-`provider_form_overlay` is removed. The form's fields draw as rows above the prompt through the same row code,
-one row per field as `name  value`, with the current field highlighted. The current field's text is edited in the
-prompt row, as `<field>: <value>`. The keys do not change.
+`provider_form_overlay` keeps its field rows and loses its frame. The rows draw full-width above the prompt,
+under the top edge, with the caret in the current field's row, as now. Its keys line moves to the status line.
+Moving the caret to the prompt row was rejected: the `dialect` choice, the masked key and Tab completion would each
+need new prompt-row code.
 
 ## Keys in the status line
 
