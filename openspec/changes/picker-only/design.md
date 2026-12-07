@@ -46,7 +46,9 @@ key acts no longer has palette rows to check.
 ## Expected bytes
 
 A decrease. The modal frame, the width rules, the provider form overlay and the palette go, and no drawing code is
-added. The figure is measured with `./scripts/size.sh` after the change and recorded in the archive commit.
+added.
+
+Measured after task 3.1 with `./scripts/size.sh`: 1122880 bytes, a decrease of 16560 bytes from 1139440 bytes.
 
 ## Risks
 
