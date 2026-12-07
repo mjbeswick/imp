@@ -12,8 +12,8 @@ and directory filter already match the reference and stay as they are.
 - The title row reads `search sessions` with a cursor at the left and `esc` at the right, replacing the `sessions · N of M` title.
 - The footer lists `current directory ctrl+a` at the left and `delete ctrl+x`, `rename ctrl+r` at the right. `new` leaves the footer. Ctrl+N still starts a new session.
 - Delete moves to Ctrl+X. Ctrl+D stays reserved for exit, as in `ctrl-d-exit`.
-- A session row with a change name shows it muted at the right edge. A live status label, when present, takes the rightmost position.
-- Live sessions show a right-aligned status label on the title row of each session. Approval requests take priority when space is tight.
+- A session row with a change name shows it muted at the right edge.
+- Deferred: a live status label on each session row was planned here, then taken out before the archive. It is not built.
 - The title row, headings, footer, and highlight use theme slots, so each theme keeps its colours.
 
 ## Capabilities
@@ -24,7 +24,7 @@ None.
 
 ### Modified Capabilities
 
-- `picker`: the footer requirement's session scenario, and new requirements for the session title row, change label, and live status.
+- `picker`: the footer requirement's session scenario, and new requirements for the session title row and the change label.
 
 ## Out of Scope
 

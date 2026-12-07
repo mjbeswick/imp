@@ -41,7 +41,9 @@
 A few lines of layout and one optional store field. The size change is measured with `./scripts/size.sh` after
 implementation. No fixed figure is claimed.
 
-## Live status labels
+## Live status labels (deferred, not built)
+
+This section is kept as a record. The requirement is out of the spec, and `picker-only` replaces the modal.
 
 Read live state by session ID from the runtime when rendering the picker.
 Use a permission request before an input request, and an input request before

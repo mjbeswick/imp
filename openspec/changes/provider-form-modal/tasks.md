@@ -15,4 +15,4 @@
 - [x] 3.1 Update provider form tests that assumed the old frame.
 - [x] 3.2 Run `cargo test` and `openspec validate --all --strict`.
 - [x] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
-- [ ] 3.4 Edit a provider in a real terminal and record the result in design.md.
+- [ ] 3.4 Edit a provider in a real terminal and record the result in design.md. Superseded by `picker-only`, which removes this modal; not done.
