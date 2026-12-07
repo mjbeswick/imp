@@ -20,3 +20,7 @@
 - [x] 3.2 Run `cargo test`, `openspec validate --all --strict`, and `./scripts/size.sh`.
 - [x] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
 - [ ] 3.4 Open the sessions modal in a real terminal and compare it with the reference image. Record the result in design.md.
+
+## 4. Live session status
+
+- [ ] 4.1 Show live session status on the session row. Verify state transitions, approval precedence, idle and saved rows, colour-off text, and narrow layouts with a change name.

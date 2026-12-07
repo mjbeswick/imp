@@ -40,3 +40,16 @@
 
 A few lines of layout and one optional store field. The size change is measured with `./scripts/size.sh` after
 implementation. No fixed figure is claimed.
+
+## Live status labels
+
+Read live state by session ID from the runtime when rendering the picker.
+Use a permission request before an input request, and an input request before
+turn activity, when more than one state applies. Derive the label on each
+render so it follows state transitions. Keep the saved waiting and unread
+markers independent of the live label.
+
+Place the status at the right edge, with the muted change name immediately
+to its left when space permits. Apply the width priority in the picker spec
+within the existing single-line layout. Expected incremental release growth
+is about 1 KiB, with no new dependencies or saved fields.

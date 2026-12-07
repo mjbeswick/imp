@@ -28,16 +28,32 @@ The system SHALL draw the session picker's title row as the search prompt `searc
 
 ### Requirement: Session rows show their change name
 
-The system SHALL draw a session's change name, when the session has one, muted and right-aligned on its row, SHALL draw nothing at the right of a row with no change name, and SHALL drop that name before cutting the session title when the row is narrow.
+The system SHALL draw a session's change name, when the session has one, muted at the right of its row or immediately before its live status label, SHALL omit the change label when no change name is set, and SHALL drop that name before cutting the session title when the row is narrow.
 
 #### Scenario: Row with a change name
-- **WHEN** a session belongs to the change `settings-window-usability`
+- **WHEN** a session has no live status label and belongs to the change `settings-window-usability`
 - **THEN** its row shows `settings-window-usability` muted at the right edge
 
 #### Scenario: Row without a change name
-- **WHEN** a session has no change name
+- **WHEN** a session has neither a change name nor a live status label
 - **THEN** its row shows nothing at the right edge
 
 #### Scenario: Narrow row
 - **WHEN** a row is too narrow for both its title and its change name
 - **THEN** the change name is dropped and the title is kept whole where it fits
+
+### Requirement: Session rows show live status
+
+The system SHALL show `Working` while a live session is processing a turn, `Waiting for input` while it awaits an answer to a pending question, and `Needs approval` while it awaits permission. The system SHALL render the status as right-aligned text on the same line as the session title, including with colour disabled. An idle session or a saved session without a live state SHALL omit the status label.
+
+#### Scenario: Live status changes
+- **WHEN** a live session moves from processing a turn to waiting for an answer or permission
+- **THEN** the session row reflects its current state on the next render, using the approval label for a permission request
+
+#### Scenario: Saved sessions
+- **WHEN** the picker shows a saved session with no live state
+- **THEN** the row has no live status label and still shows any existing saved waiting or unread marker
+
+#### Scenario: Narrow session row
+- **WHEN** the title, change name, and status do not all fit on the row
+- **THEN** the system drops the change name first, drops `Working` or `Waiting for input` if needed to keep the title whole, and keeps `Needs approval` ahead of title text whenever the full approval label fits on the row
