@@ -2760,3 +2760,103 @@ The system SHALL mark the selected row of a picker or dialog with the select bac
 
 - **WHEN** a row is not selected
 - **THEN** it has no marker and no select background
+
+### Requirement: Modals are bordered frames with their title and hints on the border
+
+The system SHALL draw every picker and dialog as a bordered frame: the title and the position counter (such as `1/27`) on the top border, a `>` filter prompt with the caret on the first inner row, a rule separating the filter from the rows, the rows below it, and the key hints (such as `Enter choose · Esc close`) on the bottom border. The highlighted row SHALL carry a `▶` marker and the select background across its width. This supersedes the panel-filled picker design.
+
+#### Scenario: Top border
+
+- **WHEN** the command picker is open with 27 commands and `/help` is highlighted
+- **THEN** the top border reads `commands` at the left and `1/27` at the right, and `/help` shows `▶` with the select background
+
+#### Scenario: Filter and rule
+
+- **WHEN** a picker is open
+- **THEN** its first inner row is the `>` prompt with the caret, and a rule separates it from the rows
+
+#### Scenario: Bottom border hints
+
+- **WHEN** a picker is open
+- **THEN** its bottom border reads the key hints, such as `Enter choose · Esc close`
+
+### Requirement: The provider form and the message actions use the same frame
+
+The system SHALL draw the provider form and the message actions modal in the same bordered frame, with their title and hints on the border.
+
+#### Scenario: Provider form frame
+
+- **WHEN** the provider form opens
+- **THEN** it is drawn in the bordered frame, with its title on the top border
+
+### Requirement: Modals fit the terminal
+
+The system SHALL draw every modal row within the terminal width, SHALL cut a help or palette description that does not fit with `…` on the same row, SHALL NOT draw a modal's bottom border over the status line, and SHALL keep a key's description visible at narrow widths by cutting the key text first.
+
+#### Scenario: Help row too long
+- **WHEN** a help row's description is wider than the modal at 100 columns
+- **THEN** the description is cut with `…` on that row and no part of it appears on the next row
+
+#### Scenario: Mode picker above the status line
+- **WHEN** the mode picker is open in a 100-column terminal
+- **THEN** its bottom border is on its own row above the status line, and the status line is whole
+
+#### Scenario: Keys modal when narrow
+- **WHEN** the keys modal is open in a 48-column terminal
+- **THEN** each row shows its description, with the key text cut first
+
+### Requirement: The provider form is drawn in the modal component
+
+The system SHALL draw the provider form, when editing or adding a provider, inside the same modal component the other pickers and dialogs use, with that component's frame, title row, and footer, and SHALL keep the form's fields, caret, and save and cancel keys unchanged.
+
+#### Scenario: Edit opens the shared modal
+
+- **WHEN** the user edits a provider
+- **THEN** the provider form opens inside the shared modal frame, with the same border and title row as other modals
+
+#### Scenario: Add opens the shared modal
+
+- **WHEN** the user adds a provider
+- **THEN** the provider form opens inside the same shared modal frame
+
+#### Scenario: Keys unchanged
+
+- **WHEN** the provider form is open inside the modal
+- **THEN** the field, caret, save, and cancel keys work as before
+
+### Requirement: A Background modal lists running agents and jobs
+
+The system SHALL open a Background modal, from `/background` and from the running count in the status row, listing every running child agent and background job, each with its name, its current step, its elapsed time, and its last output line, and SHALL show an empty state when nothing is running.
+
+#### Scenario: Open from the status row
+
+- **WHEN** a child agent and a background job are running and the user clicks the running count in the status row
+- **THEN** the Background modal lists both, each with its name, current step, elapsed time, and last output line
+
+#### Scenario: Nothing running
+
+- **WHEN** nothing is running and the user runs `/background`
+- **THEN** the modal says that nothing is running
+
+### Requirement: Enter opens an agent's transcript or a job's log
+
+The system SHALL open the child agent's transcript when Enter is pressed on an agent row, and the job's log when Enter is pressed on a job row, and SHALL return to the Background modal on Escape.
+
+#### Scenario: Open an agent
+
+- **WHEN** the user presses Enter on a child agent row
+- **THEN** that agent's transcript opens, and Escape returns to the Background modal
+
+#### Scenario: Open a job
+
+- **WHEN** the user presses Enter on a job row
+- **THEN** that job's log opens, and Escape returns to the Background modal
+
+### Requirement: The Background list updates as work runs
+
+The system SHALL update the Background modal while it is open, so each row's step, elapsed time, and last output line stay current, and SHALL drop a row when its agent or job ends.
+
+#### Scenario: Row ends
+
+- **WHEN** a job finishes while the modal is open
+- **THEN** its row is removed and the count in the status row drops by one

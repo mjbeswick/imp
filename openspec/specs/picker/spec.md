@@ -359,7 +359,7 @@ The system SHALL draw a footer bar at the bottom of a picker box when the picker
 
 #### Scenario: Sessions footer
 - **WHEN** the session picker is open
-- **THEN** the footer bar lists `current directory ctrl+a` at the left and `new ctrl+n`, `delete ctrl+d`, and `rename ctrl+r` at the right
+- **THEN** the footer bar lists `current directory ctrl+a` at the left and `delete ctrl+x` and `rename ctrl+r` at the right
 
 #### Scenario: No actions
 - **WHEN** a picker declares no row actions
@@ -496,3 +496,31 @@ The system SHALL draw the selected row of the model picker with its highlight ac
 
 - **WHEN** a picker other than the model picker is open
 - **THEN** its selected row keeps its left accent bar
+
+### Requirement: The session picker title row is a search prompt
+
+The system SHALL draw the session picker's title row as the search prompt `search sessions` with the filter cursor at its left, SHALL draw `esc` at the right of the same row, and SHALL NOT show the listed-of-total count in the title row.
+
+#### Scenario: Empty filter
+- **WHEN** the session picker opens with no filter text
+- **THEN** the title row reads `search sessions` with the cursor at the left and `esc` at the right
+
+#### Scenario: Count not shown
+- **WHEN** the picker lists 20 of 101 sessions
+- **THEN** the title row does not show a count
+
+### Requirement: Session rows show their change name
+
+The system SHALL draw a session's change name, when the session has one, muted at the right of its row, SHALL omit the change label when no change name is set, and SHALL drop that name before cutting the session title when the row is narrow.
+
+#### Scenario: Row with a change name
+- **WHEN** a session belongs to the change `settings-window-usability`
+- **THEN** its row shows `settings-window-usability` muted at the right edge
+
+#### Scenario: Row without a change name
+- **WHEN** a session has no change name
+- **THEN** its row shows nothing at the right edge
+
+#### Scenario: Narrow row
+- **WHEN** a row is too narrow for both its title and its change name
+- **THEN** the change name is dropped and the title is kept whole where it fits
