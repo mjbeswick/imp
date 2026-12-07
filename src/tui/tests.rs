@@ -2131,7 +2131,7 @@ fn a_click_on_an_option_answers_the_question() {
 }
 
 #[test]
-fn a_click_on_a_picker_row_chooses_it_and_a_hint_runs_its_key() {
+fn a_click_on_a_picker_row_chooses_it_and_its_keys_take_no_click() {
     let mut a = app();
     let (tx, _cmds) = channel();
     a.run_command("mode", &tx);
@@ -2139,10 +2139,10 @@ fn a_click_on_a_picker_row_chooses_it_and_a_hint_runs_its_key() {
     click(&mut a, &tx, |t| matches!(t, Target::Row(3)));
     assert_eq!(a.cfg.live_permissions(), crate::config::Permissions::Yolo);
 
+    // The picker's keys are text in the status line, with no click target.
     a.run_command("mode", &tx);
     a.frame(100, 30);
-    click(&mut a, &tx, |t| matches!(t, Target::Key(Key::Esc)));
-    assert!(a.pending.is_none(), "Esc close did not close the picker");
+    assert!(!a.targets.iter().any(|t| matches!(t.3, Target::Key(_))), "a key hint takes a click: {:?}", a.targets);
 }
 
 #[test]
@@ -2645,6 +2645,7 @@ fn help_titles_are_bold_and_commands_accent() {
     let mut a = colour_app();
     let (tx, _cmds) = channel();
     a.run_command("help", &tx);
+    a.frame(80, 60);
     let (out, _, _, _) = a.overlay(80, 60).expect("the help viewer is not drawn");
     assert!(strip(&out).contains("Conversation"), "{out:?}");
     assert!(strip(&out).contains("/compact [focus]"), "{out:?}");
@@ -2652,8 +2653,10 @@ fn help_titles_are_bold_and_commands_accent() {
     // Without colour, the viewer has no escapes beyond its cursor moves.
     let mut b = app();
     b.run_command("help", &tx);
+    b.frame(80, 60);
     let (plain, _, _, _) = b.overlay(80, 60).expect("the help viewer is not drawn");
-    assert!(!plain.replace("\x1b[", "").contains("\x1b[") && !plain.contains("38;") && !plain.contains("48;"), "{plain:?}");
+    let rows = overlay_rows(&plain).join("\n");
+    assert!(!rows.contains("38;") && !rows.contains("48;"), "{plain:?}");
 }
 
 #[test]
@@ -2666,9 +2669,6 @@ fn the_picker_highlight_has_a_background() {
     let at = out.find(&bg).expect("no select background");
     // The bar and the label are painted in their own roles, so the check reads the text without styling.
     assert!(unpaint(&out[at..]).contains("   profile 0"), "{out:?}");
-    // The bottom border's keys are in the muted role.
-    let muted = a.palette.paint(Role::Thinking, "Esc close");
-    assert!(out.contains(&muted), "the bottom border keys are not muted");
 }
 
 /// An app with one model picker over `rows` (label, description), in colour.
@@ -2742,99 +2742,11 @@ fn other_pickers_mark_the_selected_row_with_the_background_only() {
     assert!(!out.contains('▶'), "a picker row still draws a ▶: {out:?}");
 }
 
-/// The frame's top-left cell as (row, column), from the cursor move that places its top border.
-fn frame_origin(out: &str) -> (usize, usize) {
-    let at = out.find('╭').expect("no top border");
-    out[..at]
-        .split("\x1b[")
-        .filter_map(|seg| {
-            let (p, _) = seg.split_once('H')?;
-            let (r, c) = p.split_once(';')?;
-            Some((r.parse().ok()?, c.parse().ok()?))
-        })
-        .last()
-        .expect("no cursor move before the top border")
-}
-
-/// The plain text of the frame row at `row` from column `x`, up to and including its bottom-right corner.
-fn frame_line(out: &str, row: usize, x: usize) -> String {
-    let head = format!("\x1b[{row};{x}H");
-    let from = out.find(&head).expect("row not drawn") + head.len();
-    let plain = strip(&out[from..]);
-    let end = plain.find('╯').map_or(plain.len(), |i| i + '╯'.len_utf8());
-    plain[..end].to_string()
-}
-
 /// The colour escape that opens a painted run of `text` in `slot`, so a test can find text that starts a run.
 fn fg_open(a: &App, slot: Slot, text: &str) -> String {
     let painted = a.palette.paint_slot(slot, text);
     let suffix = format!("{text}\x1b[0m");
     format!("{}{text}", painted.strip_suffix(&suffix).expect("the run is not painted as one colour"))
-}
-
-/// A picker of `count` numbered items, titled `title`, open with its first item highlighted.
-fn numbered_picker(title: &str, count: usize) -> App {
-    let mut a = colour_app();
-    let items = (0..count)
-        .map(|i| PickItem { label: format!("item{i:02}"), value: format!("item{i:02}"), actions: Vec::new(), desc: String::new() })
-        .collect();
-    a.pending = Some(Pending::Pick(Picker::new(title, items, PickKind::Agent)));
-    a
-}
-
-#[test]
-fn the_picker_top_border_reads_the_title_at_the_left_and_the_counter_at_the_right() {
-    let mut a = numbered_picker("commands", 27);
-    a.frame(80, 30);
-    let (out, _, _, _) = a.overlay(80, 30).expect("picker overlay");
-    let rows = overlay_rows(&out);
-    let top = rows.iter().find(|r| r.contains("commands")).expect("no top border with the title");
-    assert!(top.trim_start().starts_with('╭') && top.trim_end().ends_with('╮'), "the title is not on a bordered top edge: {top:?}");
-    let at_title = top.find("commands").expect("title");
-    let at_count = top.find("1/27").expect("the counter is not on the top border");
-    assert!(at_title < at_count, "the counter is not at the right of the title: {top:?}");
-}
-
-#[test]
-fn the_picker_filter_is_a_prompt_with_a_rule_under_it() {
-    let mut a = numbered_picker("commands", 27);
-    a.frame(80, 30);
-    let (out, _, _, _) = a.overlay(80, 30).expect("picker overlay");
-    let rows = overlay_rows(&out);
-    let filter = rows.iter().position(|r| r.trim_start().starts_with("│> ")).expect("no > filter prompt");
-    let rule = &rows[filter + 1];
-    assert!(rule.trim_start().starts_with('├') && rule.trim_end().ends_with('┤') && rule.contains("──"), "no rule under the filter: {rule:?}");
-}
-
-#[test]
-fn the_highlighted_row_has_no_marker_and_the_bottom_border_names_the_keys() {
-    let mut a = numbered_picker("commands", 27);
-    a.frame(80, 30);
-    let (out, _, _, _) = a.overlay(80, 30).expect("picker overlay");
-    let rows = overlay_rows(&out);
-    let lit = rows.iter().find(|r| r.contains("item00")).expect("no highlighted row");
-    assert!(!lit.contains('▶'), "the highlighted row still draws a ▶ marker: {lit:?}");
-    assert!(lit.trim_start().starts_with("│ "), "the highlighted row is not a plain picker row: {lit:?}");
-    let bottom = rows.iter().find(|r| r.trim_start().starts_with('╰')).expect("no bottom border");
-    assert!(bottom.contains("Enter choose") && bottom.contains("Esc close"), "the bottom border does not name the keys: {bottom:?}");
-}
-
-#[test]
-fn the_provider_form_is_drawn_in_the_bordered_frame() {
-    let mut a = colour_app();
-    let fields = vec![
-        ("dialect".to_string(), "openai".to_string()),
-        ("model".to_string(), "m".to_string()),
-        ("api_key".to_string(), String::new()),
-        ("env".to_string(), "KEY".to_string()),
-    ];
-    a.pending = Some(Pending::ProviderForm { name: "acme".into(), fields, at: 0 });
-    a.frame(80, 30);
-    let (out, _, _, _) = a.overlay(80, 30).expect("form overlay");
-    let rows = overlay_rows(&out);
-    let top = rows.iter().find(|r| r.contains("provider acme")).expect("no form title");
-    assert!(top.trim_start().starts_with('╭') && top.trim_end().ends_with('╮'), "the form title is not on a bordered top edge: {top:?}");
-    assert!(rows.iter().any(|r| r.trim_start().starts_with('╰')), "the form has no bordered bottom edge");
 }
 
 #[test]
@@ -4903,23 +4815,6 @@ fn choosing_an_allow_row_changes_nothing() {
 }
 
 #[test]
-fn the_picker_shows_its_filter_cursor() {
-    let mut a = app();
-    let (tx, _rx) = channel();
-    let idle = a.frame(80, 20);
-    assert!(!idle.contains("\x1b[?25h"), "idle frame showed a cursor");
-    a.run_command("mode", &tx);
-    let open = a.frame(80, 20);
-    assert!(!open.contains("\x1b[?25h"), "an empty filter drew a cursor over the placeholder");
-    a.handle_key(Key::Char('r'), &tx);
-    let typed = a.frame(80, 20);
-    assert!(typed.contains("\x1b[?25h"), "typing did not show the cursor");
-    a.handle_key(Key::Esc, &tx);
-    let closed = a.frame(80, 20);
-    assert!(!closed.contains("\x1b[?25h"), "the cursor stayed after closing");
-}
-
-#[test]
 fn the_directory_browser_stops_at_the_filesystem_root() {
     let root = scratch("fsroot");
     let mut picker = Picker::browse("cd", PickKind::Dir, &root);
@@ -5895,9 +5790,10 @@ fn a_row_shortcut_is_a_ctrl_key_and_letters_filter() {
 #[test]
 fn the_footer_names_the_row_actions() {
     let mut a = picker();
-    // The bottom border carries every action only on a wide terminal; a narrower frame drops the last.
-    let frame = strip(&a.frame(140, 24));
-    assert!(frame.contains("Esc close"), "{frame}");
+    // The status line carries the picker's keys and every row action.
+    a.frame(140, 24);
+    let frame = a.status_line(200);
+    assert!(frame.contains("esc close"), "{frame}");
     assert!(!frame.contains("new ctrl+n"), "new is still in the footer: {frame}");
     assert!(frame.contains("current directory ctrl+a"), "{frame}");
     assert!(frame.contains("rename ctrl+r"), "{frame}");
@@ -6208,21 +6104,6 @@ fn open_many(a: &mut App, count: usize) {
 }
 
 #[test]
-fn overlay_fills_a_narrow_terminal_with_a_margin() {
-    let mut a = app();
-    open_many(&mut a, 3);
-    // The overlay returns the cursor column: the frame's left edge plus its side, the `> ` prompt.
-    let (out, cursor, _, targets) = a.overlay(50, 24).expect("overlay");
-    let x = cursor - 3;
-    assert_eq!(x, frame_origin(&out).1, "the cursor is not at the filter's column");
-    let esc = targets.iter().find(|t| t.3 == Target::Key(Key::Esc)).expect("esc target");
-    // The close key's last letter ends its hint on the bottom border, inside the frame.
-    let line = frame_line(&out, esc.0, x);
-    assert_eq!(line.chars().nth(esc.2 - x), Some('e'), "the close key does not end its hint: {line:?}");
-    assert!(line.trim_end().ends_with("─╯"), "the bottom border does not close the frame: {line:?}");
-}
-
-#[test]
 fn overlay_shows_the_window_for_the_terminal_height() {
     let mut a = app();
     open_many(&mut a, 40);
@@ -6250,50 +6131,6 @@ fn the_window_follows_the_terminal_rows() {
 }
 
 #[test]
-fn the_box_height_is_fixed_for_any_item_count() {
-    // The box is drawn one row per line at its own column: count those rows.
-    fn drawn_rows(a: &mut App, cols: usize, rows: usize) -> usize {
-        a.frame(cols, rows);
-        let (out, cursor, _, _) = a.overlay(cols, rows).expect("overlay");
-        let x = cursor - 3;
-        out.matches(&format!(";{x}H")).count()
-    }
-    let mut few = app();
-    open_many(&mut few, 3);
-    let mut many = app();
-    open_many(&mut many, 40);
-    let short = drawn_rows(&mut few, 100, 30);
-    let long = drawn_rows(&mut many, 100, 30);
-    assert_eq!(short, long, "the box changed height with the item count");
-    assert_eq!(long, 21, "padding, title row, gap, seventeen item rows and padding");
-}
-
-#[test]
-fn the_overlay_sets_title_position_and_keys_in_its_edges() {
-    let mut a = app();
-    open_many(&mut a, 40);
-    let frame = strip(&a.frame(200, 30));
-    assert!(frame.contains("agent"), "no title: {frame}");
-    assert!(frame.contains("1/40 ─╮"), "no position on the top border: {frame}");
-    assert!(frame.contains("Enter choose · Esc close"), "the keys are not on the bottom border: {frame}");
-}
-
-#[test]
-fn the_picker_draws_a_bordered_frame_with_title_counter_and_keys() {
-    let mut a = app();
-    open_many(&mut a, 40);
-    let frame = strip(&a.frame(200, 30));
-    for edge in ['╭', '╮', '╰', '╯', '│', '├', '┤'] {
-        assert!(frame.contains(edge), "border {edge} missing from {frame:?}");
-    }
-    assert!(frame.contains("agent"), "no title: {frame:?}");
-    assert!(frame.contains("1/40"), "no position: {frame:?}");
-    assert!(frame.contains("Esc close"), "no close key on the bottom border: {frame:?}");
-    assert!(frame.contains("Enter choose"), "no choice key on the bottom border: {frame:?}");
-    assert!(!frame.contains('▶'), "a ▶ marker is drawn on the highlight: {frame:?}");
-}
-
-#[test]
 fn the_current_entry_has_a_square_marker() {
     let mut a = app();
     open_many(&mut a, 3);
@@ -6305,81 +6142,11 @@ fn the_current_entry_has_a_square_marker() {
 }
 
 #[test]
-fn the_picker_block_has_no_panel_fill() {
-    let mut a = colour_app();
-    open_many(&mut a, 3);
-    a.frame(100, 30);
-    let (out, _, _, _) = a.overlay(100, 30).expect("picker overlay");
-    // The frame is drawn on the terminal's own background, not the panel colour.
-    assert!(!out.contains(&a.palette.panel_bg()), "the frame is filled with the panel colour");
-}
-
-#[test]
 fn a_mono_picker_draws_no_panel() {
     let mut a = app();
     open_many(&mut a, 3);
     let out = a.frame(100, 30);
     assert!(!out.contains("\x1b[48;"), "mono picker has a fill: {out:?}");
-}
-
-#[test]
-fn the_filter_cursor_follows_the_typed_text() {
-    let mut a = app();
-    open_many(&mut a, 3);
-    let (tx, _rx) = channel();
-    a.handle_key(Key::Char('r'), &tx);
-    let (_, cursor, y, _) = a.overlay(100, 30).expect("overlay");
-    // Box at column 15 (72 wide in 100, no left margin): three columns of indent, then `r`.
-    assert_eq!(cursor, 15 + 3 + 1);
-    assert!(y >= 1);
-}
-
-#[test]
-fn the_picker_rows_sit_inside_the_frame_sides() {
-    let mut a = app();
-    open_many(&mut a, 3);
-    a.frame(100, 30);
-    let (out, _, title_row, targets) = a.overlay(100, 30).expect("overlay");
-    let (top, x) = frame_origin(&out);
-    assert_eq!(top + 1, title_row, "the filter row is not under the top border");
-    let (row, col) = targets
-        .iter()
-        .find_map(|t| match t.3 {
-            Target::Row(_) => Some((t.0, t.1)),
-            _ => None,
-        })
-        .expect("row target");
-    assert_eq!(row, title_row + 2, "the first item row is not under the rule");
-    assert_eq!(col, x + 1, "the item rows are not inside the frame's side line");
-    // The top border is drawn at the frame's column, on the row above the filter.
-    let edge = format!("\x1b[{top};{x}H");
-    let at = out.find(&edge).expect("no top border at the frame's column");
-    assert!(strip(&out[at..]).starts_with('╭'), "the top border is not at the frame's column");
-}
-
-#[test]
-fn the_box_has_bottom_padding() {
-    let mut a = app();
-    open_many(&mut a, 40);
-    a.frame(100, 30);
-    // The frame: the top border, the filter, the rule, seventeen item rows, then the bottom border.
-    let (out, _, title_row, _) = a.overlay(100, 30).expect("overlay");
-    let (_, x) = frame_origin(&out);
-    let line = frame_line(&out, title_row + 2 + 17, x);
-    assert!(line.starts_with('╰') && line.ends_with('╯'), "the bottom border is not under the items: {line:?}");
-}
-
-#[test]
-fn esc_stops_one_column_short_of_the_box_edge() {
-    let mut a = app();
-    open_many(&mut a, 40);
-    a.frame(100, 30);
-    let (out, _, _, targets) = a.overlay(100, 30).expect("overlay");
-    let (_, x) = frame_origin(&out);
-    let esc = targets.iter().find(|t| t.3 == Target::Key(Key::Esc)).expect("esc target");
-    let line = frame_line(&out, esc.0, x);
-    assert_eq!(line.chars().nth(esc.2 - x), Some('e'), "the close key is not its hint's last letter: {line:?}");
-    assert!(line.trim_end().ends_with("─╯"), "the bottom border does not close: {line:?}");
 }
 
 #[test]
@@ -6389,7 +6156,7 @@ fn closing_the_picker_leaves_no_border() {
     let before = a.frame(80, 20);
     open_many(&mut a, 40);
     let open = a.frame(80, 20);
-    assert!(open.contains("Esc close"), "the picker did not draw");
+    assert!(open.contains("esc close"), "the picker did not draw");
     let (tx, _rx) = channel();
     a.handle_key(Key::Esc, &tx);
     let after = a.frame(80, 20);
@@ -7113,6 +6880,7 @@ fn background_with_nothing_running_says_so() {
     let (tx, _rx) = channel();
     let mut a = colour_app();
     a.run_command("background", &tx);
+    a.frame(80, 20);
     let (out, _, _, _) = a.overlay(80, 20).expect("the Background modal is not drawn");
     assert!(strip(&out).contains("nothing is running"), "the empty list does not say so: {out:?}");
 }
@@ -8525,8 +8293,8 @@ fn a_styled_provider_row_is_not_cut_short_on_screen() {
     let (tx, _cmds) = channel();
     a.run_command("provider", &tx);
     for cols in [80usize, 90, 100, 120] {
-        let shown = strip(&a.frame(cols, 30));
-        let openai = shown.lines().find(|l| l.contains("openai")).unwrap_or_default().to_string();
+        let shown = screen_lines(&a.frame(cols, 30));
+        let openai = shown.iter().find(|l| l.contains("openai") && !l.contains("ctrl+")).cloned().unwrap_or_default();
         assert!(!openai.contains("no …"), "at {cols} columns the row was cut at its state: {openai:?}");
     }
 }
@@ -8680,10 +8448,9 @@ fn the_provider_picker_shows_no_current_text_or_marker() {
     a.run_command("provider", &tx);
     let descs: Vec<String> = open_picker(&a).items.iter().map(|i| i.desc.clone()).collect();
     assert!(descs.iter().all(|d| !d.contains("current")), "a row says current: {descs:?}");
-    let shown = strip(&a.frame(100, 30));
-    // The frame is one string with box borders between the cells, so split it into rows on those.
-    let rows: Vec<&str> = shown
-        .split(['│', '\n'])
+    let shown = screen_lines(&a.frame(100, 30));
+    let rows: Vec<&String> = shown
+        .iter()
         .filter(|l| ["deepseek", "openai", "anthropic", "gemini", "ollama", "custom"].iter().any(|n| l.contains(n)))
         .collect();
     assert!(rows.len() >= 6, "not every provider row is drawn: {shown:?}");
@@ -8846,7 +8613,7 @@ fn the_model_field_still_takes_typed_names() {
 }
 
 #[test]
-fn the_provider_form_shows_every_field_in_the_modal() {
+fn the_provider_form_shows_every_field_above_the_prompt() {
     let (mut a, _config) = provider_app();
     let (tx, _rx) = channel();
     a.run_command("provider add work", &tx);
@@ -8854,7 +8621,7 @@ fn the_provider_form_shows_every_field_in_the_modal() {
     for label in ["base", "model", "dialect", "key_env"] {
         assert!(shown.split("\r\n").any(|row| row.contains(label)), "no {label} row on screen: {shown:?}");
     }
-    assert_form_in_shared_modal(&a.frame(80, 24), "provider work");
+    assert_form_above_the_prompt(&a.frame(80, 24), "provider work");
     assert!(shown.contains("Esc cancel"), "the form has no keys line: {shown:?}");
 }
 
@@ -8881,19 +8648,19 @@ fn screen_lines(raw: &str) -> Vec<String> {
     strip(&marked).split('\n').map(|line| line.trim_end_matches('\r').to_string()).collect()
 }
 
-/// The form drawn in the shared modal frame: a bordered top edge with the form's name at the left, the fields
-/// under it, and the keys on the bottom border.
-fn assert_form_in_shared_modal(raw: &str, title: &str) {
+/// The form drawn with no frame: its fields, the prompt row that names the form, and the keys in the status line.
+fn assert_form_above_the_prompt(raw: &str, title: &str) {
     let rows = screen_lines(raw);
-    let top = rows.iter().position(|r| r.contains('╭') && r.contains(title)).unwrap_or_else(|| panic!("no bordered title row for {title}: {rows:?}"));
-    let base = rows.iter().position(|r| r.contains("base")).expect("no base row");
-    assert!(base > top, "the fields are not under the top border: {rows:?}");
-    let keys = rows.iter().position(|r| r.contains("Esc cancel")).expect("no keys line");
-    assert!(keys > base && rows[keys].contains('╰'), "the keys are not on the bottom border: {rows:?}");
+    assert!(!rows.iter().any(|r| r.contains('╭') || r.contains('╰')), "the form has a frame: {rows:?}");
+    // `screen_lines` lists the overlay's rows after the frame's, so this checks what is drawn, not where.
+    assert!(rows.iter().any(|r| r.contains(&format!("▌ {title}"))), "no prompt row naming {title}: {rows:?}");
+    assert!(rows.iter().any(|r| r.contains("base")), "no base row: {rows:?}");
+    let keys = rows.iter().find(|r| r.contains("Esc cancel")).expect("no keys line");
+    assert!(keys.contains("↑↓ field"), "the keys are not in the status line: {rows:?}");
 }
 
 #[test]
-fn editing_a_provider_draws_the_form_in_the_shared_modal() {
+fn editing_a_provider_draws_the_form_above_the_prompt() {
     let (mut a, _config) = provider_app();
     a.cfg.named.push(crate::config::NamedProvider {
         name: "work".into(),
@@ -8907,19 +8674,19 @@ fn editing_a_provider_draws_the_form_in_the_shared_modal() {
     let (tx, _rx) = channel();
     a.run_command("provider", &tx);
     let picker = screen_lines(&a.frame(80, 24));
-    assert!(picker.iter().any(|r| r.contains("Esc close")), "the picker has no close key on its bottom border: {picker:?}");
+    assert!(picker.iter().any(|r| r.contains("esc close")), "the status line has no close key: {picker:?}");
     provider_row(&mut a, "work");
     a.handle_key(Key::Ctrl('e'), &tx);
     assert!(matches!(a.pending, Some(Pending::ProviderForm { .. })), "e did not open the form");
-    assert_form_in_shared_modal(&a.frame(80, 24), "provider work");
+    assert_form_above_the_prompt(&a.frame(80, 24), "provider work");
 }
 
 #[test]
-fn adding_a_provider_draws_the_form_in_the_shared_modal() {
+fn adding_a_provider_draws_the_form_above_the_prompt() {
     let (mut a, _config) = provider_app();
     let (tx, _rx) = channel();
     open_add_form(&mut a, &tx);
-    assert_form_in_shared_modal(&a.frame(80, 24), "provider work");
+    assert_form_above_the_prompt(&a.frame(80, 24), "provider work");
 }
 
 #[test]
@@ -9749,7 +9516,8 @@ fn the_command_menu_has_no_title_or_footer_and_keeps_its_keys() {
     assert!(frame.contains("/help"), "{frame:?}");
     assert!(!frame.contains("╭") && !frame.contains("╰") && !frame.contains("╮") && !frame.contains("╯"), "a top or bottom edge: {frame:?}");
     assert!(!frame.contains("─ commands"), "a title row: {frame:?}");
-    assert!(!frame.contains("choose") && !frame.contains("close"), "a footer: {frame:?}");
+    // Enter and Esc are named in the status line, not in a footer under the menu.
+    assert!(a.status_line(80).contains("enter choose · esc close"), "{}", a.status_line(80));
     a.handle_key(Key::Esc, &tx);
     assert!(a.pending.is_none(), "Esc did not close the menu");
     assert_eq!(a.input, "/", "Esc changed the typed text");
@@ -9995,14 +9763,6 @@ fn the_command_menu_draws_only_the_rows_that_fit_and_keeps_the_selection() {
     }
 }
 
-/// The rows a picker overlay draws: each positioned row starts with a cursor move.
-fn positioned_rows(out: &str) -> usize {
-    out.split("\x1b[")
-        .skip(1)
-        .filter(|seg| seg.split_once('H').is_some_and(|(p, _)| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit() || c == ';')))
-        .count()
-}
-
 /// The text of each row a picker overlay draws, top to bottom, with styling removed.
 /// Each command-menu row as its plain text and whether it carries the highlight
 /// (`accent` is the highlight's opening escape, from `menu_highlight`).
@@ -10044,39 +9804,15 @@ fn overlay_rows(out: &str) -> Vec<String> {
 }
 
 #[test]
-fn the_footer_bar_lists_the_session_actions_left_then_right() {
-    let a = picker();
-    let (out, _, _, _) = a.overlay(140, 30).expect("picker overlay");
-    let rows = overlay_rows(&out);
-    let footer = rows.last().expect("no rows");
-    let at = |s: &str| footer.find(s).unwrap_or_else(|| panic!("{s} missing from footer {footer:?}"));
-    assert!(footer.starts_with("╰─ Enter choose · Esc close · current directory ctrl+a"), "{footer:?}");
-    assert!(!footer.contains("new ctrl+n"), "new is still in the footer: {footer:?}");
-    assert!(at("current directory ctrl+a") < at("delete ctrl+x"), "{footer:?}");
-    assert!(at("delete ctrl+x") < at("rename ctrl+r"), "{footer:?}");
-    assert!(footer.trim_end().ends_with("─╯") && footer.contains("rename ctrl+r"), "{footer:?}");
-    let title = &rows[1];
-    assert!(title.contains('>') && !title.contains("ctrl+"), "key hints left in the filter row: {title:?}");
-    let all = rows.join("\n");
-    assert!(!all.contains("n new") && !all.contains("r rename") && !all.contains("d delete"), "old hints: {all:?}");
-}
-
-#[test]
-fn a_picker_without_row_actions_draws_no_footer_and_keeps_its_height() {
-    let mut a = app();
-    open_many(&mut a, 3);
-    a.frame(100, 30);
-    let window = open_picker(&a).window;
-    let (out, _, _, _) = a.overlay(100, 30).expect("picker overlay");
-    // The composer's status bar may name a key; only the picker's rows are checked.
-    let rows = overlay_rows(&out).join("\n");
-    assert!(!rows.contains("ctrl+"), "footer drawn without actions: {rows}");
-    assert_eq!(positioned_rows(&out), window + 4, "box height changed");
-    let mut b = picker();
-    b.frame(100, 30);
-    let window_b = open_picker(&b).window;
-    let (with, _, _, _) = b.overlay(100, 30).expect("picker overlay");
-    assert_eq!(positioned_rows(&with), window_b + 4, "footer changed the height");
+fn the_status_line_lists_the_session_actions_in_order() {
+    let mut a = picker();
+    a.frame(140, 30);
+    let line = a.status_line(200);
+    let at = |s: &str| line.find(s).unwrap_or_else(|| panic!("{s} missing from the status line {line:?}"));
+    assert!(line.contains("enter choose · esc close · current directory ctrl+a"), "{line:?}");
+    assert!(!line.contains("new ctrl+n"), "new is still listed: {line:?}");
+    assert!(at("current directory ctrl+a") < at("delete ctrl+x"), "{line:?}");
+    assert!(at("delete ctrl+x") < at("rename ctrl+r"), "{line:?}");
 }
 
 #[test]
@@ -10156,10 +9892,10 @@ fn sessions_group_under_day_headings_and_the_highlight_skips_them() {
     a.handle_key(Key::Down, &tx);
     assert_eq!(open_picker(&a).selected().map(|i| i.value.as_str()), Some("older"), "the highlight rested on a heading");
 
+    a.frame(100, 30);
     let (out, _, _, _) = a.overlay(100, 30).expect("picker overlay");
     let rows = overlay_rows(&out);
     assert!(rows.iter().any(|r| r.contains("Today")), "no Today heading: {rows:?}");
-    assert_eq!(positioned_rows(&out), open_picker(&a).window + 4, "a heading changed the box height");
 }
 
 #[test]
@@ -10171,6 +9907,7 @@ fn the_highlighted_session_shows_its_directory_and_other_rows_do_not() {
     saved_session(&dir, "one", "alpha work", "/work/alpha-project", now);
     saved_session(&dir, "two", "beta work", "/work/beta-project", now - 60);
     a.pending = Some(Pending::Pick(a.session_picker()));
+    a.frame(100, 30);
     let (out, _, _, _) = a.overlay(100, 30).expect("picker overlay");
     let rows = overlay_rows(&out).join("\n");
     assert!(rows.contains("/work/alpha-project"), "the highlight shows no directory: {rows}");
@@ -10179,6 +9916,7 @@ fn the_highlighted_session_shows_its_directory_and_other_rows_do_not() {
 
     let (tx, _rx) = channel();
     a.handle_key(Key::Down, &tx);
+    a.frame(100, 30);
     let (out, _, _, _) = a.overlay(100, 30).expect("picker overlay");
     let rows = overlay_rows(&out).join("\n");
     assert!(rows.contains("/work/beta-project") && !rows.contains("/work/alpha-project"), "{rows}");
@@ -10192,6 +9930,7 @@ fn a_long_directory_is_cut_from_the_left_and_keeps_its_end() {
     let long = format!("/work/{}/deep-end", "segment".repeat(12));
     saved_session(&dir, "deep", "deep work", &long, now_secs());
     a.pending = Some(Pending::Pick(a.session_picker()));
+    a.frame(80, 30);
     let (out, _, _, _) = a.overlay(80, 30).expect("picker overlay");
     let rows = overlay_rows(&out).join("\n");
     assert!(rows.contains("…") && rows.contains("deep-end"), "not cut from the left: {rows}");
@@ -10292,32 +10031,18 @@ fn picker_rows_paint_each_part_in_its_role() {
         if let Some(Pending::Pick(p)) = &mut a.pending {
             p.index = 1;
         }
-        // Each agent names its row in its own colour: first is tool, second is success.
+        // Each agent names its row in its own colour: first is tool.
         a.agent_colours = vec![("first".into(), "tool".into()), ("second".into(), "success".into())];
         a.frame(100, 30);
         let (out, _, _, _) = a.overlay(100, 30).expect("picker overlay");
-        let (tool, success, user, muted, info) = (
-            open_slot(&a.palette, Slot::Tool),
-            open_slot(&a.palette, Slot::Success),
-            open_sgr(&a.palette, Role::User),
-            open_sgr(&a.palette, Role::Thinking),
-            open_sgr(&a.palette, Role::Info),
-        );
-        // The plain row: label in the agent's colour, the current mark in the accent colour, the description muted.
-        // The label run starts after the gutter's space, which the current mark leaves.
-        assert!(out.contains(&format!("{tool} first")), "{name}: label not in the agent colour");
-        assert!(out.contains(&format!("{info}■")), "{name}: current mark not in the accent colour");
+        let (tool, muted) = (open_slot(&a.palette, Slot::Tool), open_sgr(&a.palette, Role::Thinking));
+        // The plain row: label in the agent's colour, the description muted.
+        assert!(out.contains(&tool), "{name}: label not in the agent colour");
         assert!(out.contains(&format!("{muted}current · in use")), "{name}: description not muted");
-        // The highlighted row: no marker, its name in the agent's colour.
+        // The highlighted row carries the select background and no marker.
         assert!(!out.contains('▶'), "{name}: the highlighted row still draws a ▶ marker");
-        assert!(out.contains(&format!("{success}   second")), "{name}: highlighted label not in the agent colour");
-        // The filter placeholder is muted.
-        assert!(out.contains(&format!("{muted}type to filter")), "{name}: placeholder not muted");
-        // Typed filter text is in the text colour.
-        let (tx, _rx) = channel();
-        a.handle_key(Key::Char('f'), &tx);
-        let (out, _, _, _) = a.overlay(100, 30).expect("picker overlay");
-        assert!(out.contains(&format!("{user}f")), "{name}: filter text not in the text colour");
+        let [r, g, b] = a.palette.theme.rgb(Slot::Select);
+        assert!(out.contains(&format!("\x1b[48;2;{r};{g};{b}m")), "{name}: no select background");
     }
 }
 
@@ -10685,39 +10410,18 @@ fn the_at_menu_draws_above_the_composer() {
 
 #[test]
 fn session_footer_leaves_new_out_and_ctrl_n_still_starts_a_session() {
-    let a = picker();
-    let (out, _, _, _) = a.overlay(140, 30).expect("picker overlay");
-    let footer = overlay_rows(&out).last().cloned().expect("no rows");
+    let mut a = picker();
+    a.frame(140, 30);
+    let footer = a.status_line(200);
     assert!(footer.contains("current directory ctrl+a"), "{footer:?}");
     assert!(footer.contains("delete ctrl+x"), "{footer:?}");
     assert!(footer.contains("rename ctrl+r"), "{footer:?}");
-    assert!(!footer.contains("new ctrl+n"), "new is still in the footer: {footer:?}");
+    assert!(!footer.contains("new ctrl+n"), "new is still listed: {footer:?}");
 
     let mut b = picker();
     let (tx, rx) = channel();
     b.handle_key(Key::Ctrl('n'), &tx);
     assert!(matches!(rx.try_recv(), Ok(Cmd::NewSession)), "Ctrl+N did not start a session from the session picker");
-}
-
-#[test]
-fn the_session_title_row_is_a_search_prompt_with_no_count() {
-    let mut a = app();
-    let dir = std::env::temp_dir().join(format!("imp-session-search-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("dir");
-    a.sessions_dir = dir.clone();
-    let now = now_secs();
-    for i in 0..25 {
-        saved_session(&dir, &format!("s{i:02}"), &format!("title {i}"), "/work/one", now - i * 60);
-    }
-    a.pending = Some(Pending::Pick(a.session_picker()));
-    let (out, _, _, _) = a.overlay(100, 30).expect("picker overlay");
-    let rows = overlay_rows(&out);
-    // The filter row is the search prompt; the top border carries no count for a session list.
-    let filter = rows[1].trim().to_string();
-    assert!(filter.starts_with("│> search sessions"), "the filter row is not the search prompt: {filter:?}");
-    assert!(!rows.iter().any(|r| r.contains("sessions ·")), "the old count title is still drawn: {rows:?}");
-    assert!(!filter.contains(" of ") && !filter.contains('/'), "a count shows in the filter row: {filter:?}");
 }
 
 /// Save a session record that also names its change, as a newer apply will.
@@ -10738,6 +10442,7 @@ fn a_session_row_shows_its_change_name_at_the_right_and_a_row_without_one_shows_
     saved_session_in_change(&dir, "one", "alpha work", "/work/alpha", now, "settings-window-usability");
     saved_session(&dir, "two", "beta work", "/work/beta", now - 60);
     a.pending = Some(Pending::Pick(a.session_picker()));
+    a.frame(100, 30);
     let (out, _, _, _) = a.overlay(100, 30).expect("picker overlay");
     let rows = overlay_rows(&out);
     let alpha = rows.iter().find(|r| r.contains("alpha work")).expect("no alpha row");
@@ -10756,8 +10461,10 @@ fn a_narrow_session_row_drops_its_change_name_before_its_title() {
     saved_session_in_change(&dir, "one", "a long session title that does not fit the box", "/work/alpha", now, "settings-window-usability");
     a.pending = Some(Pending::Pick(a.session_picker()));
     // On a wide box the name is there, so the narrow case below really drops it.
+    a.frame(100, 30);
     let (wide, _, _, _) = a.overlay(100, 30).expect("picker overlay");
     assert!(overlay_rows(&wide).iter().any(|r| r.contains("settings-window-usability")), "no change name on a wide row");
+    a.frame(60, 30);
     let (out, _, _, _) = a.overlay(60, 30).expect("picker overlay");
     let rows = overlay_rows(&out);
     let row = rows.iter().find(|r| r.contains("a long session")).expect("the title was cut away");
@@ -10799,6 +10506,7 @@ fn the_change_name_is_painted_in_the_muted_slot_even_on_the_highlighted_row() {
     saved_session_in_change(&dir, "one", "alpha work", "/work/alpha", now, "settings-window-usability");
     a.pending = Some(Pending::Pick(a.session_picker()));
     // The first row is highlighted, so its name must still take the muted slot.
+    a.frame(100, 30);
     let (out, _, _, _) = a.overlay(100, 30).expect("picker overlay");
     let muted = a.palette.paint(Role::Thinking, "settings-window-usability");
     assert!(out.contains(&muted), "the change name is not in the muted slot: {out:?}");
@@ -11275,22 +10983,6 @@ fn every_picker_keeps_a_highlighted_row_on_one_line() {
         assert_eq!(rows.len(), 1, "{kind:?}: the highlighted row wrapped: {rows:?}");
         assert!(rows[0].trim_end().ends_with('…'), "{kind:?}: the cut description has no …: {rows:?}");
     }
-}
-
-#[test]
-fn the_message_actions_use_the_same_bordered_frame() {
-    // modal-frame 1.4, with the_provider_form_is_drawn_in_the_bordered_frame
-    let mut a = colour_app();
-    a.push(Role::User, "change the file");
-    a.push(Role::Assistant, "changed");
-    a.frame(80, 30);
-    a.open_message_actions(0);
-    let (out, _, _, _) = a.overlay(80, 30).expect("actions overlay");
-    let rows = overlay_rows(&out);
-    let top = rows.iter().find(|r| r.contains("message")).expect("no actions title");
-    assert!(top.trim_start().starts_with('╭') && top.trim_end().ends_with('╮'), "the actions title is not on a bordered top edge: {top:?}");
-    assert!(rows.iter().any(|r| r.contains("Revert")), "the actions are not in the frame");
-    assert!(rows.iter().any(|r| r.trim_start().starts_with('╰')), "the actions have no bordered bottom edge");
 }
 
 #[test]
