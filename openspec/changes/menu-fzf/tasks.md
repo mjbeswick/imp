@@ -22,4 +22,4 @@
 
 - [x] 4.1 Test: no query line or match count is drawn, and the first result sits directly under the top edge. Confirm it fails before the change.
 - [x] 4.2 Remove the query line and the count from `command_menu`, and match the edge to the first result row (`src/tui.rs`).
-- [ ] 4.3 Update the top-edge tests that assumed the query row, run `cargo test` and `openspec validate --all --strict`, and reinstall.
+- [x] 4.3 Update the top-edge tests that assumed the query row, run `cargo test` and `openspec validate --all --strict`, and reinstall.

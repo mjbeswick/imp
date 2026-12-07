@@ -9501,10 +9501,10 @@ fn the_autocomplete_has_a_half_cell_top_edge_above_its_first_row() {
     a.frame(80, 20);
     let (out, _, _, targets) = a.overlay(80, 20).expect("command menu");
     let first = targets.iter().map(|t| t.0).min().expect("menu rows");
-    // The shared top edge: a full row of ▄ in the panel colour, as the prompt box draws it.
-    let [pr, pg, pb] = a.palette.panel_rgb();
-    // The query line sits under the edge, so the edge is two rows above the first item.
-    let edge = format!("\x1b[{};1H\x1b[38;2;{pr};{pg};{pb}m{}\x1b[0m", first - 2, "▄".repeat(80));
+    // The shared top edge: a full row of ▄, as the prompt box draws it, in the colour of the selected first row.
+    let [pr, pg, pb] = a.palette.theme.rgb(crate::theme::Slot::Select);
+    // There is no query line, so the edge is directly above the first item.
+    let edge = format!("\x1b[{};1H\x1b[38;2;{pr};{pg};{pb}m{}\x1b[0m", first - 1, "▄".repeat(80));
     assert!(out.contains(&edge), "no half-cell top edge above the first autocomplete row: {out:?}");
 }
 
@@ -9520,12 +9520,10 @@ fn the_autocomplete_top_edge_joins_the_row_below_it() {
             a.palette.truecolor = truecolor;
             for body_rows in [2, 3] {
                 a.body_rows = body_rows;
-                let (out, _, _, _) = a.command_menu(open_picker(&a), 80, 20).expect("menu");
-                let surface = if body_rows == 2 {
-                    a.palette.theme.rgb(crate::theme::Slot::Select)
-                } else {
-                    a.palette.panel_rgb()
-                };
+                let (out, _, _, targets) = a.command_menu(open_picker(&a), 80, 20).expect("menu");
+                let first = targets.iter().map(|t| t.0).min().expect("menu rows");
+                // The first row is the selected result, so the edge takes the select colour.
+                let surface = a.palette.theme.rgb(crate::theme::Slot::Select);
                 let glyphs = "▄".repeat(80);
                 let edge = match (on, truecolor) {
                     (true, true) => {
@@ -9535,13 +9533,10 @@ fn the_autocomplete_top_edge_joins_the_row_below_it() {
                     (true, false) => format!("\x1b[38;5;{}m{glyphs}\x1b[0m", crate::theme::to_256(surface)),
                     (false, _) => glyphs,
                 };
-                let next = format!("\x1b[1;1H{edge}\x1b[2;1H");
+                let next = format!("\x1b[{};1H{edge}\x1b[{first};1H", first - 1);
                 let row = out.strip_prefix(&next).expect("half-cell edge directly above the menu");
                 if on {
                     assert!(row.starts_with(&a.palette.background(surface)), "{row:?}");
-                }
-                if body_rows == 3 {
-                    assert!(overlay_rows(&out).iter().any(|row| row.starts_with("> ")));
                 }
             }
         }
