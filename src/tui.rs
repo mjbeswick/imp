@@ -8811,13 +8811,18 @@ impl App {
         row
     }
 
-    /// A single row for an open question or confirmation, if any.
+    /// A single row for an open question, confirmation or picker filter, if any.
     ///
-    /// The picker draws as an overlay instead, so it has no composer row.
+    /// The slash, `@` and editor menus filter on the draft, so they have no row of their own.
     fn pending_row(&self, cols: usize) -> Option<String> {
         if let Some(pending) = &self.pending {
             let text = match pending {
-                Pending::Pick(_) => return None,
+                Pending::Pick(p) if matches!(p.kind, PickKind::Command | PickKind::Mention | PickKind::Editor) => return None,
+                // A browser names the folder it shows.
+                Pending::Pick(p) if matches!(p.kind, PickKind::Dir | PickKind::Image) => {
+                    format!("{} {}: {}{CARET}", p.title, tilde(&p.current), p.filter)
+                }
+                Pending::Pick(p) => format!("{}: {}{CARET}", p.title, p.filter),
                 Pending::Confirm { what, always, .. } => return Some(self.confirm_row(what, *always, cols)),
                 Pending::ConfirmDelete { id, title, .. } if title.is_empty() => {
                     format!("delete {id}? y/N")
