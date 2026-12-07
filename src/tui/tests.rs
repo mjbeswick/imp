@@ -1900,7 +1900,6 @@ fn question_mark_opens_the_keys_card_only_from_an_empty_composer() {
     let Some(Pending::Pick(p)) = &a.pending else { panic!("no keys card") };
     assert_eq!(p.kind, PickKind::Keys);
     assert!(p.items.iter().any(|i| i.label == "Ctrl+O"));
-    assert_eq!(p.note(), "");
     assert!(a.input.is_empty(), "the ? reached the composer");
     a.handle_key(Key::Char('?'), &tx);
     assert!(a.pending.is_none(), "? did not close the card");
@@ -5022,7 +5021,6 @@ fn the_listing_starts_with_this_folder_and_its_parent() {
     a.run_command("cd", &tx);
     let labels: Vec<String> = open_picker(&a).items.iter().map(|i| i.label.clone()).collect();
     assert_eq!(labels, vec!["./", "../", "leaf/"]);
-    assert!(open_picker(&a).note().is_empty());
 
     // Tab on `../` opens the parent; Tab on `./` stays put.
     a.handle_key(Key::Down, &tx);
@@ -5180,7 +5178,6 @@ fn the_image_browser_opens_folders_with_right() {
     let mut a = app_at(root.clone());
     let (tx, _rx) = channel();
     a.run_command("image", &tx);
-    assert!(open_picker(&a).note().is_empty());
     highlight(&mut a, &tx, "shots/");
     a.handle_key(Key::Right, &tx);
     let picker = open_picker(&a);

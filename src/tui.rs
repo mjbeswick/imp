@@ -3122,14 +3122,6 @@ impl Picker {
         self.row_actions().into_iter().find(|(k, _)| *k == key).map(|(_, label)| label)
     }
 
-    /// The title row's note: a plain line that names no key.
-    fn note(&self) -> String {
-        if self.kind == PickKind::Settings {
-            return "more in the config file".into();
-        }
-        String::new()
-    }
-
     fn selected(&self) -> Option<&PickItem> {
         let matches = self.matches();
         matches.get(self.index).map(|&i| &self.items[i])
@@ -8935,21 +8927,10 @@ impl App {
 
     /// Give the open picker the window for this terminal, before it is drawn.
     fn fit_picker(&mut self, cols: usize, rows: usize) {
-        // The same width the overlay draws: the widest row sets it.
-        let inner_for = |picker: &Picker| {
-            let label = picker.items.iter().map(|i| i.label.chars().count()).max().unwrap_or(0);
-            let desc = picker.items.iter().map(|i| i.desc.chars().count()).max().unwrap_or(0);
-            modal_width(cols, 8 + label + desc)
-        };
+        // Every picker is full width.
         match self.pending.as_mut() {
-            Some(Pending::Pick(picker)) => {
-                let inner = inner_for(picker);
-                picker.fit(inner, rows)
-            }
-            Some(Pending::ConfirmDelete { picker, .. }) => {
-                let inner = inner_for(picker);
-                picker.fit(inner, rows)
-            }
+            Some(Pending::Pick(picker)) => picker.fit(cols, rows),
+            Some(Pending::ConfirmDelete { picker, .. }) => picker.fit(cols, rows),
             _ => {}
         }
     }
@@ -8958,131 +8939,15 @@ impl App {
         if let Some(Pending::ProviderForm { name, fields, at }) = &self.pending {
             return self.provider_form_overlay(name, fields, *at, self.form_caret, cols, rows);
         }
-        let picker = match &self.pending {
-            Some(Pending::Pick(picker)) if matches!(picker.kind, PickKind::Command | PickKind::Mention | PickKind::Editor) => {
-                return self.command_menu(picker, cols, rows);
+        // Every picker draws as rows above the prompt. A delete confirmation keeps its list in view but
+        // takes no clicks.
+        match &self.pending {
+            Some(Pending::Pick(picker)) => self.command_menu(picker, cols, rows),
+            Some(Pending::ConfirmDelete { picker, .. }) => {
+                self.command_menu(picker, cols, rows).map(|(out, x, y, _)| (out, x, y, Vec::new()))
             }
-            Some(Pending::Pick(picker)) => picker,
-            Some(Pending::ConfirmDelete { picker, .. }) => &**picker,
-            _ => return None,
-        };
-        let matches = picker.matches();
-        // The bottom border's hints: the choice when rows show, the close key, then each row action's Ctrl key.
-        // A narrow frame drops the actions first, so the close key stays.
-        let mut hints: Vec<(String, Option<Key>)> = Vec::new();
-        if !matches.is_empty() {
-            hints.push(("Enter choose".into(), Some(Key::Enter)));
+            _ => None,
         }
-        hints.push(("Esc close".into(), Some(Key::Esc)));
-        for (key, label) in picker.row_actions() {
-            hints.push((format!("{label} ctrl+{key}"), Some(Key::Ctrl(key))));
-        }
-        // The bottom border needs its hints in full: the frame is at least as wide as they are.
-        let keys_w = 8 + hints.iter().map(|(t, _)| t.chars().count()).sum::<usize>() + 3 * hints.len().saturating_sub(1);
-        // The modal grows to its widest row: label, gap, description, and the frame and marker.
-        let longest_label = picker.items.iter().map(|i| i.label.chars().count()).max().unwrap_or(0);
-        // A session's change name at the right needs its room, with two columns before it.
-        let longest_desc = picker
-            .items
-            .iter()
-            .map(|i| i.desc.chars().count() + session_tag(picker, i).map_or(0, |t| t.chars().count() + 2))
-            .max()
-            .unwrap_or(0);
-        // A row is marker (2), label column (label + 2), gap (2), description, and the
-        // two side columns of the frame: 10 more than the label and description together.
-        let width = modal_width(cols, (10 + longest_label + longest_desc).max(keys_w));
-        if width < 4 || rows < 5 {
-            return None;
-        }
-        // The frame's two side columns sit inside the modal's width; the rows fill the rest.
-        let inner = width - 2;
-        // The frame has a fixed height: the top border, the filter, the rule, the window's item rows, and
-        // the bottom border. Short lists pad with blank rows, which take no click.
-        let window = picker.window.max(1);
-        let mut lines = picker_lines(picker, &matches, window, inner);
-        while lines.len() < window {
-            lines.push((String::new(), usize::MAX, false));
-        }
-        let height = window + 4;
-        let body = self.body_rows.clamp(1, rows.saturating_sub(1).max(1));
-        let x = (cols.saturating_sub(width)) / 2 + 1;
-        let y = (body.saturating_sub(height)) / 2 + 1;
-
-        // A session list shows no position: the top border carries no count.
-        let position = if matches.len() > window && picker.kind != PickKind::Session {
-            format!("{}/{}", picker.index + 1, matches.len())
-        } else {
-            String::new()
-        };
-
-        let title = if matches!(picker.kind, PickKind::Dir | PickKind::Image) {
-            // Browsers name where they are, keeping the deepest part.
-            let room = inner.saturating_sub(picker.title.chars().count() + position.len() + 9);
-            format!("{} {}", picker.title, tail(&tilde(&picker.current), room))
-        } else {
-            picker.title.clone()
-        };
-        // The top border carries the note and the counter at its right.
-        let mut count_parts: Vec<String> = Vec::new();
-        let note = picker.note();
-        if !note.is_empty() {
-            count_parts.push(note);
-        }
-        if !position.is_empty() {
-            count_parts.push(position);
-        }
-        let count = count_parts.join(" · ");
-        // The filter prompt: `>` and the typed filter, or a muted placeholder. A session list names its search.
-        let head = if picker.filter.is_empty() {
-            let placeholder = if picker.kind == PickKind::Session && picker.title == SESSION_TITLE { "search sessions" } else { "type to filter" };
-            format!("{} {}", self.palette.paint(Role::Info, ">"), self.palette.paint(Role::Thinking, placeholder))
-        } else {
-            format!("{} {}", self.palette.paint(Role::Info, ">"), self.palette.paint(Role::User, &picker.filter))
-        };
-
-        let column = desc_column(picker, inner);
-        let mut item_rows: Vec<String> = Vec::new();
-        for (text, at, selected) in &lines {
-            // The row's state, from its item, styles the whole row after it is clipped.
-            let state = matches.get(*at).map_or("", |&i| picker.items[i].desc.as_str());
-            let heading = matches.get(*at).is_some_and(|&i| is_heading(&picker.items[i]));
-            let plain = self.boxed(text, inner, false);
-            // A change name that the row kept starts its muted run at the right edge.
-            let muted = matches.get(*at).and_then(|&i| {
-                let tag = session_tag(picker, &picker.items[i]).filter(|tag| plain.trim_end().ends_with(tag.as_str()))?;
-                Some(plain.chars().count().saturating_sub(tag.chars().count()))
-            });
-            let row = if heading {
-                self.palette.paint(Role::Thinking, &plain)
-            } else {
-                // An agent's row names it in the agent's colour.
-                let label = matches.get(*at).and_then(|&i| {
-                    (picker.kind == PickKind::Agent).then(|| colour_slot(self.agent_colour(&picker.items[i].value)))
-                });
-                styled_state(state, self.paint_picker_row(&plain, column, *selected, muted, label))
-            };
-            item_rows.push(row);
-        }
-        let (block, hint_spans) = self.modal_frame(&title, &count, Some(head), item_rows, &hints, width);
-        let out = self.place_modal(&block, x, y);
-        // The filter text follows the frame's side, the `> ` prompt, and stays inside the frame.
-        let cursor = (x + 3 + picker.filter.chars().count()).min(x + width - 2);
-        // Only an open picker takes clicks; a delete confirmation keeps to keys.
-        let mut targets = Vec::new();
-        if matches!(self.pending, Some(Pending::Pick(_))) {
-            if !matches.is_empty() {
-                for (row, (_, at, _)) in lines.iter().enumerate() {
-                    if *at == usize::MAX || matches.get(*at).is_some_and(|&i| is_heading(&picker.items[i])) {
-                        continue;
-                    }
-                    targets.push((y + 3 + row, x + 1, x + inner, Target::Row(*at)));
-                }
-            }
-            for (from, to, key) in hint_spans {
-                targets.push((y + 3 + window, x + from, x + to, Target::Key(key)));
-            }
-        }
-        Some((out, cursor, y + 1, targets))
     }
 
     /// The command menu: the list alone, at full width, on the rows just
@@ -9094,7 +8959,8 @@ impl App {
             return None;
         }
         let matches = picker.matches();
-        if matches.is_empty() {
+        // The slash, `@` and editor menus close when nothing matches; other pickers say so in a row.
+        if matches.is_empty() && matches!(picker.kind, PickKind::Command | PickKind::Mention | PickKind::Editor) {
             return None;
         }
         // The menu has no side lines and no scroll track, so each row takes the
@@ -9106,14 +8972,14 @@ impl App {
         // There is no query line: the composer already shows the typed text.
         let edged = body > 1;
         let room = body.saturating_sub(usize::from(edged)).max(1);
-        // The command menu draws its scroll window, so the rows drawn match the
-        // rows the selection moves through. A short terminal shows fewer rows and
-        // scrolls to keep the highlight visible. The `@` menu keeps its row count.
-        let (window, top) = if matches!(picker.kind, PickKind::Command | PickKind::Editor) {
+        // The menu draws its scroll window, so the rows drawn match the rows the selection moves
+        // through. A short terminal shows fewer rows and scrolls to keep the highlight visible. The `@`
+        // menu keeps its row count.
+        let (window, top) = if picker.kind == PickKind::Mention {
+            (PICK_ROWS, picker.offset)
+        } else {
             let window = picker.window.max(1).min(room);
             (window, menu_top(picker, window, matches.len()))
-        } else {
-            (PICK_ROWS, picker.offset)
         };
         let lines = picker_lines_from(picker, top, &matches, window, inner);
         let height = lines.len().min(room);
@@ -9142,7 +9008,14 @@ impl App {
                 let label = shown_label(picker, &picker.items[i]);
                 match_marks(&plain, &label, picker.match_filter())
             });
-            let text_row = self.paint_matches(&plain, &marks, column, *selected);
+            // A heading row, such as a session list's day, is muted and takes no click.
+            if index.is_some_and(|i| is_heading(&picker.items[i])) {
+                out.push_str(&format!("\x1b[{};1H{}", y + row, self.fill(&self.palette.paint(Role::Thinking, &plain), cols)));
+                continue;
+            }
+            // An agent's row names it in the agent's colour.
+            let label = index.filter(|_| picker.kind == PickKind::Agent).map(|i| colour_slot(self.agent_colour(&picker.items[i].value)));
+            let text_row = self.paint_matches(&plain, &marks, column, *selected, label);
             // The highlight covers the whole row, from the left edge to the right.
             let line = if *selected {
                 self.palette.select_styled(&styled_state(state, text_row))
@@ -9157,10 +9030,14 @@ impl App {
 
     /// One item row with its matched letters in the accent colour. Text from `column` on is the description:
     /// muted, or in the text colour on the highlighted row.
-    fn paint_matches(&self, plain: &str, marks: &[usize], column: Option<usize>, selected: bool) -> String {
+    fn paint_matches(&self, plain: &str, marks: &[usize], column: Option<usize>, selected: bool, label: Option<crate::theme::Slot>) -> String {
         let chars: Vec<char> = plain.chars().collect();
         let cut = column.map_or(chars.len(), |c| c.min(chars.len()));
-        let base = |run: &str| if selected { self.palette.paint(Role::User, run) } else { run.to_string() };
+        let base = |run: &str| match (selected, label) {
+            (false, Some(slot)) => self.palette.paint_slot(slot, run),
+            (true, _) => self.palette.paint(Role::User, run),
+            (false, None) => run.to_string(),
+        };
         let mut head = String::new();
         let mut i = 0;
         while i < cut {
@@ -9250,54 +9127,6 @@ impl App {
         }
     }
 
-    /// One padded picker row with each part in its role: the accent bar and the
-    /// `■` in the accent colour, the label in the text colour, and the description
-    /// from `column` muted. The highlighted row keeps its select background, with
-    /// its description in the text colour as before.
-    /// Paint a picker row. Text from the `muted` column on (a change name at the
-    /// right edge) takes the muted slot, even on the highlighted row. The text
-    /// before the description column takes `label` when the row names an agent,
-    /// and the user colour otherwise.
-    fn paint_picker_row(&self, row: &str, column: Option<usize>, selected: bool, muted: Option<usize>, label: Option<crate::theme::Slot>) -> String {
-        let cut = column.map_or(row.len(), |c| row.char_indices().nth(c).map_or(row.len(), |(i, _)| i));
-        let (head, tail) = row.split_at(cut);
-        let mut out = String::new();
-        let mut run = String::new();
-        let paint_run = |text: &str| match label {
-            Some(slot) => self.palette.paint_slot(slot, text),
-            None => self.palette.paint(Role::User, text),
-        };
-        for c in head.chars() {
-            if c == '■' {
-                if !run.is_empty() {
-                    out.push_str(&paint_run(&run));
-                    run.clear();
-                }
-                out.push_str(&self.palette.paint(Role::Info, &c.to_string()));
-            } else {
-                run.push(c);
-            }
-        }
-        if !run.is_empty() {
-            out.push_str(&paint_run(&run));
-        }
-        if !tail.is_empty() {
-            let head_w = head.chars().count();
-            let split = muted.map_or(tail.len(), |m| tail.char_indices().nth(m.saturating_sub(head_w)).map_or(tail.len(), |(i, _)| i));
-            let (plain, quiet) = tail.split_at(split);
-            if !plain.is_empty() {
-                out.push_str(&self.palette.paint(if selected { Role::User } else { Role::Thinking }, plain));
-            }
-            if !quiet.is_empty() {
-                out.push_str(&self.palette.paint(Role::Thinking, quiet));
-            }
-        }
-        if selected {
-            self.palette.select_styled(&out)
-        } else {
-            out
-        }
-    }
 
     /// The input area: one painted row per newline in the input.
     ///
