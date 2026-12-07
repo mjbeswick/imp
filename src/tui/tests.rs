@@ -772,7 +772,7 @@ fn the_prompt_names_the_agent_and_the_status_line_the_mode() {
     assert!(rows[first + 1].starts_with("       x"), "the next row is not aligned under the text: {rows:?}");
     a.agent_next = Some("plan".into());
     assert!(strip(&a.frame(60, 12)).contains("plan> "), "the label names no next agent");
-    assert!(a.status_line(80).ends_with("0 (0%) · deepseek-flash · normal · default · $0.00 · ctrl+p commands"), "{}", a.status_line(80));
+    assert!(a.status_line(80).ends_with("0 (0%) · deepseek-flash · normal · default · $0.00"), "{}", a.status_line(80));
     a.cfg.set_permissions(crate::config::Permissions::Strict);
     assert!(strip(&a.frame(60, 12)).contains("· strict ·"), "the status row does not show the mode");
     assert!(a.status_line(54).chars().count() <= 54);
@@ -785,8 +785,7 @@ fn slash_keys_opens_the_keys_card() {
     a.run_command("keys", &tx);
     assert!(matches!(&a.pending, Some(Pending::Pick(p)) if p.kind == PickKind::Keys));
     let out = strip(&a.frame(80, 30));
-    // The card pages; Ctrl+P is on the first page now that it has a row.
-    assert!(out.contains("Ctrl+S") && out.contains("Ctrl+P"), "{out:?}");
+    assert!(out.contains("Ctrl+S") && !out.contains("Ctrl+P"), "{out:?}");
 }
 
 #[test]
@@ -1738,7 +1737,7 @@ fn ctrl_n_switches_sessions_and_keeps_drafts() {
     let (tx, _rx) = channel();
     a.handle_key(Key::Ctrl('n'), &tx);
     assert_eq!(a.panes.len(), 1, "one session must not switch");
-    assert!(a.status_line(80).ends_with("0 (0%) · deepseek-flash · normal · default · $0.00 · ctrl+p commands"), "{}", a.status_line(80));
+    assert!(a.status_line(80).ends_with("0 (0%) · deepseek-flash · normal · default · $0.00"), "{}", a.status_line(80));
     a.push(Role::User, "fix the parser");
     a.input = "draft one".into();
     a.cursor = a.input.len();
@@ -2359,7 +2358,7 @@ fn an_empty_transcript_shows_a_welcome_row() {
     let mut a = app();
     let frame = strip(&a.frame(120, 24));
     let status = frame.lines().last().unwrap_or("");
-    assert!(status.ends_with("0 (0%) · deepseek-flash · normal · default · $0.00 · ctrl+p commands"), "{frame:?}");
+    assert!(status.ends_with("0 (0%) · deepseek-flash · normal · default · $0.00"), "{frame:?}");
     assert!(!frame.contains("/ for commands"), "the slash hint is drawn: {frame:?}");
     assert_eq!(frame.matches(tilde(&a.root).as_str()).count(), 1, "{frame:?}");
     a.push(Role::User, "hello");
@@ -2378,7 +2377,7 @@ fn the_status_line_starts_with_the_directory_when_it_fits() {
     let wide = a.status_line(130);
     assert!(wide.starts_with(&format!("{root}  ")), "{wide}");
     assert_eq!(wide.chars().count(), 130, "{wide}");
-    assert!(wide.ends_with("0 (0%) · deepseek-flash · normal · default · $0.00 · ctrl+p commands"), "{wide}");
+    assert!(wide.ends_with("0 (0%) · deepseek-flash · normal · default · $0.00"), "{wide}");
     // Too narrow for the directory: the figures keep their order from the first.
     let narrow = a.status_line(30);
     assert!(narrow.starts_with("0 (0%)"), "{narrow}");
@@ -2390,18 +2389,18 @@ fn the_status_line_shortens_a_long_directory() {
     a.agents.clear();
     let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap());
     a.root = home.join("Projects/imp/src/providers");
-    let left = "0 (0%) · deepseek-flash · normal · default · $0.00 · ctrl+p commands";
+    let left = "0 (0%) · deepseek-flash · normal · default · $0.00";
     let at = |a: &App, cols: usize| {
         let line = a.status_line(cols);
         assert!(line.ends_with(left) && line.chars().count() <= cols, "{line}");
         line
     };
     // The directory is at the left and shortens as it narrows, while the figures stay whole.
-    assert!(at(&a, 130).starts_with("~/Projects/imp/src/providers  "));
-    assert!(at(&a, 100).starts_with("~/Projects/imp/src/providers  "), "{}", a.status_line(100));
-    assert!(at(&a, 85).starts_with("…/providers  "), "{}", a.status_line(85));
+    assert!(at(&a, 112).starts_with("~/Projects/imp/src/providers  "));
+    assert!(at(&a, 82).starts_with("~/Projects/imp/src/providers  "), "{}", a.status_line(82));
+    assert!(at(&a, 67).starts_with("…/providers  "), "{}", a.status_line(67));
     // Too narrow for any form of the directory, it is left out and the figures stay.
-    assert_eq!(at(&a, 70).trim_start(), left, "the directory is dropped before the figures");
+    assert_eq!(at(&a, 52).trim_start(), left, "the directory is dropped before the figures");
 }
 
 #[test]
@@ -3457,7 +3456,7 @@ fn an_unknown_model_shows_tokens_but_no_cost() {
     a.status.miss = 10;
     a.status.output = 5;
     let line = a.status_line(120);
-    assert!(line.contains("100 (0%) · gpt-4.1-mini · normal · default · ctrl+p"), "{line}");
+    assert!(line.contains("100 (0%) · gpt-4.1-mini · normal · default"), "{line}");
     assert!(!line.contains('$'), "{line}");
 }
 
@@ -3833,56 +3832,6 @@ fn a_keyless_built_in_is_hidden_from_both_lists_until_switched_on() {
     a.cfg.set("provider.ollama.enabled", "true").unwrap();
     let values: Vec<String> = a.provider_items().into_iter().map(|i| i.value).collect();
     assert!(values.iter().any(|v| v == "ollama"), "{values:?}");
-}
-
-fn palette_open(a: &App) -> bool {
-    matches!(&a.pending, Some(Pending::Pick(p)) if p.kind == PickKind::Command && p.prefix.is_none())
-}
-
-#[test]
-fn ctrl_p_opens_the_command_palette_with_every_command() {
-    let mut a = app();
-    let (tx, _rx) = channel();
-    a.handle_key(Key::Ctrl('p'), &tx);
-    assert!(palette_open(&a), "Ctrl+P did not open the palette");
-    let picker = open_picker(&a);
-    assert_eq!(picker.items.len(), crate::help::COMMANDS.len());
-    assert!(picker.filter.is_empty());
-}
-
-#[test]
-fn typing_in_the_palette_filters_the_commands() {
-    let mut a = app();
-    let (tx, _rx) = channel();
-    a.handle_key(Key::Ctrl('p'), &tx);
-    a.handle_key(Key::Char('q'), &tx);
-    a.handle_key(Key::Char('u'), &tx);
-    let picker = open_picker(&a);
-    assert_eq!(picker.filter, "qu");
-    assert!(picker.matches().iter().any(|&i| picker.items[i].label == "/quit"));
-}
-
-#[test]
-fn enter_in_the_palette_runs_the_highlighted_command() {
-    let mut a = app();
-    let (tx, _rx) = channel();
-    a.handle_key(Key::Ctrl('p'), &tx);
-    for c in "quit".chars() {
-        a.handle_key(Key::Char(c), &tx);
-    }
-    a.handle_key(Key::Enter, &tx);
-    assert!(a.quit, "Enter did not run /quit");
-}
-
-#[test]
-fn esc_closes_the_palette_and_keeps_the_composer() {
-    let mut a = app();
-    let (tx, _rx) = channel();
-    a.input = "draft".into();
-    a.handle_key(Key::Ctrl('p'), &tx);
-    a.handle_key(Key::Esc, &tx);
-    assert!(a.pending.is_none(), "Esc did not close the palette");
-    assert_eq!(a.input, "draft");
 }
 
 #[test]
@@ -7626,7 +7575,7 @@ fn esc_closes_the_form_and_keeps_the_values() {
 fn the_status_line_names_auto_and_not_normal() {
     let mut a = app();
     a.cfg.set_permissions(crate::config::Permissions::Auto);
-    assert!(a.status_line(100).ends_with("0 (0%) · deepseek-flash · auto · default · $0.00 · ctrl+p commands"), "{}", a.status_line(100));
+    assert!(a.status_line(100).ends_with("0 (0%) · deepseek-flash · auto · default · $0.00"), "{}", a.status_line(100));
     assert!(strip(&a.frame(100, 20)).contains("· auto ·"), "the status row does not show auto");
     a.cfg.set_permissions(crate::config::Permissions::Normal);
     assert!(a.status_line(120).contains("deepseek-flash · normal · default"), "the mode is not in the status bar");
@@ -9437,7 +9386,7 @@ fn a_title_filter_with_no_hits_offers_a_text_search() {
 }
 
 // Composer style: the block, its footer, the status bar, the running row,
-// Ctrl+P, and the command menu.
+// The command menu.
 
 /// The cells a frame row covers: its visible text, with the fill's padding.
 fn visible_cells(row: &str) -> usize {
@@ -9748,7 +9697,7 @@ fn the_status_row_follows_the_input_directly() {
     let frame = a.frame(80, 14);
     let rows: Vec<String> = strip(&frame).split("\r\n").map(str::to_string).collect();
     let at = rows.iter().position(|r| r.starts_with("default> hello")).expect("no input row");
-    assert!(rows[at + 1].contains("ctrl+p commands"), "the status row does not follow the input: {rows:?}");
+    assert!(rows[at + 1].contains("deepseek-flash"), "the status row does not follow the input: {rows:?}");
 }
 
 #[test]
@@ -9762,7 +9711,6 @@ fn the_status_row_shows_the_model_mode_and_effort_after_the_tokens() {
     assert!(at(&model) > at("0 (0%)"), "the model is not after the token count: {row:?}");
     assert!(at(mode) > at(&model), "the mode is not after the model: {row:?}");
     assert!(at("high") > at(mode), "the effort is not after the mode: {row:?}");
-    assert!(at("ctrl+p commands") > at("high"), "the hint is not last: {row:?}");
 }
 
 #[test]
@@ -9781,7 +9729,6 @@ fn the_status_bar_shows_tokens_with_share_and_cost_without_the_cache() {
     let line = a.status_line(120);
     assert!(line.contains("262.2K (26%)"), "{line}");
     assert!(line.contains("$0.00"), "no cost: {line}");
-    assert!(line.contains("ctrl+p commands"), "no hint: {line}");
     assert!(line.contains("deepseek-flash · normal · default"), "the model, mode, and effort are not in the status bar: {line}");
     assert!(!line.contains("hit") && !line.contains("cached"), "cache share: {line}");
     a.cfg.set_permissions(crate::config::Permissions::Normal);
@@ -9804,21 +9751,6 @@ fn a_running_command_shows_a_row_above_the_composer_only_while_it_runs() {
     a.status.jobs = 0;
     let idle = strip(&a.frame(60, 14));
     assert!(!idle.split("\r\n").any(|r| r.trim().ends_with("command") || r.trim().ends_with("commands") && r.trim().starts_with(char::is_numeric)), "{idle:?}");
-}
-
-#[test]
-fn ctrl_p_opens_the_command_menu_only_on_an_empty_composer() {
-    let (tx, _rx) = channel();
-    let mut a = app();
-    a.handle_key(Key::Ctrl('p'), &tx);
-    assert!(matches!(&a.pending, Some(Pending::Pick(p)) if matches!(p.kind, PickKind::Command) && p.filter.is_empty()), "no empty command menu");
-    assert!(a.input.is_empty());
-    let mut b = app();
-    b.input = "draft".into();
-    b.cursor = 5;
-    b.handle_key(Key::Ctrl('p'), &tx);
-    assert_eq!(b.input, "draft", "the text changed");
-    assert!(b.pending.is_none(), "a menu opened over text");
 }
 
 #[test]
@@ -9865,11 +9797,10 @@ fn the_status_bar_is_one_row_with_the_directory_at_the_left() {
     let line = a.status_line(120);
     assert!(!line.contains('\n'), "more than one row: {line:?}");
     assert!(line.starts_with("~/Projects/imp  "), "the directory is not at the left: {line}");
-    assert!(line.ends_with("ctrl+p commands"), "the hint is not at the right: {line}");
+    assert!(line.trim_end().ends_with(|c: char| c.is_ascii_digit()), "the cost is not at the right: {line}");
     let at = |s: &str| line.find(s).unwrap_or_else(|| panic!("no {s:?} in {line}"));
     assert!(at("goal 2/5 · paused") < at("674.6K (67%)"), "the goal is not before the tokens: {line}");
     assert!(at("674.6K (67%)") < at("$"), "the cost is not after the tokens: {line}");
-    assert!(at("$") < at("ctrl+p commands"), "the hint is not last: {line}");
     assert!(!line.contains("for commands"), "the slash hint is in the bar: {line}");
     // Before the first message the bar keeps no slash hint either, at any width.
     for cols in [120, 30] {

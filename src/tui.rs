@@ -4727,12 +4727,6 @@ impl App {
         }
 
         match key {
-            // Ctrl+P opens the command palette: the slash picker's list, with no `/` prefix,
-            // and only on an empty composer, so a draft is never covered.
-            Key::Ctrl('p') if self.input.is_empty() => {
-                self.pending = Some(Pending::Pick(Picker::new("commands", command_items(&self.cfg.bindings), PickKind::Command)));
-                self.dirty = true;
-            }
             Key::Select(m) => {
                 self.anchor.get_or_insert(self.cursor);
                 self.move_caret(m);
@@ -5736,7 +5730,7 @@ impl App {
         self.cursor = at + insert.len();
     }
 
-    /// Open the command menu with `filter`. Typing `/` and Ctrl+P both open it.
+    /// Open the command menu with `filter`. Typing `/` opens it.
     fn open_commands(&mut self, filter: String) {
         let mut picker = Picker::new("commands", command_items(&self.cfg.bindings), PickKind::Command);
         picker.filter = filter;
