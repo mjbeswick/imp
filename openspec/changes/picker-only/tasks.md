@@ -21,4 +21,4 @@
 - [x] 3.1 Remove or update the tests for the modal frame, width, padding, title row, palette and provider form overlay.
 - [x] 3.2 Run `cargo test`, `openspec validate --all --strict` and `./scripts/size.sh`. Record the size in `design.md`.
 - [x] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
-- [ ] 3.4 Open the session, model, settings and provider pickers in a real terminal with the run-imp skill, and record the result in `design.md`.
+- [x] 3.4 Open the session, model, settings and provider pickers in a real terminal with the run-imp skill, and record the result in `design.md`.

@@ -55,3 +55,19 @@ Measured after task 3.1 with `./scripts/size.sh`: 1122880 bytes, a decrease of 1
 - The other pickers lose their title. The prompt row's `<title>:` label replaces it.
 - A long description is cut to one row, as in the slash list. The highlighted row no longer continues it on a
   second row.
+
+## Real-terminal check
+
+Run on 2026-12-07 in tmux at 100×30 with the installed release build, from an empty scratch folder.
+
+- `/theme` then `gru`: the top edge, then `gruvbox-dark` and `gruvbox-light` on the two rows above the prompt. The
+  prompt row reads `▌ theme: gru`. The status line ends with `enter choose · esc close`.
+- `/settings`: the note row `auth, render, pass_env, allow: in the config file, ~/.config/imp/config` is first, and
+  the highlight starts on `start mode`. Every row is full width, with no border.
+- `/provider`: five provider rows above `▌ provider:`. The status line ends with
+  `enter choose · esc close · use ctrl+u · configure ctrl+e · delete ctrl+x · new ctrl+n`.
+- Ctrl+E on a provider: seven field rows with the caret in the `base` row. The prompt row reads
+  `▌ provider deepseek-custom`, and the status line reads `↑↓ field · ←→ caret · Enter next · Esc cancel`.
+- `/sessions`: the rows end on the row above `▌ sessions:`. The status line lists
+  `current directory ctrl+a · delete ctrl+x · rename ctrl+r`.
+- Ctrl+P on an empty prompt: nothing opens, and the status line ends with the cost.
