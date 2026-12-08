@@ -279,7 +279,7 @@ The system SHALL render a frame only when a key was handled, an event arrived fr
 
 ### Requirement: The interface is one chat column
 
-The system SHALL render a scrolling transcript, an input area of one or more rows, and one dim status line at the bottom, SHALL draw a rule above the input only when it carries a label or a warning tint and SHALL draw none otherwise, SHALL NOT use panes, tabs, or widgets, SHALL draw an open picker as rows above the input with no border, and SHALL tell the model the terminal width, and the height when known, before a turn whenever either has changed since the previous turn.
+The system SHALL render a scrolling transcript, an input area of one or more rows, and one dim status line at the bottom, SHALL NOT draw a rule above the input, SHALL NOT use panes, tabs, or widgets, SHALL draw an open picker as rows above the input with no border, and SHALL tell the model the terminal width, and the height when known, before a turn whenever either has changed since the previous turn.
 
 #### Scenario: Quiet layout
 - **WHEN** the session is idle and the transcript is empty
@@ -295,7 +295,7 @@ The system SHALL render a scrolling transcript, an input area of one or more row
 
 #### Scenario: Short terminal
 - **WHEN** the terminal has 7 rows
-- **THEN** no rule is drawn and the transcript keeps that row
+- **THEN** no rule is drawn, as at every height, and the transcript takes every row above the input
 
 #### Scenario: Long transcript
 - **WHEN** the transcript exceeds the screen height
@@ -303,7 +303,7 @@ The system SHALL render a scrolling transcript, an input area of one or more row
 
 #### Scenario: Taller composer
 - **WHEN** the composer holds three rows
-- **THEN** the transcript gives up two rows, the rule when drawn and the status line keep their places, and the layout is otherwise unchanged
+- **THEN** the transcript gives up two rows, the status line keeps its place, and the layout is otherwise unchanged
 
 #### Scenario: Resized window
 - **WHEN** the window width changes between turns
@@ -1189,11 +1189,11 @@ The system SHALL draw a finished tool row's duration in the thinking role, right
 
 ### Requirement: Pending prompts stand out
 
-The system SHALL paint an open confirmation, question, or input prompt in the accent role behind a `▌` prefix, SHALL paint the rule above it in the accent role while it is open, SHALL draw a text prompt's caret the same way as the composer's, and SHALL keep a confirmation or text prompt to one row, while an `ask` question takes a row for the question, one per choice, and one for the keys, each wrapped at the screen width.
+The system SHALL paint an open confirmation, question, or input prompt in the accent role behind a `▌` prefix, SHALL draw no rule above it, SHALL draw a text prompt's caret the same way as the composer's, and SHALL keep a confirmation or text prompt to one row, while an `ask` question takes a row for the question, one per choice, and one for the keys, each wrapped at the screen width.
 
 #### Scenario: Confirmation
 - **WHEN** a confirmation opens in a colour terminal
-- **THEN** its row starts with `▌` in the accent colour and the rule above it is in the accent colour
+- **THEN** its row starts with `▌` in the accent colour and no rule is drawn above it
 
 #### Scenario: No colour
 - **WHEN** colour is off and a confirmation opens
@@ -2413,11 +2413,11 @@ The system SHALL show the `api_key` row as `set` or `not set`, SHALL open a mask
 
 ### Requirement: Grouped settings stay in the config file
 
-The system SHALL NOT list `auth`, `render`, `pass_env`, or `allow` as rows of the settings modal, and SHALL show a muted first row in the settings picker, which cannot be chosen, that names the config file as the place to change them.
+The system SHALL NOT list `auth`, `render`, `pass_env`, `allow`, or `status` as rows of the settings modal, and SHALL show a muted first row in the settings picker, which cannot be chosen, that names the config file as the place to change them.
 
 #### Scenario: Footer names the file
 - **WHEN** the settings picker is open
-- **THEN** its first row names the config file for the grouped settings
+- **THEN** its first row names `status` with the other grouped settings and the config file
 
 ### Requirement: The provider dialect is chosen from a list
 
@@ -2651,20 +2651,6 @@ The system SHALL draw the prompt label as the agent name followed directly by `>
 - **WHEN** the prompt is drawn for the build agent
 - **THEN** the label reads `build>` in the agent colour, followed by the input
 
-### Requirement: The selected row is marked only by its highlight
-
-The system SHALL mark the selected row of a picker or dialog with the select background across its width, and SHALL NOT draw a `▶` marker in front of it. This amends the bordered modal frame, which drew `▶` on the highlighted row.
-
-#### Scenario: Selected row
-
-- **WHEN** a picker is open and a row is selected
-- **THEN** the row carries the select background across its width and no `▶` is drawn before it
-
-#### Scenario: Other rows
-
-- **WHEN** a row is not selected
-- **THEN** it has no marker and no select background
-
 ### Requirement: A Background modal lists running agents and jobs
 
 The system SHALL open a Background modal, from `/background` and from the running count in the status row, listing every running child agent and background job, each with its name, its current step, its elapsed time, and its last output line, and SHALL show an empty state when nothing is running.
@@ -2704,11 +2690,11 @@ The system SHALL update the Background modal while it is open, so each row's ste
 
 ### Requirement: The provider form is drawn as picker rows
 
-The system SHALL draw the provider form, when adding or editing a provider, as one row per field above the prompt, each row as the field name and its value, SHALL highlight the current field and draw its caret in its row, SHALL name the provider in the prompt row as `provider <name>`, SHALL show the form's keys in the status line, and SHALL keep the form's keys unchanged.
+The system SHALL draw the provider form, when adding or editing a provider, as one row per field directly above the prompt with no top edge, each row as the picker gutter, the field name and its value, SHALL highlight the current field with `>` and draw its caret in its row, SHALL name the provider in the prompt row as the agent prompt and `provider <name>`, SHALL show the form's keys at the end of the prompt row, and SHALL keep the form's keys unchanged.
 
 #### Scenario: Edit a provider
 - **WHEN** the user edits the provider `work`
-- **THEN** its fields are drawn as full-width rows above the prompt with no border, the first field is highlighted with the caret in its row, the prompt row reads `provider work`, and the status line shows the form's keys
+- **THEN** its fields are drawn as full-width rows above the prompt with no border, the first field starts with `>` and has the caret in its row, the prompt row reads `build> provider work` and ends with the form's keys
 
 #### Scenario: Keys unchanged
 - **WHEN** the provider form is open
@@ -2841,30 +2827,6 @@ The system SHALL provide `/export [path]` in both front-ends, SHALL write the co
 - **WHEN** the user runs `/export notes.md` and `notes.md` exists
 - **THEN** nothing is written and an error line says the file exists
 
-### Requirement: The autocomplete has a half-cell top edge
-
-The system SHALL draw a half-cell top edge above the autocomplete, using the same top edge as the prompt box: a full-width row of `▄` in the colour of the row beneath it on the terminal's own background, so the autocomplete reads as a box. The edge is not a vertical line, so the autocomplete still has no left or right line.
-
-#### Scenario: Top edge
-
-- **WHEN** the autocomplete is open
-- **THEN** a half-cell top edge is drawn above its first row, using the same half-block glyph as the prompt box's top edge
-
-#### Scenario: No side lines
-
-- **WHEN** the autocomplete is open
-- **THEN** no vertical line is drawn at its left or right edge
-
-#### Scenario: Border meets the menu surface
-
-- **WHEN** the half-cell edge is visible with colour enabled
-- **THEN** its lower half matches the background of the row immediately below it, including a selected result when the query row is hidden
-
-#### Scenario: Border with colour disabled
-
-- **WHEN** the half-cell edge is visible with colour disabled
-- **THEN** it uses plain half-block glyphs
-
 ### Requirement: The autocomplete is laid out like fzf
 
 The system SHALL draw the slash command and `@` autocomplete as the matching rows alone, with no query line above them, since the composer already shows the typed text; each matching row shows a `>` marker when selected, with the selected row carrying the select background across its width; and the letters of each row that match the query SHALL be drawn in the accent colour.
@@ -2872,7 +2834,7 @@ The system SHALL draw the slash command and `@` autocomplete as the matching row
 #### Scenario: No query line
 
 - **WHEN** the user types `/he`
-- **THEN** the row under the top edge is the first matching row, and no row reads `> he` or a match count
+- **THEN** the first matching row has no edge above it, and no row reads `> he` or a match count
 
 #### Scenario: Matched letters
 
@@ -2886,9 +2848,57 @@ The system SHALL draw the slash command and `@` autocomplete as the matching row
 
 ### Requirement: The autocomplete has no side lines
 
-The system SHALL draw the autocomplete with no vertical line at its left or right edge, and SHALL keep its half-cell top edge only where the autocomplete change requires it.
+The system SHALL draw the autocomplete with no vertical line at its left or right edge, and SHALL NOT draw a top edge above it.
 
 #### Scenario: No side lines
 
 - **WHEN** the autocomplete is open
 - **THEN** no vertical line is drawn at its left or right edge
+
+### Requirement: The selected row is marked by `>` and its highlight
+
+The system SHALL mark the selected row of every picker and list with `>` in its first column and the select background across its width, and SHALL draw no `▶` and no other marker.
+
+#### Scenario: Selected row
+- **WHEN** a picker is open and a row is selected
+- **THEN** the row starts with `>` and carries the select background across its width
+
+#### Scenario: Other rows
+- **WHEN** a row is not selected
+- **THEN** its first two columns are blank and it has no select background
+
+#### Scenario: Colour off
+- **WHEN** a picker is open with colour off
+- **THEN** the selected row is still told apart by its `>`
+
+### Requirement: The status row shows the configured fields
+
+The system SHALL draw only the status row's fields that the `status` config key lists, from `dir`, `state`, `context`, `model`, `mode`, `effort` and `cost`, SHALL keep `dir` and `state` at the left and draw the others at the right in the order listed, SHALL default to all seven in that order, SHALL hide the row and give it to the transcript for `status = off`, and SHALL report an unknown field name like an unknown config key and ignore it.
+
+#### Scenario: Default
+- **WHEN** the config has no `status` key
+- **THEN** the status row is drawn as before, with the directory, the state, and the figures from the tokens to the cost
+
+#### Scenario: Chosen fields
+- **WHEN** the config has `status = cost, model`
+- **THEN** the status row shows only the cost and then the model
+
+#### Scenario: Hidden
+- **WHEN** the config has `status = off`
+- **THEN** no status row is drawn and the transcript gains that row
+
+#### Scenario: Unknown field
+- **WHEN** the config has `status = model, colour`
+- **THEN** the row shows the model, and a note names `colour` as unknown
+
+### Requirement: Notices move to the prompt row when the status row is hidden
+
+The system SHALL, while `status = off`, draw the notices that would take the status row (mouse released, retry, shell draft, queue navigation) at the right end of the first prompt row, as it draws a picker's keys, and SHALL give a picker's keys priority over a notice.
+
+#### Scenario: Shell draft
+- **WHEN** `status = off` and the draft starts with `!`
+- **THEN** the prompt row ends with `shell · local · not sent to the model`
+
+#### Scenario: Picker wins
+- **WHEN** `status = off`, a retry is waiting, and a picker is open
+- **THEN** the prompt row ends with the picker's keys
