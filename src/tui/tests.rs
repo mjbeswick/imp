@@ -11265,3 +11265,25 @@ fn status_off_hides_the_row_and_gives_it_to_the_transcript() {
     let rows: Vec<&str> = hidden.split("\r\n").collect();
     assert!(rows.iter().position(|r| r.starts_with("default> ")) == Some(13), "the prompt is not the last row: {rows:?}");
 }
+
+#[test]
+fn with_the_status_row_hidden_a_notice_ends_the_prompt_row_after_a_pickers_keys() {
+    let (tx, _rx) = channel();
+    let mut a = app();
+    a.cfg.status = Vec::new();
+    type_keys(&mut a, &tx, "!ls");
+    let row = drawn_prompt_row(&mut a, 80);
+    assert!(row.trim_end().ends_with("shell · local · not sent to the model"), "{row:?}");
+    // With the row shown, the notice stays in the status row.
+    a.cfg.status = crate::config::STATUS_FIELDS.to_vec();
+    assert!(!drawn_prompt_row(&mut a, 80).contains("not sent"), "the notice left the status row");
+    // A picker's keys come before a notice.
+    let mut b = multi_app("picker-style-notice");
+    b.cfg.status = Vec::new();
+    b.run_command("sessions", &tx);
+    b.status.retry = Some((5, 1, 3));
+    b.status.streaming = true;
+    assert!(b.status_notice().is_some_and(|n| n.contains("retrying")), "no retry notice to hold back");
+    let row = drawn_prompt_row(&mut b, 160);
+    assert!(row.contains("esc close") && !row.contains("retrying"), "{row:?}");
+}

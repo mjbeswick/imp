@@ -16,7 +16,7 @@
 
 - [x] 3.1 Parse `status` in the config: the seven fields, `off`, and unknown names. Test each.
 - [x] 3.2 Draw only the configured fields in their order, and hide the row for `off`. Test the default, chosen fields, and `off`.
-- [ ] 3.3 While the row is hidden, draw its notices at the right end of the prompt row, after a picker's keys in priority. Test the shell draft and the picker case.
+- [x] 3.3 While the row is hidden, draw its notices at the right end of the prompt row, after a picker's keys in priority. Test the shell draft and the picker case.
 - [ ] 3.4 Name `status` in the settings note. Test it.
 
 ## 4. Checks

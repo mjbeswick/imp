@@ -9069,15 +9069,26 @@ impl App {
     }
 
     /// End the first prompt row with the open picker's keys, right aligned with two spaces before them. When
-    /// they do not fit, `enter choose` and `esc close` go first, as every picker has them; then all go.
+    /// they do not fit, `enter choose` and `esc close` go first, as every picker has them; then all go. With no
+    /// picker open and the status row hidden, the status notice takes their place.
     fn end_with_keys(&self, rows: &mut [String], cols: usize) {
-        let (Some(keys), Some(first)) = (self.picker_keys(), rows.first_mut()) else {
+        let Some(first) = rows.first_mut() else {
             return;
         };
+        let choices = match self.picker_keys() {
+            Some(keys) => {
+                let actions: Vec<String> = keys.iter().filter(|k| *k != "enter choose" && *k != "esc close").cloned().collect();
+                vec![keys.join(" · "), actions.join(" · ")]
+            }
+            None if self.cfg.status.is_empty() => match self.status_notice() {
+                Some(notice) => vec![notice.trim().to_string()],
+                None => return,
+            },
+            None => return,
+        };
         let used = unpaint(first).chars().count();
-        let actions: Vec<String> = keys.iter().filter(|k| *k != "enter choose" && *k != "esc close").cloned().collect();
         let fits = |text: &String| used + 2 + text.chars().count() <= cols;
-        let Some(text) = [keys.join(" · "), actions.join(" · ")].into_iter().filter(|t| !t.is_empty()).find(fits) else {
+        let Some(text) = choices.into_iter().filter(|t| !t.is_empty()).find(fits) else {
             return;
         };
         let gap = " ".repeat(cols - used - text.chars().count());
