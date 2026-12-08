@@ -8728,15 +8728,23 @@ impl App {
     /// A single row for an open question, confirmation or picker filter, if any.
     ///
     /// The slash, `@` and editor menus filter on the draft, so they have no row of their own.
+    /// A picker's or form's prompt row: the agent prompt, as the composer draws it, then `text` with its caret.
+    fn agent_row(&self, text: &str, cols: usize) -> String {
+        let label = self.prompt_label();
+        let room = cols.saturating_sub(label.chars().count());
+        let painted = format!("{}{}", self.palette.paint_slot(self.accent_slot(), &label), fit(text, room));
+        painted.replace(CARET, "\x1b[7m \x1b[27m")
+    }
+
     fn pending_row(&self, cols: usize) -> Option<String> {
         if let Some(pending) = &self.pending {
             let text = match pending {
                 Pending::Pick(p) if matches!(p.kind, PickKind::Command | PickKind::Mention | PickKind::Editor) => return None,
                 // A browser names the folder it shows.
                 Pending::Pick(p) if matches!(p.kind, PickKind::Dir | PickKind::Image) => {
-                    format!("{} {}: {}{CARET}", p.title, tilde(&p.current), p.filter)
+                    return Some(self.agent_row(&format!("{} {}: {}{CARET}", p.title, tilde(&p.current), p.filter), cols));
                 }
-                Pending::Pick(p) => format!("{}: {}{CARET}", p.title, p.filter),
+                Pending::Pick(p) => return Some(self.agent_row(&format!("{}: {}{CARET}", p.title, p.filter), cols)),
                 Pending::Confirm { what, always, .. } => return Some(self.confirm_row(what, *always, cols)),
                 Pending::ConfirmDelete { id, title, .. } if title.is_empty() => {
                     format!("delete {id}? y/N")
@@ -8747,7 +8755,7 @@ impl App {
                 Pending::Prompt { label, value, .. } => format!("{label}: {value}{CARET}"),
                 Pending::RenameCurrent { value } => format!("new title: {value}{CARET}"),
                 // The form's rows sit above; the prompt row names the provider.
-                Pending::ProviderForm { name, .. } => format!("provider {name}"),
+                Pending::ProviderForm { name, .. } => return Some(self.agent_row(&format!("provider {name}"), cols)),
                 Pending::GoalReplace { text } => format!("replace the goal with \"{text}\"? y/N"),
                 Pending::SettingField { key, value, error } => {
                     let now = self.setting_value(key);

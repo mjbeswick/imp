@@ -50,6 +50,26 @@ The system SHALL, while `status = off`, draw the notices that would take the sta
 
 ## MODIFIED Requirements
 
+### Requirement: Pending prompts stand out
+
+The system SHALL paint an open confirmation, question, or input prompt in the accent role behind a `▌` prefix, SHALL draw no rule above it, SHALL draw a text prompt's caret the same way as the composer's, and SHALL keep a confirmation or text prompt to one row, while an `ask` question takes a row for the question, one per choice, and one for the keys, each wrapped at the screen width.
+
+#### Scenario: Confirmation
+- **WHEN** a confirmation opens in a colour terminal
+- **THEN** its row starts with `▌` in the accent colour and no rule is drawn above it
+
+#### Scenario: No colour
+- **WHEN** colour is off and a confirmation opens
+- **THEN** the row starts with `▌` and no escape sequence is emitted for colour
+
+#### Scenario: Text prompt caret
+- **WHEN** `/rename` asks for a title
+- **THEN** the caret is the composer's block caret, not an underscore
+
+#### Scenario: Long choices
+- **WHEN** an ask question's choices together are wider than the terminal
+- **THEN** each choice starts its own row with its number key, wraps instead of being cut, and the question stays above them
+
 ### Requirement: The provider form is drawn as picker rows
 
 The system SHALL draw the provider form, when adding or editing a provider, as one row per field directly above the prompt with no top edge, each row as the picker gutter, the field name and its value, SHALL highlight the current field with `>` and draw its caret in its row, SHALL name the provider in the prompt row as the agent prompt and `provider <name>`, SHALL show the form's keys at the end of the prompt row, and SHALL keep the form's keys unchanged.

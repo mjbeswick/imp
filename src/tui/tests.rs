@@ -8718,7 +8718,7 @@ fn assert_form_above_the_prompt(raw: &str, title: &str) {
     let rows = screen_lines(raw);
     assert!(!rows.iter().any(|r| r.contains('╭') || r.contains('╰')), "the form has a frame: {rows:?}");
     // `screen_lines` lists the overlay's rows after the frame's, so this checks what is drawn, not where.
-    assert!(rows.iter().any(|r| r.contains(&format!("▌ {title}"))), "no prompt row naming {title}: {rows:?}");
+    assert!(rows.iter().any(|r| r.starts_with(&format!("default> {title}"))), "no prompt row naming {title}: {rows:?}");
     assert!(rows.iter().any(|r| r.contains("base")), "no base row: {rows:?}");
     let keys = rows.iter().find(|r| r.contains("Esc cancel")).expect("no keys line");
     assert!(keys.contains("↑↓ field"), "the keys are not in the status line: {rows:?}");
@@ -11192,4 +11192,22 @@ fn no_picker_or_form_draws_a_top_edge() {
     let (out, _, _, _) = a.overlay(80, 24).expect("form overlay");
     assert!(!out.contains('▄'), "the provider form draws a top edge: {out:?}");
     assert!(overlay_rows(&out).iter().any(|r| strip(r).starts_with("> base")), "the current field has no >: {out:?}");
+}
+
+#[test]
+fn a_picker_filter_row_starts_with_the_agent_prompt() {
+    let (tx, _rx) = channel();
+    for command in ["settings", "theme"] {
+        let mut a = tool_build_app("");
+        a.run_command(command, &tx);
+        for c in "ve".chars() {
+            a.handle_key(Key::Char(c), &tx);
+        }
+        let raw = a.frame(80, 24);
+        let title = open_picker(&a).title.clone();
+        let rows = screen_lines(&raw);
+        assert!(rows.iter().any(|r| r.starts_with(&format!("build> {title}: ve"))), "/{command}: {rows:?}");
+        assert!(raw.contains(&a.palette.paint_slot(Slot::Tool, "build> ")), "/{command}: the agent prompt is not in its colour");
+        assert!(!strip(&raw).contains('▌'), "/{command}: the ▌ lead is still drawn");
+    }
 }
