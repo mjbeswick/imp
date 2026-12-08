@@ -11023,20 +11023,20 @@ fn every_picker_keeps_a_highlighted_row_on_one_line() {
 
 #[test]
 fn a_long_help_row_is_cut_on_its_row_and_does_not_continue() {
-    // modal-layout-clamp 1.1: at 100 columns the `/btw` row was cut with `…` and its rest also continued below.
+    // modal-layout-clamp 1.1: a long row, `/btw` at 100 columns then, was cut with `…` and its rest also continued below.
     let (tx, _rx) = channel();
     let mut a = colour_app();
-    a.cols.store(100, Ordering::Relaxed);
+    a.cols.store(80, Ordering::Relaxed);
     a.run_command("help", &tx);
-    a.frame(100, 60);
-    let (out, _, _, _) = a.overlay(100, 60).expect("help overlay");
+    a.frame(80, 60);
+    let (out, _, _, _) = a.overlay(80, 60).expect("help overlay");
     let rows = overlay_rows(&out);
-    let at = rows.iter().position(|r| r.contains("/btw")).expect("no /btw row");
-    assert!(rows[at].contains('…'), "the long /btw description is not cut: {:?}", rows[at]);
-    assert!(!rows[at + 1].contains("conversation"), "the cut description continues on the next row: {:?}", rows[at + 1]);
+    let at = rows.iter().position(|r| r.contains("/new ")).expect("no /new row");
+    assert!(rows[at].contains('…'), "the long /new description is not cut: {:?}", rows[at]);
+    assert!(!rows[at + 1].contains("background"), "the cut description continues on the next row: {:?}", rows[at + 1]);
     // The closing note is prose, not a table row: it wraps inside the modal and is never cut.
     // It sits below the visible window, so check the viewer's rows: each fits the picker's text width.
-    let room = 100 - 3;
+    let room = 80 - 3;
     let note: Vec<String> = open_picker(&a)
         .items
         .iter()

@@ -60,7 +60,7 @@ pub const COMMANDS: &[(&str, &str, Surface)] = &[
     ("/help", "show the commands", Surface::Both),
     ("/bind", "bind a key or two-key chord to a slash command; off removes it, reset removes all", Surface::Chat),
     ("/new", "start another live session; /new <prompt> runs it in the background", Surface::Both),
-    ("/btw", "ask a side question; the answer shows in a modal and is not kept in the conversation", Surface::Chat),
+    ("/btw", "ask a side question without tools; the answer is not kept", Surface::Chat),
     ("/background", "running agents and jobs; Enter opens one", Surface::Chat),
     ("/sessions", "pick a session", Surface::Both),
     ("/reload", "re-read the config, instructions and skills", Surface::Both),
