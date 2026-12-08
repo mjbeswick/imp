@@ -4748,7 +4748,7 @@ impl App {
                 let n = self.panes.len();
                 self.show((self.at + 1) % n);
             }
-            Key::Ctrl('t') => self.run_command("think", tx),
+            Key::Ctrl('t') => self.toggle_thinking(tx),
             Key::Ctrl('r') => self.retry(tx),
             Key::Ctrl('e') => {
                 self.toggle_tool();
@@ -5156,8 +5156,8 @@ impl App {
 
     /// The effort levels, the current one marked.
     fn effort_items(&self) -> Vec<PickItem> {
-        let now = self.cfg.effort.clone().unwrap_or_else(|| "default".into());
-        ["default", "low", "medium", "high"]
+        let now = self.effort_now();
+        ["off", "default", "low", "medium", "high"]
             .iter()
             .map(|level| PickItem {
                 label: level.to_string(),
@@ -5317,8 +5317,25 @@ impl App {
             PickKind::Verbosity => self.verbosity.as_str().into(),
             PickKind::Provider => self.cfg.active_name.clone(),
             PickKind::Mode => self.cfg.live_permissions().as_str().into(),
+            PickKind::Effort => self.effort_now().to_string(),
             _ => String::new(),
         }
+    }
+
+    /// The effort as `/effort` names it: `off` while thinking is off, else the level.
+    fn effort_now(&self) -> &str {
+        if self.cfg.thinking {
+            self.cfg.effort.as_deref().unwrap_or("default")
+        } else {
+            "off"
+        }
+    }
+
+    /// Ctrl+T: thinking on or off for the next turn.
+    fn toggle_thinking(&mut self, tx: &Sender<Cmd>) {
+        self.cfg.thinking = !self.cfg.thinking;
+        let _ = tx.send(Cmd::SetThinking(self.cfg.thinking));
+        self.toast(format!("thinking: {}", if self.cfg.thinking { "on" } else { "off" }));
     }
 
     /// A value picker that opens with the current entry highlighted.
@@ -6935,8 +6952,13 @@ impl App {
             other if other == "effort" || other.starts_with("effort ") => {
                 let value = other.strip_prefix("effort").unwrap_or("").trim();
                 if value.is_empty() {
-                    let now = self.cfg.effort.as_deref().unwrap_or("default");
-                    return self.toast(format!("effort: {now}"));
+                    return self.toast(format!("effort: {}", self.effort_now()));
+                }
+                // `off` turns thinking off and keeps the level; a level turns it on.
+                if value == "off" {
+                    self.cfg.thinking = false;
+                    let _ = tx.send(Cmd::SetThinking(false));
+                    return self.toast("effort: off");
                 }
                 match crate::config::parse_effort(value) {
                     Ok(level) => {
@@ -6945,21 +6967,15 @@ impl App {
                             self.push(Role::Info, format!("{:?} has no effort setting; it is kept for other providers", self.cfg.provider).to_lowercase());
                         }
                         let _ = tx.send(Cmd::SetEffort(level.clone()));
-                        // OpenAI-compatible providers take effort only while thinking.
-                        let gated = level.is_some()
-                            && !self.cfg.thinking
-                            && !matches!(self.cfg.provider.caps().thinking, crate::providers::Thinking::None);
-                        let note = if gated { " · applies with thinking on" } else { "" };
-                        self.toast(format!("effort: {}{note}", level.as_deref().unwrap_or("default")));
+                        if !self.cfg.thinking {
+                            self.cfg.thinking = true;
+                            let _ = tx.send(Cmd::SetThinking(true));
+                        }
+                        self.toast(format!("effort: {}", level.as_deref().unwrap_or("default")));
                         self.cfg.effort = level;
                     }
                     Err(e) => self.push(Role::Error, e),
                 }
-            }
-            "think" => {
-                self.cfg.thinking = !self.cfg.thinking;
-                let _ = tx.send(Cmd::SetThinking(self.cfg.thinking));
-                self.toast(format!("thinking: {}", if self.cfg.thinking { "on" } else { "off" }));
             }
             other if other == "new" || other.starts_with("new ") => {
                 let prompt = other["new".len()..].trim();

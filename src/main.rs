@@ -540,17 +540,19 @@ fn repl(session: &mut Session, cli: &mut Cli, sessions_dir: &std::path::Path) ->
                         eprintln!("imp: {e}");
                     }
                 }
-                "think" => {
-                    session.cfg.thinking = !session.cfg.thinking;
-                    println!("thinking: {}", if session.cfg.thinking { "on" } else { "off" });
-                }
                 other if other == "effort" || other.starts_with("effort ") => {
                     match other.strip_prefix("effort").unwrap_or("").trim() {
+                        "" if !session.cfg.thinking => println!("effort: off"),
                         "" => println!("effort: {}", session.cfg.effort.as_deref().unwrap_or("default")),
+                        "off" => {
+                            session.cfg.thinking = false;
+                            println!("effort: off");
+                        }
                         value => match config::parse_effort(value) {
                             Ok(level) => {
                                 println!("effort: {}", level.as_deref().unwrap_or("default"));
                                 session.cfg.effort = level;
+                                session.cfg.thinking = true;
                             }
                             Err(e) => eprintln!("imp: {e}"),
                         },

@@ -40,7 +40,7 @@ const LINE_KEYS: &[(&str, &str)] = &[("Enter", "send"), ("Ctrl+D", "leave")];
 
 /// Commands by area, named from `COMMANDS`.
 const GROUPS: &[(&str, &[&str])] = &[
-    ("Conversation", &["/new", "/spawn", "/goal", "/compact", "/retry", "/think", "/queue", "/todo", "/copy", "/btw"]),
+    ("Conversation", &["/new", "/spawn", "/goal", "/compact", "/retry", "/queue", "/todo", "/copy", "/btw"]),
     ("Model and agent", &["/model", "/provider", "/agent", "/mode", "/effort", "/reload"]),
     ("Workspace", &["/cd", "/image", "/shell", "/edit", "/editor", "/skills", "/skill", "/diff"]),
     ("Session", &["/sessions", "/change", "/next", "/fork", "/rename", "/background", "/quit"]),
@@ -73,8 +73,7 @@ pub const COMMANDS: &[(&str, &str, Surface)] = &[
     ("/compact", "compact the conversation now", Surface::Both),
     ("/goal", "keep working until a goal is met; off to stop", Surface::Chat),
     ("/retry", "send the last message again, dropping its reply", Surface::Both),
-    ("/think", "toggle thinking for the next turn", Surface::Both),
-    ("/effort", "reasoning effort: low, medium, high, or default", Surface::Both),
+    ("/effort", "thinking and reasoning effort: off, default, low, medium, or high", Surface::Both),
     ("/mode", "normal, strict, auto, or yolo for this session", Surface::Both),
     ("/verbosity", "step detail: low, medium, high, or pick", Surface::Both),
     ("/cd", "browse or change the directory", Surface::Both),
@@ -541,7 +540,7 @@ mod tests {
 
     #[test]
     fn every_command_sits_in_one_group() {
-        assert_eq!(COMMANDS.len(), 38);
+        assert_eq!(COMMANDS.len(), 37);
         for (name, _, _) in COMMANDS {
             let n = GROUPS.iter().filter(|(_, g)| g.contains(name)).count();
             assert_eq!(n, 1, "{name} is in {n} groups");

@@ -111,3 +111,11 @@ fn every_command_line_help_lists_is_handled() {
         assert!(!err.contains("panicked"), "{name} crashed: {err}");
     }
 }
+
+#[test]
+fn effort_off_replaces_think_in_line_mode() {
+    let (out, err) = run("/effort off\n/effort\n/effort low\n/think\n/quit\n");
+    assert!(out.contains("effort: off\neffort: off\neffort: low"), "{out}");
+    assert!(out.contains("unknown command /think"), "{out}");
+    assert!(!err.contains("127.0.0.1"), "{err}");
+}

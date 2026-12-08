@@ -5960,9 +5960,10 @@ fn replies_use_one_form() {
     let last = a.entries.last().unwrap();
     assert_eq!(last.role, Role::Error);
     assert!(last.text.contains("/nope"), "{}", last.text);
+    a.run_command("effort off", &tx);
+    assert_eq!(a.status.toast.as_ref().map(|(t, _)| t.as_str()), Some("effort: off"));
     a.run_command("think", &tx);
-    let toast = a.status.toast.as_ref().map(|(t, _)| t.as_str());
-    assert!(matches!(toast, Some("thinking: on" | "thinking: off")), "{toast:?}");
+    assert!(a.entries.last().unwrap().text.starts_with("unknown command /think"), "/think still runs");
     a.run_command("verbosity loud", &tx);
     let last = a.entries.last().unwrap();
     assert_eq!(last.role, Role::Error);
@@ -7176,8 +7177,10 @@ fn effort_is_set_shown_and_noted_once() {
     a.cfg.thinking = false;
     a.run_command("effort high", &tx);
     assert_eq!(a.cfg.effort.as_deref(), Some("high"));
-    assert_eq!(a.status.toast.as_ref().map(|(t, _)| t.as_str()), Some("effort: high · applies with thinking on"));
+    assert!(a.cfg.thinking, "a level did not turn thinking on");
+    assert_eq!(a.status.toast.as_ref().map(|(t, _)| t.as_str()), Some("effort: high"));
     assert!(matches!(rx.try_recv(), Ok(Cmd::SetEffort(Some(l))) if l == "high"));
+    assert!(matches!(rx.try_recv(), Ok(Cmd::SetThinking(true))));
     a.next_toast();
     a.run_command("effort", &tx);
     assert_eq!(a.status.toast.as_ref().map(|(t, _)| t.as_str()), Some("effort: high"));
@@ -7191,6 +7194,33 @@ fn effort_is_set_shown_and_noted_once() {
     a.run_command("effort medium", &tx);
     let notes = a.entries.iter().filter(|e| e.text.contains("has no effort setting")).count();
     assert_eq!(notes, 1, "the note was not shown exactly once");
+}
+
+#[test]
+fn effort_off_turns_thinking_off_and_keeps_the_level() {
+    let mut a = app();
+    let (tx, rx) = channel();
+    a.cfg.thinking = true;
+    a.cfg.effort = Some("low".into());
+    a.run_command("effort off", &tx);
+    assert!(!a.cfg.thinking, "off left thinking on");
+    assert_eq!(a.cfg.effort.as_deref(), Some("low"), "off dropped the level");
+    assert!(matches!(rx.try_recv(), Ok(Cmd::SetThinking(false))));
+    a.next_toast();
+    a.run_command("effort", &tx);
+    assert_eq!(a.status.toast.as_ref().map(|(t, _)| t.as_str()), Some("effort: off"));
+    // The picker lists off first and marks it current.
+    let items = a.effort_items();
+    assert_eq!(items[0].label, "off");
+    assert!(items[0].desc.contains("current"), "{}", items[0].desc);
+    a.run_command("effort low", &tx);
+    assert!(a.cfg.thinking, "a level left thinking off");
+    // Ctrl+T still toggles, with its own reply.
+    a.status.toast = None;
+    a.status.toast_queue.clear();
+    a.handle_key(Key::Ctrl('t'), &tx);
+    assert!(!a.cfg.thinking);
+    assert_eq!(a.status.toast.as_ref().map(|(t, _)| t.as_str()), Some("thinking: off"));
 }
 
 #[test]
