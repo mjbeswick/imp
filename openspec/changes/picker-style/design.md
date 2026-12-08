@@ -28,7 +28,8 @@ The settings note is a heading, so it no longer widens the label column, and the
 - A picker with its own filter draws `{agent prompt}{title}: {filter}` with the caret, as `build> settings: ver`.
   The `▌` lead goes.
 - The keys of the open picker, or a notice while the status row is hidden, end the first prompt row, right
-  aligned, with two spaces before them. They are dropped when the row's text leaves less room than that.
+  aligned, with two spaces before them. When they do not fit, `enter choose` and `esc close` go first, since
+  every picker has them; when the row actions alone do not fit, all go.
 
 ## Status row
 

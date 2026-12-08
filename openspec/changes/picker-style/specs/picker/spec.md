@@ -2,15 +2,19 @@
 
 ### Requirement: The open picker's keys end the prompt row
 
-The system SHALL, while a picker is open, end the first prompt row with its keys, right aligned with at least two spaces before them: `enter choose` when it has rows, `esc close`, then each row action as its name and key; SHALL show them as text only; SHALL drop them when the row's text leaves no room; and SHALL leave the status row's figures in place.
+The system SHALL, while a picker is open, end the first prompt row with its keys, right aligned with at least two spaces before them: `enter choose` when it has rows, `esc close`, then each row action as its name and key; SHALL show them as text only; SHALL drop `enter choose` and `esc close` when all the keys do not fit, and every key when the row actions alone do not fit; and SHALL leave the status row's figures in place.
 
 #### Scenario: Sessions keys
 - **WHEN** the session picker is open at 120 columns
 - **THEN** the prompt row ends with `enter choose · esc close · current directory ctrl+a · delete ctrl+x · rename ctrl+r`, and the status row still ends with the cost
 
+#### Scenario: Short of room
+- **WHEN** the provider picker is open at 80 columns, where its keys do not all fit
+- **THEN** the prompt row ends with its row actions, without `enter choose · esc close`
+
 #### Scenario: No room
-- **WHEN** a picker is open and the prompt row's text reaches within two columns of where the keys would start
-- **THEN** the keys are not drawn and the text is whole
+- **WHEN** the prompt row's text leaves no room even for the row actions
+- **THEN** no keys are drawn and the text is whole
 
 #### Scenario: Closed
 - **WHEN** the picker closes

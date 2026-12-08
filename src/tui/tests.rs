@@ -5809,7 +5809,7 @@ fn the_footer_names_the_row_actions() {
     let mut a = picker();
     // The status line carries the picker's keys and every row action.
     a.frame(140, 24);
-    let frame = a.status_line(200);
+    let frame = drawn_prompt_row(&mut a, 200);
     assert!(frame.contains("esc close"), "{frame}");
     assert!(!frame.contains("new ctrl+n"), "new is still in the footer: {frame}");
     assert!(frame.contains("current directory ctrl+a"), "{frame}");
@@ -8692,6 +8692,13 @@ fn the_provider_form_shows_every_field_above_the_prompt() {
 
 /// The screen as one line per drawn row. Each cursor move starts a new line, so
 /// a modal row is not joined to the row before it; colour and style escapes go.
+/// The first prompt row as drawn at `cols` columns, without escapes: the row that starts with the agent prompt.
+fn drawn_prompt_row(a: &mut App, cols: usize) -> String {
+    let raw = a.frame(cols, 30);
+    let prompt = a.prompt_label();
+    screen_lines(&raw).into_iter().find(|r| r.starts_with(&prompt)).unwrap_or_else(|| panic!("no prompt row: {raw:?}"))
+}
+
 fn screen_lines(raw: &str) -> Vec<String> {
     let mut marked = String::new();
     let mut rest = raw;
@@ -8738,8 +8745,9 @@ fn editing_a_provider_draws_the_form_above_the_prompt() {
     });
     let (tx, _rx) = channel();
     a.run_command("provider", &tx);
-    let picker = screen_lines(&a.frame(80, 24));
-    assert!(picker.iter().any(|r| r.contains("esc close")), "the status line has no close key: {picker:?}");
+    // At 80 columns the provider keys do not all fit: the row actions stay, `enter choose · esc close` go.
+    let row = drawn_prompt_row(&mut a, 80);
+    assert!(row.contains("use ctrl+u") && !row.contains("esc close"), "{row}");
     provider_row(&mut a, "work");
     a.handle_key(Key::Ctrl('e'), &tx);
     assert!(matches!(a.pending, Some(Pending::ProviderForm { .. })), "e did not open the form");
@@ -9537,8 +9545,9 @@ fn the_command_menu_has_no_title_or_footer_and_keeps_its_keys() {
     assert!(frame.contains("/help"), "{frame:?}");
     assert!(!frame.contains("╭") && !frame.contains("╰") && !frame.contains("╮") && !frame.contains("╯"), "a top or bottom edge: {frame:?}");
     assert!(!frame.contains("─ commands"), "a title row: {frame:?}");
-    // Enter and Esc are named in the status line, not in a footer under the menu.
-    assert!(a.status_line(80).contains("enter choose · esc close"), "{}", a.status_line(80));
+    // Enter and Esc are named at the end of the prompt row, not in a footer under the menu.
+    let row = drawn_prompt_row(&mut a, 80);
+    assert!(row.contains("enter choose · esc close"), "{row}");
     a.handle_key(Key::Esc, &tx);
     assert!(a.pending.is_none(), "Esc did not close the menu");
     assert_eq!(a.input, "/", "Esc changed the typed text");
@@ -9823,10 +9832,10 @@ fn overlay_rows(out: &str) -> Vec<String> {
 }
 
 #[test]
-fn the_status_line_lists_the_session_actions_in_order() {
+fn the_prompt_row_lists_the_session_actions_in_order() {
     let mut a = picker();
     a.frame(140, 30);
-    let line = a.status_line(200);
+    let line = drawn_prompt_row(&mut a, 200);
     let at = |s: &str| line.find(s).unwrap_or_else(|| panic!("{s} missing from the status line {line:?}"));
     assert!(line.contains("enter choose · esc close · current directory ctrl+a"), "{line:?}");
     assert!(!line.contains("new ctrl+n"), "new is still listed: {line:?}");
@@ -10431,7 +10440,7 @@ fn the_at_menu_draws_above_the_composer() {
 fn session_footer_leaves_new_out_and_ctrl_n_still_starts_a_session() {
     let mut a = picker();
     a.frame(140, 30);
-    let footer = a.status_line(200);
+    let footer = drawn_prompt_row(&mut a, 200);
     assert!(footer.contains("current directory ctrl+a"), "{footer:?}");
     assert!(footer.contains("delete ctrl+x"), "{footer:?}");
     assert!(footer.contains("rename ctrl+r"), "{footer:?}");
@@ -11063,18 +11072,20 @@ fn a_picker_filter_shows_in_the_prompt_row_and_the_draft_returns() {
 }
 
 #[test]
-fn the_status_line_shows_the_open_pickers_keys() {
+fn the_prompt_row_ends_with_the_open_pickers_keys_and_the_status_row_keeps_its_figures() {
     let (tx, _rx) = channel();
     let mut a = multi_app("picker-only-keys");
     saved_session(&a.sessions_dir, "one", "first", "/work/one", now_secs());
     a.run_command("sessions", &tx);
-    let line = a.status_line(200);
+    let line = drawn_prompt_row(&mut a, 160);
     assert!(line.contains("enter choose · esc close"), "no picker keys: {line}");
     for (key, label) in open_picker(&a).row_actions() {
-        assert!(line.contains(&format!("{label} ctrl+{key}")), "no {label} key: {line}");
+        assert!(line.trim_end().contains(&format!("{label} ctrl+{key}")), "no {label} key: {line}");
     }
+    assert_eq!(line.chars().count(), 160, "the keys do not reach the right edge: {line:?}");
+    assert!(a.status_line(160).ends_with("$0.00"), "the status row lost its figures: {}", a.status_line(160));
     a.handle_key(Key::Esc, &tx);
-    let line = a.status_line(200);
+    let line = drawn_prompt_row(&mut a, 160);
     assert!(!line.contains("esc close"), "the keys stayed after close: {line}");
 }
 
@@ -11107,7 +11118,8 @@ fn the_provider_form_draws_full_width_rows_above_the_prompt() {
     for field in ["dialect", "model", "api_key", "env"] {
         assert!(rows.iter().any(|r| r.contains(field)), "no {field} row: {rows:?}");
     }
-    assert!(a.status_line(200).contains("Esc cancel"), "the form's keys are not in the status line: {}", a.status_line(200));
+    let row = drawn_prompt_row(&mut a, 120);
+    assert!(row.contains("Esc cancel"), "the form's keys do not end the prompt row: {row}");
     a.handle_key(Key::Down, &tx);
     assert!(matches!(a.pending, Some(Pending::ProviderForm { at: 2, .. })), "↓ did not move to the next field");
     a.handle_key(Key::Esc, &tx);
@@ -11210,4 +11222,15 @@ fn a_picker_filter_row_starts_with_the_agent_prompt() {
         assert!(raw.contains(&a.palette.paint_slot(Slot::Tool, "build> ")), "/{command}: the agent prompt is not in its colour");
         assert!(!strip(&raw).contains('▌'), "/{command}: the ▌ lead is still drawn");
     }
+}
+
+#[test]
+fn a_narrow_prompt_row_draws_no_keys_and_keeps_its_text_whole() {
+    let (tx, _rx) = channel();
+    let mut a = multi_app("picker-style-no-room");
+    a.run_command("sessions", &tx);
+    // At 30 columns even the row actions do not fit beside `default> sessions: `.
+    let row = drawn_prompt_row(&mut a, 30);
+    assert!(row.starts_with("default> sessions:"), "{row:?}");
+    assert!(!row.contains("ctrl+"), "keys were drawn without room: {row:?}");
 }

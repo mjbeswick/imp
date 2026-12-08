@@ -10,7 +10,7 @@
 
 - [x] 2.1 Remove the rule above the input. Test that the transcript takes the row at every height.
 - [x] 2.2 Draw a picker's filter as `{agent prompt}{title}: {filter}`. Test the settings and theme pickers.
-- [ ] 2.3 Move the open picker's keys to the right end of the first prompt row, and drop them when there is no room. Test the sessions keys, the no-room case, and that the status row keeps its figures.
+- [x] 2.3 Move the open picker's keys to the right end of the first prompt row, and drop them when there is no room. Test the sessions keys, the no-room case, and that the status row keeps its figures.
 
 ## 3. Status row
 

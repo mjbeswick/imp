@@ -8358,6 +8358,7 @@ impl App {
     /// The frame's rows, top to bottom, and what draws over them.
     fn layout(&mut self, cols: usize, rows: usize) -> (Vec<String>, String) {
         let mut composer = self.composer(cols, rows.saturating_sub(1).max(1));
+        self.end_with_keys(&mut composer, cols);
         // The queue sits above the draft, never above a prompt's rows, whose
         // click targets count from the rule.
         if self.pending.is_none() && !self.queued.is_empty() && rows >= 8 {
@@ -9065,6 +9066,22 @@ impl App {
         rows
     }
 
+    /// End the first prompt row with the open picker's keys, right aligned with two spaces before them. When
+    /// they do not fit, `enter choose` and `esc close` go first, as every picker has them; then all go.
+    fn end_with_keys(&self, rows: &mut [String], cols: usize) {
+        let (Some(keys), Some(first)) = (self.picker_keys(), rows.first_mut()) else {
+            return;
+        };
+        let used = unpaint(first).chars().count();
+        let actions: Vec<String> = keys.iter().filter(|k| *k != "enter choose" && *k != "esc close").cloned().collect();
+        let fits = |text: &String| used + 2 + text.chars().count() <= cols;
+        let Some(text) = [keys.join(" · "), actions.join(" · ")].into_iter().filter(|t| !t.is_empty()).find(fits) else {
+            return;
+        };
+        let gap = " ".repeat(cols - used - text.chars().count());
+        first.push_str(&format!("{gap}{}", self.palette.paint(Role::Thinking, &text)));
+    }
+
     fn composer(&self, cols: usize, space: usize) -> Vec<String> {
         if let Some(rows) = self.question_rows(cols, space.saturating_sub(2)) {
             return rows;
@@ -9498,10 +9515,6 @@ impl App {
             if let Some(c) = cost {
                 right.push(if c > 0.0 && c < 0.1 { format!("${c:.3}") } else { format!("${c:.2}") });
             }
-        }
-        // An open picker's keys take the figures' place, as its frame's bottom edge once held them.
-        if let Some(keys) = self.picker_keys() {
-            right = keys;
         }
         // The directory sits at the left with two spaces after it. It takes what
         // is left once the left part and the figures have their room, and it is
