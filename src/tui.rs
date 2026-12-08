@@ -1205,8 +1205,6 @@ pub enum Cmd {
     /// Work across turns until the goal is met.
     Goal(String),
     GoalOff,
-    /// `/change`: record this OpenSpec change name on the session, or clear it with `None`.
-    Change(Option<String>),
     /// `/todo`: change the session's to-do list.
     Todo(crate::store::TodoOp),
     /// Pause the goal after its current round.
@@ -2409,8 +2407,6 @@ enum PickKind {
     Mention,
     /// `/effort` with its argument: the effort levels, each chosen as a command.
     Effort,
-    /// `/change` with its argument: the OpenSpec change folders, each chosen as a command.
-    Change,
     /// `/skill` with its argument: the skills, each queued as a command; Ctrl+T switches one.
     SkillName,
     /// A scrollable viewer of lines, for `/help` and a long `/diff`: Enter and Esc close it.
@@ -2721,16 +2717,6 @@ fn session_tag(picker: &Picker, item: &PickItem) -> Option<String> {
         return None;
     }
     picker.tags.iter().find(|(id, _)| *id == item.value).map(|(_, change)| change.clone())
-}
-
-/// The refusal for `/change <name>`: `None` when `name` is one of the project's
-/// change folders, otherwise the reply that lists the names it could take.
-fn unknown_change(name: &str, names: &[String]) -> Option<String> {
-    if names.iter().any(|n| n == name) {
-        return None;
-    }
-    let listed = if names.is_empty() { "none".to_string() } else { names.join(", ") };
-    Some(format!("no change named {name}; changes here: {listed}"))
 }
 
 /// Each session's change name as `(id, change)`, for the sessions that name one.
@@ -5176,14 +5162,6 @@ impl App {
             .collect()
     }
 
-    /// The OpenSpec change folders under the session root.
-    fn change_items(&self) -> Vec<PickItem> {
-        crate::store::change_names(&self.root)
-            .into_iter()
-            .map(|name| PickItem { label: name.clone(), value: name, desc: String::new(), actions: Vec::new() })
-            .collect()
-    }
-
     fn verbosity_items(&self) -> Vec<PickItem> {
         Verbosity::ALL
             .iter()
@@ -5393,7 +5371,6 @@ impl App {
                 }
             }
             "effort" => Some(simple("effort", self.effort_items(), PickKind::Effort)),
-            "change" => Some(simple("change", self.change_items(), PickKind::Change)),
             "skill" => Some(simple("skill", self.skill_items(), PickKind::SkillName)),
             "sessions" => Some((self.session_picker(), "/sessions ".into(), rest.to_string())),
             "edit" => {
@@ -6868,21 +6845,6 @@ impl App {
                 let _ = tx.send(Cmd::Reload);
                 self.push(Role::Info, "reloading the config, instructions and skills…");
             }
-            "change" => {
-                let _ = tx.send(Cmd::Change(None));
-                self.push(Role::Info, "session change cleared");
-            }
-            other if other.starts_with("change ") => {
-                let name = other["change ".len()..].trim().to_string();
-                let names = crate::store::change_names(&self.root);
-                match unknown_change(&name, &names) {
-                    Some(why) => self.push(Role::Info, why),
-                    None => {
-                        let _ = tx.send(Cmd::Change(Some(name.clone())));
-                        self.push(Role::Info, format!("session change: {name}"));
-                    }
-                }
-            }
             "sessions" => {
                 self.pending = Some(Pending::Pick(self.session_picker()));
                 self.dirty = true;
@@ -7963,7 +7925,6 @@ impl App {
                             PickKind::Command | PickKind::Mention | PickKind::Editor => {}
                             // An argument row runs its command with the value, and the typed argument clears below.
                             PickKind::Effort => self.run_command(&format!("effort {}", choice.value), tx),
-                            PickKind::Change => self.run_command(&format!("change {}", choice.value), tx),
                             PickKind::SkillName => self.run_command(&format!("skill {}", choice.value), tx),
                             // The viewer closes on Enter; the picker was taken from `pending`, so nothing stays open.
                             PickKind::Help => {}
@@ -10288,7 +10249,6 @@ fn spawn_worker(session: Session, sessions_dir: std::path::PathBuf) -> Worker {
                         let _ = ev_tx.send(Ev::Info(why));
                     }
                 },
-                Ok(Cmd::Change(name)) => worker_session.set_change(name),
                 Ok(Cmd::Todo(op)) => {
                     let result = match &worker_session.log {
                         Some(log) => log.update_todos(op),

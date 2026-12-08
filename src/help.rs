@@ -43,7 +43,7 @@ const GROUPS: &[(&str, &[&str])] = &[
     ("Conversation", &["/new", "/spawn", "/goal", "/compact", "/retry", "/queue", "/todo", "/copy", "/btw"]),
     ("Model and agent", &["/model", "/provider", "/agent", "/mode", "/effort", "/reload"]),
     ("Workspace", &["/cd", "/image", "/shell", "/edit", "/skill", "/diff"]),
-    ("Session", &["/sessions", "/change", "/fork", "/rename", "/background", "/quit"]),
+    ("Session", &["/sessions", "/fork", "/rename", "/background", "/quit"]),
     ("Interface", &["/help", "/bind", "/theme", "/verbosity", "/settings"]),
 ];
 
@@ -64,7 +64,6 @@ pub const COMMANDS: &[(&str, &str, Surface)] = &[
     ("/background", "running agents and jobs; Enter opens one", Surface::Chat),
     ("/spawn", "run a prompt in another live session, staying here", Surface::Chat),
     ("/sessions", "pick a session", Surface::Both),
-    ("/change", "name the OpenSpec change this session works on; no name clears it", Surface::Chat),
     ("/reload", "re-read the config, instructions and skills", Surface::Both),
     ("/agent", "switch agent profile", Surface::Both),
     ("/compact", "compact the conversation now", Surface::Both),
@@ -535,7 +534,7 @@ mod tests {
 
     #[test]
     fn every_command_sits_in_one_group() {
-        assert_eq!(COMMANDS.len(), 32);
+        assert_eq!(COMMANDS.len(), 31);
         for (name, _, _) in COMMANDS {
             let n = GROUPS.iter().filter(|(_, g)| g.contains(name)).count();
             assert_eq!(n, 1, "{name} is in {n} groups");

@@ -6685,18 +6685,15 @@ fn typing_an_effort_argument_offers_the_matching_levels_inline() {
 }
 
 #[test]
-fn typing_a_change_argument_offers_the_matching_change_folders() {
+fn change_is_not_a_command_and_offers_no_change_list() {
     let (tx, _rx) = channel();
     let root = mention_root("change-argument");
-    for name in ["alpha-work", "beta-work", "archive"] {
-        std::fs::create_dir_all(root.join("openspec").join("changes").join(name)).unwrap();
-    }
+    std::fs::create_dir_all(root.join("openspec").join("changes").join("alpha-work")).unwrap();
     let mut a = app_at(root);
     type_keys(&mut a, &tx, "/change al");
-    let p = open_picker(&a);
-    assert!(p.kind == PickKind::Change, "/change did not open its argument autocomplete");
-    let labels: Vec<&str> = p.matches().iter().map(|&i| p.items[i].label.as_str()).collect();
-    assert_eq!(labels, vec!["alpha-work"]);
+    assert!(!matches!(&a.pending, Some(Pending::Pick(p)) if p.kind != PickKind::Command), "/change opened a list");
+    a.run_command("change alpha-work", &tx);
+    assert!(a.entries.last().unwrap().text.starts_with("unknown command /change"), "/change still runs");
 }
 
 #[test]
@@ -10563,25 +10560,6 @@ fn the_change_name_is_painted_in_the_muted_slot_even_on_the_highlighted_row() {
     assert!(out.contains(&muted), "the change name is not in the muted slot: {out:?}");
 }
 
-#[test]
-fn change_command_sets_an_existing_change_clears_and_refuses_the_rest() {
-    let root = std::env::temp_dir().join(format!("imp-change-cmd-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(root.join("openspec/changes/sessions-modal")).unwrap();
-    std::fs::create_dir_all(root.join("openspec/changes/mcp-support")).unwrap();
-    let mut a = app();
-    a.root = root.clone();
-    let (tx, rx) = channel();
-    a.run_command("change sessions-modal", &tx);
-    assert!(matches!(rx.try_recv(), Ok(Cmd::Change(Some(n))) if n == "sessions-modal"));
-    a.run_command("change nope", &tx);
-    assert!(rx.try_recv().is_err(), "an unknown change was sent to the session");
-    let refusal = a.entries.last().unwrap().text.clone();
-    assert!(refusal.contains("mcp-support") && refusal.contains("sessions-modal"), "the refusal did not list the changes: {refusal}");
-    a.run_command("change", &tx);
-    assert!(matches!(rx.try_recv(), Ok(Cmd::Change(None))));
-    let _ = std::fs::remove_dir_all(&root);
-}
 
 
 #[test]

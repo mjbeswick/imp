@@ -1448,13 +1448,6 @@ impl Session {
         self.save_goal();
     }
 
-    /// Record the OpenSpec change this session works on, or clear it with `None`.
-    pub fn set_change(&mut self, name: Option<String>) {
-        if let Some(log) = &self.log {
-            log.set_change(name);
-        }
-    }
-
     /// A bash command that starts with `openspec` and names a change folder
     /// records that change on the session. Other commands never do.
     pub fn note_openspec_change(&mut self, cmd: &str) {
@@ -2638,19 +2631,6 @@ mod tests {
         assert_eq!(log.meta().change, None, "a command that is not openspec named a change");
         s.note_openspec_change("openspec validate sessions-modal --strict");
         assert_eq!(log.meta().change.as_deref(), Some("sessions-modal"), "validate did not record its change");
-    }
-
-    #[test]
-    fn a_change_set_on_the_session_is_saved_and_cleared() {
-        let d = tmp();
-        let log = crate::store::Log::create(&d, &d, "deepseek-flash");
-        std::fs::write(d.join(format!("{}.jsonl", log.id)), "").unwrap();
-        let mut s = session(crate::config::Config::default());
-        s.attach_log(log.clone());
-        s.set_change(Some("sessions-modal".into()));
-        assert_eq!(log.meta().change.as_deref(), Some("sessions-modal"));
-        s.set_change(None);
-        assert_eq!(log.meta().change, None, "clearing the change left a name");
     }
 
     fn session(cfg: crate::config::Config) -> Session {

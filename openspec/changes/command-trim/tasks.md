@@ -9,7 +9,7 @@
 - [x] 1.5 Remove `/next`. Test that Ctrl+O still works and `/next` is unknown.
 - [x] 1.6 Remove `/keys`; `?` opens the keys card. Move `/keys reset` to `/bind reset`. End `/help` with a line pointing to `?`. Test each.
 - [x] 1.7 Remove `/unbind`; `/bind <chord> off` removes a binding. Test the removal and the saved config.
-- [ ] 1.8 Remove `/change` and its picker. Test that `/change` is unknown and an `openspec` command still sets the name.
+- [x] 1.8 Remove `/change` and its picker. Test that `/change` is unknown and an `openspec` command still sets the name.
 - [ ] 1.9 Make `/new <prompt>` run in the background and remove `/spawn`. Test both forms, the line-mode form, and that `/spawn` is unknown.
 - [ ] 1.10 Add `/export [path]` to both front-ends. Test the default path, the sections, the tool lines, and the refusal of an existing file.
 - [ ] 1.11 Change the `/btw` description to `ask a side question without tools; the answer is not kept`.
