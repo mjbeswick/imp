@@ -16,7 +16,7 @@
 - [x] 3.1 Update menu tests that asserted the old rows and the highlight bar.
 - [x] 3.2 Run `cargo test` and `openspec validate --all --strict`.
 - [x] 3.3 Reinstall with `cargo build --release && install -m 755 target/release/imp ~/.local/bin/imp`.
-- [ ] 3.4 Type a query in the autocomplete in a real terminal, and record the result in design.md.
+- [x] 3.4 Type a query in the autocomplete in a real terminal, and record the result in design.md.
 
 ## 4. No query line
 

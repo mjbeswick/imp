@@ -8,3 +8,9 @@ row under it: the select colour when that row is selected, the panel colour othe
 
 Expected release binary change: a decrease of under 1 KiB, from deleting `query_line` and its branch in
 `command_menu`.
+
+## Real-terminal check
+
+Run on 2026-12-08 in tmux at 100×30 with the installed release build. Typing `/he` lists `/help`, `/theme` and
+`/shell` with no query line. `/help` carries `>` and the select background; the matched `he` in each row is in the
+accent colour.
