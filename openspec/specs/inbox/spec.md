@@ -57,7 +57,7 @@ The system SHALL count sessions out of view that need approval or have replied a
 
 ### Requirement: Ctrl+O goes to the next waiting session
 
-The system SHALL bring into view, on Ctrl+O or `/next`, the session that has waited longest for the user, where a session waits from when an approval or question opens or a reply finishes out of view, SHALL count a reply as read once it has been in view, SHALL move an unanswered approval or question in view to the back of the queue without answering it, and SHALL say `nothing waiting` when the queue is empty.
+The system SHALL bring into view, on Ctrl+O, the session that has waited longest for the user, where a session waits from when an approval or question opens or a reply finishes out of view, SHALL count a reply as read once it has been in view, SHALL move an unanswered approval or question in view to the back of the queue without answering it, and SHALL say `nothing waiting` when the queue is empty.
 
 #### Scenario: Oldest first
 - **WHEN** session 2 replied, then session 3 asked for approval, and the user presses Ctrl+O in session 1
@@ -73,7 +73,7 @@ The system SHALL bring into view, on Ctrl+O or `/next`, the session that has wai
 
 #### Scenario: Empty queue
 - **WHEN** nothing waits and the user presses Ctrl+O
-- **THEN** the view stays and the transcript says `nothing waiting`
+- **THEN** the view stays and the transcript says `nothing waiting`; `/next` is an unknown command
 
 ### Requirement: Moving on after handing off
 

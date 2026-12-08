@@ -99,7 +99,7 @@ The system SHALL provide Enter to send, or mid-turn to steer or queue, Ctrl+Q to
 
 #### Scenario: Thinking key
 - **WHEN** the user presses Ctrl+T
-- **THEN** thinking switches for the next turn, as `/think` does
+- **THEN** thinking switches for the next turn, and the reply reads `thinking: on` or `thinking: off`
 
 ### Requirement: Every rendered line fits the terminal
 
@@ -323,7 +323,7 @@ The system SHALL render a scrolling transcript, an input area of one or more row
 
 ### Requirement: The status line reports tokens and cost
 
-The system SHALL end the status bar with the estimated context tokens, with their whole-percent share of the context window, capped at 100, when the window is known, then the model name, the served model when it differs, the permission mode, even when `normal`, the reasoning effort or `default`, and the cost of this process's messages. It SHALL refresh the figures after every request, SHALL NOT show the cache hit share, and SHALL omit a figure it cannot compute.
+The system SHALL end the status bar with the estimated context tokens, with their whole-percent share of the context window, capped at 100, when the window is known, then the model name, the served model when it differs, the permission mode, even when `normal`, the effort as bare `/effort` names it, and the cost of this process's messages. It SHALL refresh the figures after every request, SHALL NOT show the cache hit share, and SHALL omit a figure it cannot compute.
 
 #### Scenario: Abbreviated tokens
 - **WHEN** the estimated context is 3,400 tokens in a 128,000-token window
@@ -366,8 +366,12 @@ The system SHALL end the status bar with the estimated context tokens, with thei
 - **THEN** the status bar shows token counts and no cost
 
 #### Scenario: Idle bar
-- **WHEN** a new session is idle in `~/src/imp` with model `deepseek-flash`, mode `normal` and no effort set
+- **WHEN** a new session is idle in `~/src/imp` with model `deepseek-flash`, mode `normal`, thinking on and no effort set
 - **THEN** the status bar reads `~/src/imp` at the left and `0 (0%) · deepseek-flash · normal · default · $0.00` at the right
+
+#### Scenario: Thinking off
+- **WHEN** the user runs `/effort off`
+- **THEN** the effort figure in the status bar reads `off`
 
 ### Requirement: The app prints its session id on exit
 
@@ -519,7 +523,7 @@ The system SHALL print help in named sections, SHALL show defaults as `(default:
 
 #### Scenario: Command sections
 - **WHEN** the user runs `/help`
-- **THEN** the commands appear in sections with aligned rows, no keys section, and a last line pointing to `?` and `/keys`
+- **THEN** the commands appear in sections with aligned rows, no keys section, and a last line pointing to `?` for the keys
 
 #### Scenario: Narrow terminal
 - **WHEN** the width is 60 columns
@@ -787,11 +791,11 @@ The system SHALL draw `[text](url)` as the link text wrapped in an OSC 8 hyperli
 
 ### Requirement: The session root can be inspected and changed
 
-The system SHALL print the session root for `/cwd`, SHALL change it for `/cd <path>`, SHALL open a directory browser rooted at the session directory for `/cd` with no path in the chat interface, SHALL expand a leading `~`, SHALL resolve a relative path against the current root, SHALL refuse a missing path or a file without changing anything, SHALL keep the conversation, SHALL reload instructions, skills, memory, and the system prompt, and SHALL report the new root and the cache reset.
+The system SHALL show the session root for a bare `/cd`, SHALL change it for `/cd <path>`, SHALL open a directory browser rooted at the session directory for `/cd` with no path in the chat interface, SHALL expand a leading `~`, SHALL resolve a relative path against the current root, SHALL refuse a missing path or a file without changing anything, SHALL keep the conversation, SHALL reload instructions, skills, memory, and the system prompt, and SHALL report the new root and the cache reset.
 
 #### Scenario: Show the root
-- **WHEN** the user runs `/cwd`
-- **THEN** the transcript shows the absolute path the session is rooted at
+- **WHEN** the user runs `/cd` with no path in the chat interface
+- **THEN** the prompt row shows the session root, and `/cwd` is an unknown command
 
 #### Scenario: Change the root
 - **WHEN** the user runs `/cd /Users/michael/Projects/imp`
@@ -819,7 +823,7 @@ The system SHALL print the session root for `/cwd`, SHALL change it for `/cd <pa
 
 #### Scenario: Line mode bare command
 - **WHEN** the user runs `/cd` with no path in line mode
-- **THEN** the usage `cd <path>` prints and nothing changes
+- **THEN** the absolute root prints, then the usage `cd <path>`, and nothing changes
 
 #### Scenario: History kept
 - **WHEN** the root changes after several turns
@@ -1241,8 +1245,8 @@ The title bar SHALL show a new title only once the rename is saved. A `/rename` 
 - **THEN** the reply is in the error role and names the valid values or the nearest command
 
 #### Scenario: Toggle feedback
-- **WHEN** the user runs `/think`
-- **THEN** both front-ends reply `thinking: on` or `thinking: off`
+- **WHEN** the user runs `/effort off`
+- **THEN** both front-ends reply `effort: off`, and `/think` is an unknown command
 
 #### Scenario: Rename confirmed once
 - **WHEN** the user runs `/rename walk two` and the rename is saved
@@ -1415,7 +1419,7 @@ The system SHALL remove control characters and escape sequences, other than newl
 
 ### Requirement: A keys card lists the chat keys
 
-The system SHALL open a keys card listing the chat keys in the picker when the user types `?` into an empty composer or runs `/keys`, SHALL close it with Esc or `?`, and SHALL show the keys that act in every overlay and confirmation in the status line or that view's hint.
+The system SHALL open a keys card listing the chat keys in the picker when the user types `?` into an empty composer, SHALL NOT provide a `/keys` command, SHALL close it with Esc or `?`, and SHALL show the keys that act in every overlay and confirmation in the status line or that view's hint.
 
 #### Scenario: Keys card
 - **WHEN** the composer is empty and the user types `?`
@@ -1426,8 +1430,8 @@ The system SHALL open a keys card listing the chat keys in the picker when the u
 - **THEN** the composer reads `why?` and no card opens
 
 #### Scenario: Keys command
-- **WHEN** the user runs `/keys`
-- **THEN** the keys card opens, and each key with a fallback shows it, such as `Shift+Enter, Alt+Enter, Ctrl+J`
+- **WHEN** the user opens the keys card with `?`
+- **THEN** each key with a fallback shows it, such as `Shift+Enter, Alt+Enter, Ctrl+J`, and `/keys` is an unknown command
 
 ### Requirement: Redraws reuse rendered rows
 
@@ -2175,38 +2179,6 @@ The system SHALL list the permission modes in `/help`, in the `/mode` error mess
 - **WHEN** the user runs `/mode nope`
 - **THEN** the error lists normal, strict, auto and yolo
 
-### Requirement: /new and /spawn take a prompt
-
-The system SHALL accept `/new <prompt>` and start a new live session that sends the prompt as its first message, SHALL accept `/spawn <prompt>` and start a live session with the prompt without switching to it, SHALL refuse `/spawn` with no prompt, SHALL refuse a prompt that begins with `/`, and SHALL refuse both with the inbox's message when four sessions are live and none is idle.
-
-#### Scenario: New with a prompt
-- **WHEN** the user runs `/new fix the parser`
-- **THEN** a new session starts, becomes the current session, and sends `fix the parser` as its first message
-
-#### Scenario: Background with a prompt
-- **WHEN** the user runs `/spawn fix the parser` in a session
-- **THEN** a live session starts with that prompt, the current session stays current, and the transcript says the session is running in the background
-
-#### Scenario: Background with no prompt
-- **WHEN** the user runs `/spawn` with no text
-- **THEN** a usage line is shown and no session starts
-
-#### Scenario: Prompt that is a command
-- **WHEN** the user runs `/new /compact`
-- **THEN** no session starts and a line says a prompt cannot begin with `/`
-
-#### Scenario: Four sessions live
-- **WHEN** four sessions are live and none is idle, and the user runs `/spawn fix the parser`
-- **THEN** no session starts and the inbox's message is shown
-
-#### Scenario: Line mode new with a prompt
-- **WHEN** the user runs `/new fix the parser` in line mode
-- **THEN** the history is cleared and the prompt is sent as the first message
-
-#### Scenario: Background in line mode
-- **WHEN** the user runs `/spawn fix the parser` in line mode
-- **THEN** a line says the command works in the chat, and nothing else happens
-
 ### Requirement: An unknown typed command keeps its draft selected
 
 The system SHALL, when Enter is pressed on composer text that matches no command, report it as an unknown command in the error role, and SHALL keep that text in the composer with all of it selected, so that the next printable key replaces it.
@@ -2575,18 +2547,6 @@ The system SHALL draw a file-change diff side by side when the terminal is at le
 - **WHEN** a diff is drawn in either layout
 - **THEN** the tool result sent to the model is the same as before
 
-### Requirement: /edit opens a terminal editor in the foreground
-
-The system SHALL provide `/edit [target]`, which runs the configured terminal editor in the foreground, SHALL hand the terminal to it, and SHALL restore the chat when the editor exits.
-
-#### Scenario: Edit a file
-- **WHEN** the user runs `/edit notes.md`
-- **THEN** the terminal editor opens `notes.md` and the chat returns after it exits
-
-#### Scenario: No argument
-- **WHEN** the user runs `/edit` with no target
-- **THEN** the editor opens the current directory
-
 ### Requirement: Editor resolution order
 
 The system SHALL take the editor from the config key first, then from the environment variable, and SHALL split the command into a program and arguments without a shell.
@@ -2775,17 +2735,17 @@ The system SHALL give each slash command one of three styles: a modal for comman
 
 ### Requirement: Argument autocomplete covers the known-value commands
 
-The system SHALL autocomplete the argument of `/effort`, `/verbosity`, `/mode`, `/change`, and `/skill`, and of `/agent`, `/theme`, and `/provider use|edit|delete` from their known names.
+The system SHALL autocomplete the argument of `/effort`, `/verbosity`, `/mode`, `/skill`, and `/edit`, and of `/agent`, `/theme`, and `/provider use|edit|delete` from their known names.
 
 #### Scenario: Effort values
 
 - **WHEN** the user types `/effort ` and a letter
-- **THEN** the matching effort levels (`default`, `low`, `medium`, `high`) are offered
+- **THEN** the matching effort levels (`off`, `default`, `low`, `medium`, `high`) are offered
 
 #### Scenario: Change names
 
 - **WHEN** the user types `/change ` and a letter
-- **THEN** the OpenSpec change folders whose names match are offered
+- **THEN** no change list opens, because `/change` is not a command
 
 ### Requirement: Help and diff use a modal viewer
 
@@ -2801,30 +2761,82 @@ The system SHALL show `/help` and `/diff` output in a scrollable modal, and SHAL
 - **WHEN** the user runs `/diff` and the diff is short
 - **THEN** the diff is shown in the transcript
 
-### Requirement: /editor launches a GUI editor without blocking
+### Requirement: /new takes a prompt
 
-The system SHALL provide `/editor [target]` in the terminal UI and line mode. It SHALL open the target, or the session directory when omitted, in the configured GUI editor or OS opener. The launch SHALL be detached and leave the chat and its directory in place. The command palette and help SHALL list `/editor` and omit `/open`. The old command name SHALL be rejected.
+The system SHALL accept `/new <prompt>` in the chat and start a live session that sends the prompt as its first message while the current session stays in view, SHALL switch to a new empty session for bare `/new`, SHALL refuse a prompt that begins with `/`, SHALL refuse with the inbox's message when four sessions are live and none is idle, and SHALL NOT provide `/spawn`.
 
-#### Scenario: Open an explicit target
-- **WHEN** the user runs `/editor src/main.rs` and `visual` is set
-- **THEN** the configured editor opens that file and the chat keeps running
+#### Scenario: New with a prompt
+- **WHEN** the user runs `/new fix the parser` in a session
+- **THEN** a live session starts with that prompt, the current session stays current, and the transcript says the session is running in the background
 
-#### Scenario: Open the current directory
-- **WHEN** the user runs `/editor` with no target and neither `visual` nor `$VISUAL` is set
+#### Scenario: Bare new
+- **WHEN** the user runs `/new`
+- **THEN** a new empty session starts and becomes the current session
+
+#### Scenario: Prompt that is a command
+- **WHEN** the user runs `/new /compact`
+- **THEN** no session starts and a line says a prompt cannot begin with `/`
+
+#### Scenario: Four sessions live
+- **WHEN** four sessions are live and none is idle, and the user runs `/new fix the parser`
+- **THEN** no session starts and the inbox's message is shown
+
+#### Scenario: Line mode new with a prompt
+- **WHEN** the user runs `/new fix the parser` in line mode
+- **THEN** the history is cleared and the prompt is sent as the first message
+
+#### Scenario: Spawn removed
+- **WHEN** the user runs `/spawn fix the parser`
+- **THEN** the reply says the command is unknown and names the nearest command
+
+### Requirement: /edit opens the configured editor
+
+The system SHALL provide `/edit [target]` in the terminal UI and line mode, SHALL open the target, or the session directory when omitted, in the first editor that is set from: `editor` in the config, `visual` in the config, `$EDITOR`, `$VISUAL`, then the OS opener, SHALL run a terminal editor (`editor`, `$EDITOR`) in the foreground and restore the chat when it exits, SHALL launch a GUI editor or the OS opener detached and keep the chat running, and SHALL NOT provide `/editor` or `/open`.
+
+#### Scenario: Terminal editor
+- **WHEN** `editor = vim` is in the config and the user runs `/edit notes.md`
+- **THEN** vim opens `notes.md` in the foreground and the chat returns after it exits
+
+#### Scenario: Config GUI editor before the environment
+- **WHEN** `visual = code` is in the config, `$EDITOR` is `vim`, and the user runs `/edit src/main.rs`
+- **THEN** code opens `src/main.rs` detached and the chat keeps running
+
+#### Scenario: Nothing set
+- **WHEN** no editor is set in the config or the environment and the user runs `/edit`
 - **THEN** the OS opener opens the session directory
 
-### Requirement: /editor offers file and directory completion
+#### Scenario: Old name
+- **WHEN** the user runs `/editor`
+- **THEN** the reply says the command is unknown and names `/edit`
 
-The terminal UI SHALL offer matching files and directories inside the session directory after `/editor `. It SHALL allow narrowing a nested path. Tab SHALL insert the highlighted path into the draft without opening it. Enter SHALL open the chosen or explicitly typed target through the existing editor target checks.
+### Requirement: /edit offers file and directory completion
+
+The terminal UI SHALL offer matching files and directories inside the session directory after `/edit `, SHALL allow narrowing a nested path, SHALL insert the highlighted path into the draft on Tab without opening it, and SHALL open the chosen or typed target on Enter through the editor target checks.
 
 #### Scenario: Complete a nested file
-- **WHEN** the user types `/editor src/ma` and presses Tab on `main.rs`
-- **THEN** the draft reads `/editor src/main.rs` and the editor has not launched
+- **WHEN** the user types `/edit src/ma` and presses Tab on `main.rs`
+- **THEN** the draft reads `/edit src/main.rs` and no editor has launched
 
 #### Scenario: Choose a directory
 - **WHEN** the user highlights a directory and presses Enter
-- **THEN** the GUI editor opens that directory and the session directory stays in place
+- **THEN** the editor opens that directory and the session directory stays in place
 
 #### Scenario: No matching path
-- **WHEN** the user enters an explicit path with no completion matches
-- **THEN** the editor command applies its existing target checks to the typed path
+- **WHEN** the user enters a path with no completion matches
+- **THEN** `/edit` applies its target checks to the typed path
+
+### Requirement: /export writes the conversation to Markdown
+
+The system SHALL provide `/export [path]` in both front-ends, SHALL write the conversation to `imp-<session id>.md` in the session directory when no path is given, SHALL resolve a relative path against the session directory, SHALL refuse a path that exists, and SHALL write a `# <title>` heading, one `## You` or `## imp` section per user or assistant message, and one `- tool: <name>` line per tool call, leaving out system messages, reasoning, tool results and images.
+
+#### Scenario: Default path
+- **WHEN** the user runs `/export` in a session with two exchanges
+- **THEN** `imp-<session id>.md` is written in the session directory with two `## You` and two `## imp` sections, and the reply reads `exported to <path>`
+
+#### Scenario: Tool calls
+- **WHEN** an assistant message called `read`
+- **THEN** its section has a `- tool: read` line, and the tool's output is not in the file
+
+#### Scenario: Existing file
+- **WHEN** the user runs `/export notes.md` and `notes.md` exists
+- **THEN** nothing is written and an error line says the file exists

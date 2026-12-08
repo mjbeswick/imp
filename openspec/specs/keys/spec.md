@@ -9,8 +9,8 @@ User key bindings: binding slash commands to a key or a two-key chord, and showi
 ### Requirement: Bind slash commands to keys and chords
 
 The system SHALL let the user bind a key or a two-key chord to a slash command with `/bind`, SHALL run the
-bound command when its key or chord is pressed, SHALL remove a binding with `/unbind`, SHALL restore the
-built-in keys with `/keys reset`, SHALL refuse a key that imp uses itself, and SHALL save bindings in the
+bound command when its key or chord is pressed, SHALL remove a binding with `/bind <chord> off`, SHALL restore the
+built-in keys with `/bind reset`, SHALL refuse a key that imp uses itself, and SHALL save bindings in the
 config as `bind.<chord>` lines.
 
 #### Scenario: Bind a chord with a command
@@ -42,15 +42,15 @@ config as `bind.<chord>` lines.
 - **THEN** Ctrl+X waits up to 1.5 seconds; if n follows, the model picker opens, and otherwise Ctrl+X deletes the queued message as before
 
 #### Scenario: Unbind
-- **WHEN** the user types `/unbind ctrl+x n`
+- **WHEN** the user types `/bind ctrl+x n off`
 - **THEN** the binding is removed from the config, and the chord no longer runs a command
 
 #### Scenario: Reset
-- **WHEN** the user has several bindings and types `/keys reset`
+- **WHEN** the user has several bindings and types `/bind reset`
 - **THEN** every `bind.*` line is removed and the built-in keys are the only keys in use
 
 #### Scenario: Keys card lists bindings
-- **WHEN** the user has a binding and opens `/keys`
+- **WHEN** the user has a binding and opens the keys card with `?`
 - **THEN** the card lists the binding after the built-in keys
 
 ### Requirement: Command lists show bindings
@@ -63,13 +63,13 @@ shown key when a binding is added, removed or reset.
 - **THEN** the `/model` row shows `ctrl+x n` beside its description
 
 #### Scenario: Bound command in the palette
-- **WHEN** the user has bound `ctrl+p` to `/skills` and types `/`
-- **THEN** the `/skills` row shows `ctrl+p` beside its description, and Ctrl+P runs `/skills`
+- **WHEN** the user has bound `ctrl+p` to `/skill` and types `/`
+- **THEN** the `/skill` row shows `ctrl+p` beside its description, and Ctrl+P runs `/skill`
 
 #### Scenario: Unbound command
 - **WHEN** a command has no binding
 - **THEN** its row shows its description only
 
 #### Scenario: Reset updates the list
-- **WHEN** the user runs `/keys reset` and then opens the slash list
+- **WHEN** the user runs `/bind reset` and then opens the slash list
 - **THEN** no row shows a user binding
