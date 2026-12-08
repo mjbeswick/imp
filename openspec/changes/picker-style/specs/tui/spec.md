@@ -141,7 +141,7 @@ The system SHALL draw the slash command and `@` autocomplete as the matching row
 #### Scenario: No query line
 
 - **WHEN** the user types `/he`
-- **THEN** the row directly above the prompt's first row of matches is the first matching row, with no edge above it, and no row reads `> he` or a match count
+- **THEN** the first matching row has no edge above it, and no row reads `> he` or a match count
 
 #### Scenario: Matched letters
 
