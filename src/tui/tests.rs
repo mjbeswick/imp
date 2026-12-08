@@ -8379,7 +8379,10 @@ fn skills_picker_toggles_and_saves_a_skill() {
     // The list stays open, and the row shows the new state.
     let picker = open_picker(&a);
     let row = picker.items.iter().find(|i| i.value == "config").unwrap();
-    assert!(row.desc.starts_with("off"), "{}", row.desc);
+    assert!(row.desc.starts_with("off · "), "{}", row.desc);
+    // A switched-off skill keeps its own description.
+    assert!(!row.desc.contains("switched off"), "{}", row.desc);
+    assert!(row.desc.len() > "off · ".len(), "{}", row.desc);
     let loaded = |a: &App| crate::store::load_skills(&a.cfg, &a.root);
     assert!(!loaded(&a).iter().any(|s| s.name == "config"), "a switched-off skill is still loaded");
     // Ctrl+T again turns it back on.

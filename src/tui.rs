@@ -5020,7 +5020,9 @@ impl App {
     }
 
     fn skill_items(&self) -> Vec<PickItem> {
-        let mut found: Vec<(String, String)> = crate::store::load_skills(&self.cfg, &self.root)
+        // Load with nothing switched off, so a switched-off skill keeps its description.
+        let all = crate::config::Config { disabled_skills: Vec::new(), ..self.cfg.clone() };
+        let mut found: Vec<(String, String)> = crate::store::load_skills(&all, &self.root)
             .into_iter()
             .map(|s| (s.name, s.description))
             .collect();

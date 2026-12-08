@@ -4,7 +4,7 @@
 
 - [x] 1.1 Draw every picker row with the 2-column gutter, `>` on the highlighted row, and one label column fitted to the longest non-heading label, at most two fifths of the width. Drop the `■`. Test the settings values, the slash list, the theme picker, a cut label, and a whole command name.
 - [x] 1.2 Remove the half-cell top edge above pickers and the provider form. Test that the first picker row sits directly above the prompt.
-- [ ] 1.3 Keep a switched-off skill's description in the `/skill` list. Test it.
+- [x] 1.3 Keep a switched-off skill's description in the `/skill` list. Test it.
 
 ## 2. Prompt row
 
