@@ -21,6 +21,6 @@
 
 ## 4. Checks
 
-- [ ] 4.1 Run `cargo test`, `openspec validate --all --strict`, and `./scripts/size.sh`. Record the size in design.md.
-- [ ] 4.2 Reinstall the release build.
+- [x] 4.1 Run `cargo test`, `openspec validate --all --strict`, and `./scripts/size.sh`. Record the size in design.md.
+- [x] 4.2 Reinstall the release build.
 - [ ] 4.3 In a real terminal, check the slash list, `/settings`, `/theme`, `/sessions`, `/skill `, and `status = off`. Record the result in design.md.

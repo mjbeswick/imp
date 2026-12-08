@@ -54,3 +54,6 @@ and move to the prompt row while it is hidden.
 
 Expected: between 1 KB smaller and 2 KB larger. The top edge, the rule, the `■` gutter and several column rules
 go; the `status` parser and the field filter come in.
+
+Measured: 1122896 bytes, 48 bytes larger than 1122848. `cargo test` passes: 1146 unit, 10 line-mode and 5
+terminal tests. `openspec validate --all --strict` passes.
