@@ -120,3 +120,11 @@ fn effort_off_replaces_think_in_line_mode() {
     assert!(out.contains("unknown command /think"), "{out}");
     assert!(!err.contains("127.0.0.1"), "{err}");
 }
+
+#[test]
+fn export_writes_a_file_and_refuses_to_overwrite_it() {
+    let name = format!("imp-export-{}.md", std::process::id());
+    let (out, _) = run(&format!("/export {name}\n/export {name}\n/quit\n"));
+    assert!(out.contains("exported to "), "{out}");
+    assert!(out.contains("exists; nothing was written"), "{out}");
+}

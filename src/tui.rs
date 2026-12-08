@@ -1188,6 +1188,8 @@ pub enum Cmd {
     ListModels,
     ShowAgent,
     Fork,
+    /// `/export [path]`: write the conversation as Markdown.
+    Export(String),
     Shell,
     RenameCurrent(String),
     UseProvider {
@@ -6945,6 +6947,9 @@ impl App {
             "fork" => {
                 let _ = tx.send(Cmd::Fork);
             }
+            other if other == "export" || other.starts_with("export ") => {
+                let _ = tx.send(Cmd::Export(other["export".len()..].trim().to_string()));
+            }
             other if other == "theme" || other.starts_with("theme ") => {
                 let rest = other.strip_prefix("theme").unwrap_or("").trim();
                 if rest.is_empty() {
@@ -10353,6 +10358,12 @@ fn spawn_worker(session: Session, sessions_dir: std::path::PathBuf) -> Worker {
                             names.join(", ")
                         )));
                     }
+                }
+                Ok(Cmd::Export(path)) => {
+                    let _ = ev_tx.send(match worker_session.export(&path) {
+                        Ok(full) => Ev::Info(format!("exported to {}", full.display())),
+                        Err(e) => Ev::Error(e),
+                    });
                 }
                 Ok(Cmd::Fork) => match worker_session.fork() {
                     Ok((new_id, old_id)) => {

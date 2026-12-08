@@ -669,6 +669,10 @@ fn repl(session: &mut Session, cli: &mut Cli, sessions_dir: &std::path::Path) ->
                     metas.truncate(20);
                     print!("{}", store::session_table(&metas, now, terminal_width()));
                 }
+                other if other == "export" || other.starts_with("export ") => match session.export(other["export".len()..].trim()) {
+                    Ok(full) => println!("exported to {}", full.display()),
+                    Err(e) => println!("{e}"),
+                },
                 "fork" => match session.fork() {
                     Ok((new_id, old_id)) => println!("fork: {new_id} (from {old_id})"),
                     Err(e) => println!("{e}"),

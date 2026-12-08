@@ -643,6 +643,22 @@ impl Session {
     }
 
     /// Copy the current session into a new file and continue there.
+    /// `/export [path]`: write the conversation as Markdown. The default path is
+    /// `imp-<session id>.md` in the session directory. An existing file is refused.
+    pub fn export(&self, path: &str) -> Result<std::path::PathBuf, String> {
+        let id = self.log.as_ref().map_or_else(|| "session".to_string(), |l| l.id.clone());
+        let title = self.log.as_ref().map(|l| l.meta().title).filter(|t| !t.trim().is_empty()).unwrap_or_else(|| "imp session".into());
+        let name = if path.is_empty() { format!("imp-{id}.md") } else { path.to_string() };
+        let full = self.tools.root.join(name);
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&full)
+            .map_err(|e| if e.kind() == std::io::ErrorKind::AlreadyExists { format!("{} exists; nothing was written", full.display()) } else { format!("{}: {e}", full.display()) })?;
+        std::io::Write::write_all(&mut file, export_markdown(&title, &self.history).as_bytes()).map_err(|e| format!("{}: {e}", full.display()))?;
+        Ok(full)
+    }
+
     pub fn fork(&mut self) -> Result<(String, String), String> {
         let Some(source) = self.log.clone() else {
             return Err("nothing to fork yet".into());
@@ -2501,6 +2517,29 @@ pub fn describe(name: &str, args: &Value) -> String {
     }
 }
 
+/// A conversation as Markdown: a title, then one section per user or assistant
+/// message, with a `- tool:` line per call. System messages, reasoning, tool
+/// results and images are left out.
+pub fn export_markdown(title: &str, history: &[Message]) -> String {
+    let mut out = format!("# {title}\n");
+    for m in history {
+        let head = match m.role {
+            crate::api::Role::User => "You",
+            crate::api::Role::Assistant => "imp",
+            _ => continue,
+        };
+        out.push_str(&format!("\n## {head}\n\n"));
+        if !m.content.trim().is_empty() {
+            out.push_str(m.content.trim_end());
+            out.push('\n');
+        }
+        for call in &m.tool_calls {
+            out.push_str(&format!("- tool: {}\n", call.name));
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod subagent_tests;
 
@@ -2631,6 +2670,32 @@ mod tests {
         assert_eq!(log.meta().change, None, "a command that is not openspec named a change");
         s.note_openspec_change("openspec validate sessions-modal --strict");
         assert_eq!(log.meta().change.as_deref(), Some("sessions-modal"), "validate did not record its change");
+    }
+
+    #[test]
+    fn export_writes_the_conversation_and_refuses_an_existing_file() {
+        let mut s = session(crate::config::Config::default());
+        let mut reply = Message::assistant("Reading it.");
+        reply.tool_calls.push(ToolCall { id: "1".into(), name: "read".into(), arguments: "{}".into() });
+        s.history = vec![
+            Message::system("system prompt"),
+            Message::user("what is in main.rs?"),
+            reply,
+            Message::tool("1", "fn main() {}"),
+            Message::assistant("It defines main."),
+        ];
+        let path = s.export("").unwrap();
+        assert_eq!(path, s.tools.root.join("imp-session.md"));
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(
+            text,
+            "# imp session\n\n## You\n\nwhat is in main.rs?\n\n## imp\n\nReading it.\n- tool: read\n\n## imp\n\nIt defines main.\n"
+        );
+        assert!(!text.contains("system prompt") && !text.contains("fn main"), "{text}");
+        std::fs::write(s.tools.root.join("notes.md"), "keep").unwrap();
+        let err = s.export("notes.md").unwrap_err();
+        assert!(err.contains("exists"), "{err}");
+        assert_eq!(std::fs::read_to_string(s.tools.root.join("notes.md")).unwrap(), "keep");
     }
 
     fn session(cfg: crate::config::Config) -> Session {

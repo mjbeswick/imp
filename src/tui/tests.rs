@@ -1275,6 +1275,16 @@ fn new_with_a_prompt_runs_it_in_the_background_and_keeps_the_current_session() {
 }
 
 #[test]
+fn export_sends_its_path_to_the_worker() {
+    let mut a = app();
+    let (tx, rx) = channel();
+    a.run_command("export", &tx);
+    assert!(matches!(rx.try_recv(), Ok(Cmd::Export(p)) if p.is_empty()));
+    a.run_command("export notes.md", &tx);
+    assert!(matches!(rx.try_recv(), Ok(Cmd::Export(p)) if p == "notes.md"));
+}
+
+#[test]
 fn bare_new_switches_to_the_new_session() {
     let mut a = prompt_app("new-bare");
     let (tx, _rx) = channel();
