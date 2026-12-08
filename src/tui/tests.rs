@@ -779,10 +779,12 @@ fn the_prompt_names_the_agent_and_the_status_line_the_mode() {
 }
 
 #[test]
-fn slash_keys_opens_the_keys_card() {
+fn question_mark_opens_the_keys_card_and_slash_keys_is_gone() {
     let (tx, _cmds) = channel();
     let mut a = app();
     a.run_command("keys", &tx);
+    assert!(a.entries.last().unwrap().text.starts_with("unknown command /keys"), "/keys still runs");
+    a.handle_key(Key::Char('?'), &tx);
     assert!(matches!(&a.pending, Some(Pending::Pick(p)) if p.kind == PickKind::Keys));
     let out = strip(&a.frame(80, 30));
     assert!(out.contains("Ctrl+S") && !out.contains("Ctrl+P"), "{out:?}");
@@ -3964,12 +3966,12 @@ fn unbind_removes_the_chord() {
 }
 
 #[test]
-fn keys_reset_removes_every_binding_and_keeps_other_settings() {
+fn bind_reset_removes_every_binding_and_keeps_other_settings() {
     let (mut a, config) = bind_app("bind-reset");
     let (tx, _rx) = channel();
     a.run_command("bind ctrl+x n /model", &tx);
     a.run_command("bind ctrl+p /skill", &tx);
-    a.run_command("keys reset", &tx);
+    a.run_command("bind reset", &tx);
     assert!(a.cfg.bindings.is_empty());
     let text = std::fs::read_to_string(&config).unwrap();
     assert!(!text.contains("bind."), "{text}");
@@ -10652,7 +10654,7 @@ fn the_mode_picker_stays_off_the_status_row() {
 fn keys_keep_their_descriptions_at_48_columns() {
     let (tx, _cmds) = channel();
     let mut a = app();
-    a.run_command("keys", &tx);
+    a.handle_key(Key::Char('?'), &tx);
     let frame = strip(&a.frame(48, 18));
     assert!(frame.contains("send;"), "no description on the Enter row at 48 columns: {frame:?}");
 }

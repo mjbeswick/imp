@@ -5988,7 +5988,7 @@ impl App {
         self.dirty = true;
     }
 
-    /// The keys card, for `?` and `/keys`.
+    /// The keys card, for `?` on an empty draft.
     fn open_keys(&mut self) {
         let rows = crate::help::KEYS
             .iter()
@@ -6810,8 +6810,7 @@ impl App {
                 self.dirty = true;
             }
             "quit" | "exit" => self.quit = true,
-            "keys reset" => self.reset_bindings(),
-            "keys" => self.open_keys(),
+            "bind reset" => self.reset_bindings(),
             other if other == "bind" || other.starts_with("bind ") => {
                 self.bind_command(other["bind".len()..].trim());
             }
@@ -8302,7 +8301,7 @@ impl App {
         }
     }
 
-    /// `/keys reset`: remove every user binding, so the built-in keys are back.
+    /// `/bind reset`: remove every user binding, so the built-in keys are back.
     fn reset_bindings(&mut self) {
         match crate::config::remove_settings_with_prefix(&self.config_path, "bind.") {
             Ok(()) => {

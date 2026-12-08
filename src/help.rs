@@ -30,7 +30,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("Ctrl+G", "release the mouse to select text"),
     ("Ctrl+O", "next session waiting on you"),
     ("Ctrl+N", "next live session"),
-    ("?", "this list, from an empty draft; also /keys"),
+    ("?", "this list, from an empty draft"),
     ("PgUp, PgDn", "scroll"),
     ("Picker", "type to filter, Enter choose, Esc cancel"),
 ];
@@ -44,7 +44,7 @@ const GROUPS: &[(&str, &[&str])] = &[
     ("Model and agent", &["/model", "/provider", "/agent", "/mode", "/effort", "/reload"]),
     ("Workspace", &["/cd", "/image", "/shell", "/edit", "/skill", "/diff"]),
     ("Session", &["/sessions", "/change", "/fork", "/rename", "/background", "/quit"]),
-    ("Interface", &["/help", "/keys", "/bind", "/unbind", "/theme", "/verbosity", "/settings"]),
+    ("Interface", &["/help", "/bind", "/unbind", "/theme", "/verbosity", "/settings"]),
 ];
 
 /// Where a command works. Line mode runs no command the chat lacks, so a
@@ -58,7 +58,6 @@ pub enum Surface {
 /// Every slash command: name, description, and the surface it works on.
 pub const COMMANDS: &[(&str, &str, Surface)] = &[
     ("/help", "show the commands", Surface::Both),
-    ("/keys", "show the keys", Surface::Chat),
     ("/bind", "bind a key or two-key chord to a slash command", Surface::Chat),
     ("/unbind", "remove a key binding", Surface::Chat),
     ("/new", "start another live session; /new <prompt> sends the prompt first", Surface::Both),
@@ -302,7 +301,7 @@ fn commands_in(table_width: usize, note_width: usize, chat: bool, color: bool) -
     };
     // Line mode lists only the commands it runs.
     let listed = |name: &str| chat || COMMANDS.iter().any(|(n, _, s)| *n == name && *s == Surface::Both);
-    // The chat's keys have their own card, `?` or `/keys`; line mode has two.
+    // The chat's keys have their own card, `?`; line mode has two.
     let mut sections = if chat { Vec::new() } else { vec![("Keys", LINE_KEYS.to_vec())] };
     for (title, names) in GROUPS {
         let rows: Vec<(&str, &str)> = names.iter().filter(|n| listed(n)).map(|n| (shown(n), desc(n))).collect();
@@ -316,7 +315,7 @@ fn commands_in(table_width: usize, note_width: usize, chat: bool, color: bool) -
     let note = "Anything else goes to the model. Prefix a line with `!` to run it as a shell command.";
     out.push_str(&wrap(note, note_width).join("\n"));
     if chat {
-        out.push_str("\nKeys: ? or /keys");
+        out.push_str("\nKeys: ? on an empty draft");
     }
     out
 }
@@ -492,7 +491,7 @@ mod tests {
     fn keys_live_on_their_own_card() {
         let text = commands(80, true, false);
         assert!(!text.contains("Ctrl+C") && !text.contains("\nKeys\n"), "{text}");
-        assert!(text.trim_end().ends_with("Keys: ? or /keys"), "{text}");
+        assert!(text.trim_end().ends_with("Keys: ? on an empty draft"), "{text}");
         let keys: Vec<&str> = KEYS.iter().map(|(k, _)| *k).collect();
         for k in ["Ctrl+S", "Shift+Tab", "Ctrl+C", "PgUp, PgDn", "Shift+Enter, Alt+Enter, Ctrl+J", "Ctrl+X"] {
             assert!(keys.contains(&k), "{k} is not on the card");
@@ -537,7 +536,7 @@ mod tests {
 
     #[test]
     fn every_command_sits_in_one_group() {
-        assert_eq!(COMMANDS.len(), 34);
+        assert_eq!(COMMANDS.len(), 33);
         for (name, _, _) in COMMANDS {
             let n = GROUPS.iter().filter(|(_, g)| g.contains(name)).count();
             assert_eq!(n, 1, "{name} is in {n} groups");
