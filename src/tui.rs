@@ -8779,17 +8779,17 @@ impl App {
     /// current field highlighted and its caret in its row. The form's keys are in the status line.
     fn provider_form_overlay(&self, fields: &[(String, String)], at: usize, caret: usize, cols: usize, rows: usize) -> Option<(String, usize, usize, Vec<(usize, usize, usize, Target)>)> {
         let body = self.body_rows.clamp(1, rows.saturating_sub(1).max(1));
-        if cols < 4 || body < fields.len() + 1 {
+        if cols < 4 || body < fields.len() {
             return None;
         }
         let key_env = fields.get(3).map(|f| f.1.clone()).unwrap_or_default();
         let stored = !key_env.is_empty() && crate::config::load_keys().iter().any(|(n, _)| *n == key_env);
         let y = body + 1 - fields.len();
-        let surface = if at == 0 { self.palette.theme.rgb(crate::theme::Slot::Select) } else { self.palette.panel_rgb() };
-        let mut out = format!("\x1b[{};1H{}", y - 1, boxes::top_edge_on(&self.palette, cols, surface));
+        let mut out = String::new();
         for (i, (label, text)) in fields.iter().enumerate() {
             let active = i == at;
-            let prefix = format!("   {label:<8} ");
+            // The picker gutter: `>` on the current field.
+            let prefix = format!("{}{label:<8} ", if active { "> " } else { "  " });
             let row = if label == "dialect" {
                 select_row(&prefix, text)
             } else if label == "api_key" {
@@ -8851,10 +8851,8 @@ impl App {
         let inner = cols;
         // The last menu row sits on the transcript's last row, above the composer.
         let body = self.body_rows.clamp(1, rows.saturating_sub(1).max(1));
-        // The top edge is the first row, above the items. A body too short for both draws the items alone.
-        // There is no query line: the composer already shows the typed text.
-        let edged = body > 1;
-        let room = body.saturating_sub(usize::from(edged)).max(1);
+        // No edge and no query line: the rows start directly above the prompt, and the composer shows the typed text.
+        let room = body.max(1);
         // The menu draws its scroll window, so the rows drawn match the rows the selection moves
         // through. A short terminal shows fewer rows and scrolls to keep the highlight visible. The `@`
         // menu keeps its row count.
@@ -8870,16 +8868,6 @@ impl App {
         let column = desc_column(picker, inner);
         // Each row is drawn across the full width with no side line. The highlight covers the whole row.
         let mut out = String::new();
-        if edged {
-            // The edge takes the colour of the first row under it: the select colour when it is selected.
-            let edge_row = y - 1;
-            let surface = if lines.first().is_some_and(|(_, _, selected)| *selected) {
-                self.palette.theme.rgb(crate::theme::Slot::Select)
-            } else {
-                self.palette.panel_rgb()
-            };
-            out.push_str(&format!("\x1b[{};1H{}", edge_row, boxes::top_edge_on(&self.palette, cols, surface)));
-        }
         let mut targets = Vec::new();
         for (row, (text, at, selected)) in lines.iter().take(height).enumerate() {
             let index = matches.get(*at).copied();

@@ -9256,59 +9256,10 @@ fn menu_box_frame(cols: usize, menu: bool) -> (App, Vec<String>, usize) {
     (a, rows, input)
 }
 
-#[test]
-fn the_autocomplete_has_a_half_cell_top_edge_above_its_first_row() {
-    let (tx, _rx) = channel();
-    let mut a = colour_app();
-    a.palette.truecolor = true;
-    a.handle_key(Key::Char('/'), &tx);
-    a.frame(80, 20);
-    let (out, _, _, targets) = a.overlay(80, 20).expect("command menu");
-    let first = targets.iter().map(|t| t.0).min().expect("menu rows");
-    // The shared top edge: a full row of ▄, as the prompt box draws it, in the colour of the selected first row.
-    let [pr, pg, pb] = a.palette.theme.rgb(crate::theme::Slot::Select);
-    // There is no query line, so the edge is directly above the first item.
-    let edge = format!("\x1b[{};1H\x1b[38;2;{pr};{pg};{pb}m{}\x1b[0m", first - 1, "▄".repeat(80));
-    assert!(out.contains(&edge), "no half-cell top edge above the first autocomplete row: {out:?}");
-}
+
 
 #[test]
-fn the_autocomplete_top_edge_joins_the_row_below_it() {
-    for input in ["/he", "@src"] {
-        let (tx, _rx) = channel();
-        let mut a = app_at(mention_root("menu-top-edge-fill"));
-        a.palette = colour_app().palette;
-        type_keys(&mut a, &tx, input);
-        for (on, truecolor) in [(true, true), (true, false), (false, false)] {
-            a.palette.on = on;
-            a.palette.truecolor = truecolor;
-            for body_rows in [2, 3] {
-                a.body_rows = body_rows;
-                let (out, _, _, targets) = a.command_menu(open_picker(&a), 80, 20).expect("menu");
-                let first = targets.iter().map(|t| t.0).min().expect("menu rows");
-                // The first row is the selected result, so the edge takes the select colour.
-                let surface = a.palette.theme.rgb(crate::theme::Slot::Select);
-                let glyphs = "▄".repeat(80);
-                let edge = match (on, truecolor) {
-                    (true, true) => {
-                        let [r, g, b] = surface;
-                        format!("\x1b[38;2;{r};{g};{b}m{glyphs}\x1b[0m")
-                    }
-                    (true, false) => format!("\x1b[38;5;{}m{glyphs}\x1b[0m", crate::theme::to_256(surface)),
-                    (false, _) => glyphs,
-                };
-                let next = format!("\x1b[{};1H{edge}\x1b[{first};1H", first - 1);
-                let row = out.strip_prefix(&next).expect("half-cell edge directly above the menu");
-                if on {
-                    assert!(row.starts_with(&a.palette.background(surface)), "{row:?}");
-                }
-            }
-        }
-    }
-}
-
-#[test]
-fn the_autocomplete_has_no_query_line_and_its_first_result_sits_under_the_edge() {
+fn the_autocomplete_has_no_query_line_and_no_edge_above_its_first_result() {
     let (tx, _rx) = channel();
     let mut a = colour_app();
     type_keys(&mut a, &tx, "/he");
@@ -9319,10 +9270,10 @@ fn the_autocomplete_has_no_query_line_and_its_first_result_sits_under_the_edge()
     let rows = overlay_rows(&out);
     assert!(!rows.iter().any(|r| r.trim_start().starts_with("> he")), "a query line is drawn: {rows:?}");
     assert!(!rows.iter().any(|r| r.contains(&format!("{n}/{m}"))), "a match count is drawn: {rows:?}");
-    // The edge is the row directly above the first result.
+    // No edge: the first result is the first row drawn.
     let first = targets.iter().map(|t| t.0).min().expect("menu rows");
-    let edge = format!("\x1b[{};1H{}", first - 1, boxes::top_edge_on(&a.palette, 80, a.palette.theme.rgb(crate::theme::Slot::Select)));
-    assert!(out.contains(&edge), "the edge is not directly above the selected first result: {out:?}");
+    assert!(out.starts_with(&format!("\x1b[{first};1H")), "something is drawn above the first result: {out:?}");
+    assert!(!out.contains('▄'), "an edge is drawn: {out:?}");
 }
 
 #[test]
@@ -11081,7 +11032,7 @@ fn every_picker_draws_full_width_rows_above_the_prompt_with_no_frame() {
         // The last row sits on the transcript's last row, just above the prompt.
         let last = targets.iter().map(|t| t.0).max().unwrap();
         assert_eq!(last, a.body_rows, "/{command} does not end above the prompt");
-        assert!(first > 1, "/{command} has no room for the top edge");
+        assert!(first >= 1, "/{command} starts above the screen");
     }
 }
 
@@ -11213,4 +11164,24 @@ fn a_long_label_is_cut_and_a_command_name_stays_whole() {
     let commands = Picker::new("commands", command_items(&[]), PickKind::Command);
     let longest = commands.items.iter().map(|i| i.label.chars().count()).max().unwrap();
     assert_eq!(desc_column(&commands, 30), Some(GUTTER + longest + 2), "a command name would be cut");
+}
+
+#[test]
+fn no_picker_or_form_draws_a_top_edge() {
+    let (tx, _rx) = channel();
+    for command in ["sessions", "settings", "theme"] {
+        let mut a = multi_app("picker-style-no-edge");
+        a.run_command(command, &tx);
+        a.frame(80, 24);
+        let (out, _, _, targets) = a.overlay(80, 24).expect("overlay");
+        assert!(!out.contains('▄'), "/{command} draws a top edge: {out:?}");
+        let last = targets.iter().map(|t| t.0).max().unwrap();
+        assert_eq!(last, a.body_rows, "/{command} does not end directly above the prompt");
+    }
+    let (mut a, _config) = provider_app();
+    a.run_command("provider add work", &tx);
+    a.frame(80, 24);
+    let (out, _, _, _) = a.overlay(80, 24).expect("form overlay");
+    assert!(!out.contains('▄'), "the provider form draws a top edge: {out:?}");
+    assert!(overlay_rows(&out).iter().any(|r| strip(r).starts_with("> base")), "the current field has no >: {out:?}");
 }

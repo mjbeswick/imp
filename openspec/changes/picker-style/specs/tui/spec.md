@@ -50,6 +50,18 @@ The system SHALL, while `status = off`, draw the notices that would take the sta
 
 ## MODIFIED Requirements
 
+### Requirement: The provider form is drawn as picker rows
+
+The system SHALL draw the provider form, when adding or editing a provider, as one row per field directly above the prompt with no top edge, each row as the picker gutter, the field name and its value, SHALL highlight the current field with `>` and draw its caret in its row, SHALL name the provider in the prompt row as the agent prompt and `provider <name>`, SHALL show the form's keys at the end of the prompt row, and SHALL keep the form's keys unchanged.
+
+#### Scenario: Edit a provider
+- **WHEN** the user edits the provider `work`
+- **THEN** its fields are drawn as full-width rows above the prompt with no border, the first field starts with `>` and has the caret in its row, the prompt row reads `build> provider work` and ends with the form's keys
+
+#### Scenario: Keys unchanged
+- **WHEN** the provider form is open
+- **THEN** ↑, ↓, Enter and Esc move, save and cancel as before
+
 ### Requirement: The interface is one chat column
 
 The system SHALL render a scrolling transcript, an input area of one or more rows, and one dim status line at the bottom, SHALL NOT draw a rule above the input, SHALL NOT use panes, tabs, or widgets, SHALL draw an open picker as rows above the input with no border, and SHALL tell the model the terminal width, and the height when known, before a turn whenever either has changed since the previous turn.
