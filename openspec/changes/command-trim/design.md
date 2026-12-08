@@ -73,3 +73,10 @@ change picker, the unbind and next paths, and nine help rows. `/export` adds one
 - A user with `bind.* = /skills` or another removed command gets an unknown-command reply when the key runs.
   The reply already names the nearest command.
 - `/new <prompt>` no longer switches. The transcript says the session runs in the background, as `/spawn` did.
+
+## Measured
+
+- `cargo test`: 1137 unit tests, 10 line-mode tests and 5 terminal tests pass.
+- `openspec validate --all --strict`: 49 pass.
+- Size: 1122848 bytes, 32 bytes smaller than 1122880. The estimate was about 1 KB smaller. The removed arms
+  were small, and `/export` with its error paths cost about as much as they saved.
