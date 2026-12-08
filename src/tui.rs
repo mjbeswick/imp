@@ -1163,7 +1163,7 @@ fn utf8_len(b: u8) -> usize {
 pub enum Cmd {
     /// `/edit`: run this argument list in the foreground.
     Edit(Vec<String>),
-    /// `/editor`: start this argument list detached, without waiting.
+    /// `/edit` with a GUI editor: start this argument list detached, without waiting.
     Open(Vec<String>),
     Prompt(String),
     /// Send this typed message again, dropping what followed it.
@@ -2109,7 +2109,7 @@ pub struct App {
     chord_first: Option<(String, Key, Instant)>,
     /// Keys captured by a bare `/bind`, in display form (`ctrl+x`, `n`), until Enter or Esc.
     capturing: Option<Vec<String>>,
-    /// An `/edit` or `/editor` waiting on the user's yes: GUI or not, the argument
+    /// An `/edit` waiting on the user's yes: GUI or not, the argument
     /// list, and a file to create first when the target is missing.
     confirm_open: Option<(bool, Vec<String>, Option<std::path::PathBuf>)>,
     /// The sent message whose actions are open, by its entry index.
@@ -2405,7 +2405,7 @@ enum PickKind {
     ProviderModel,
     /// `/skills`: each skill on or off; a choice flips it and saves the config.
     Skill,
-    /// `/edit` or `/editor` on a target outside the session, or missing: "No" first.
+    /// `/edit` on a target outside the session, or missing: "No" first.
     Confirm,
     /// The `@` menu: skills, then files and folders under the session root.
     Mention,
@@ -2658,21 +2658,17 @@ fn attach_argv(argv: &[String]) -> Option<i32> {
     attach(|| std::process::Command::new(program).args(args).status())
 }
 
-/// The argument list for `/edit` (terminal) or `/editor` (GUI): the configured
-/// editor, else the environment's, else for `/editor` the OS opener. The target is
-/// one argument; nothing goes through a shell.
+/// The argument list for `/edit` and whether it is a GUI editor: the first editor
+/// set, else the OS opener. The target is one argument; nothing goes through a shell.
 pub(crate) fn editor_argv_for(
     cfg: &crate::config::Config,
     lookup: impl Fn(&str) -> Option<String>,
-    gui: bool,
     target: &str,
-) -> Result<Vec<String>, String> {
-    let argv = match cfg.editor_argv(&lookup, gui) {
-        Some(argv) => argv,
-        None if gui => vec![if cfg!(target_os = "macos") { "open" } else { "xdg-open" }.to_string()],
-        None => return Err("no editor set: set editor in the config or $EDITOR".into()),
-    };
-    Ok(crate::config::editor_launch(argv, target))
+) -> (Vec<String>, bool) {
+    let (argv, gui) = cfg
+        .editor_argv(&lookup)
+        .unwrap_or_else(|| (vec![if cfg!(target_os = "macos") { "open" } else { "xdg-open" }.to_string()], true));
+    (crate::config::editor_launch(argv, target), gui)
 }
 
 fn mark_current(current: bool, about: &str) -> String {
@@ -5388,10 +5384,10 @@ impl App {
             "change" => Some(simple("change", self.change_items(), PickKind::Change)),
             "skill" => Some(simple("skill", self.skill_items(), PickKind::SkillName)),
             "sessions" => Some((self.session_picker(), "/sessions ".into(), rest.to_string())),
-            "editor" => {
-                let mut picker = Picker::new("editor", Vec::new(), PickKind::Editor);
+            "edit" => {
+                let mut picker = Picker::new("edit", Vec::new(), PickKind::Editor);
                 picker.root = self.root.canonicalize().unwrap_or_else(|_| self.root.clone());
-                Some((picker, "/editor ".into(), rest.to_string()))
+                Some((picker, "/edit ".into(), rest.to_string()))
             }
             "cd" if rest.is_empty() => Some((
                 Picker::browse("cd", PickKind::Dir, &self.root),
@@ -5639,7 +5635,7 @@ impl App {
 
     /// Update the path filter without reading the directory again for each letter.
     fn sync_editor_picker(&mut self, mut picker: Picker) {
-        let Some(path) = self.input.strip_prefix("/editor ") else {
+        let Some(path) = self.input.strip_prefix("/edit ") else {
             self.sync_menu();
             return;
         };
@@ -7086,19 +7082,16 @@ impl App {
                 self.pending = Some(Pending::Pick(Picker::new("skills", items, PickKind::Skill)));
                 self.dirty = true;
             }
-            other if other == "edit" || other.starts_with("edit ") || other == "editor" || other.starts_with("editor ") => {
-                let gui = other == "editor" || other.starts_with("editor ");
-                let rest = other.trim_start_matches(if gui { "editor" } else { "edit" }).trim();
+            other if other == "edit" || other.starts_with("edit ") => {
+                let rest = other["edit".len()..].trim();
                 // With no target, the session directory is the target.
                 let target = if rest.is_empty() { self.root.display().to_string() } else { rest.to_string() };
                 let checked = if rest.is_empty() { Ok(()) } else { check_target(&self.root, &target) };
                 match checked {
-                    Ok(()) => match editor_argv_for(&self.cfg, crate::config::key_lookup(), gui, &target) {
-                        Ok(argv) => {
-                            let _ = tx.send(if gui { Cmd::Open(argv) } else { Cmd::Edit(argv) });
-                        }
-                        Err(e) => self.push(Role::Error, e),
-                    },
+                    Ok(()) => {
+                        let (argv, gui) = editor_argv_for(&self.cfg, crate::config::key_lookup(), &target);
+                        let _ = tx.send(if gui { Cmd::Open(argv) } else { Cmd::Edit(argv) });
+                    }
                     Err(msg) => {
                         // Outside the session, or missing: ask first. A missing file is
                         // created only when its folder is inside the session.
@@ -7112,19 +7105,15 @@ impl App {
                         if create && !folder_inside {
                             self.push(Role::Error, msg);
                         } else {
-                            match editor_argv_for(&self.cfg, crate::config::key_lookup(), gui, &target) {
-                                Ok(argv) => {
-                                    let question = if create { format!("{target} does not exist: create it and open?") } else { format!("{msg}: open anyway?") };
-                                    let items = vec![
-                                        PickItem { label: "No".into(), desc: String::new(), value: "no".into(), actions: Vec::new() },
-                                        PickItem { label: "Yes".into(), desc: String::new(), value: "yes".into(), actions: Vec::new() },
-                                    ];
-                                    self.confirm_open = Some((gui, argv, create.then_some(path)));
-                                    self.pending = Some(Pending::Pick(Picker::new(&question, items, PickKind::Confirm)));
-                                    self.dirty = true;
-                                }
-                                Err(e) => self.push(Role::Error, e),
-                            }
+                            let (argv, gui) = editor_argv_for(&self.cfg, crate::config::key_lookup(), &target);
+                            let question = if create { format!("{target} does not exist: create it and open?") } else { format!("{msg}: open anyway?") };
+                            let items = vec![
+                                PickItem { label: "No".into(), desc: String::new(), value: "no".into(), actions: Vec::new() },
+                                PickItem { label: "Yes".into(), desc: String::new(), value: "yes".into(), actions: Vec::new() },
+                            ];
+                            self.confirm_open = Some((gui, argv, create.then_some(path)));
+                            self.pending = Some(Pending::Pick(Picker::new(&question, items, PickKind::Confirm)));
+                            self.dirty = true;
                         }
                     }
                 }
@@ -7485,7 +7474,7 @@ impl App {
                         if let Some(choice) = picker.selected() {
                             let (parent, _) = editor_path_parts(&picker.filter);
                             let name = if choice.label == "./" && !parent.is_empty() { "" } else { &choice.label };
-                            self.input = format!("/editor {parent}{name}");
+                            self.input = format!("/edit {parent}{name}");
                             self.cursor = self.input.len();
                         }
                         if key == Key::Enter {

@@ -250,7 +250,7 @@ pub struct Config {
     pub bindings: Vec<(String, String)>,
     /// Terminal editor command for `/edit`, e.g. `vim -u NONE`.
     pub editor: Option<String>,
-    /// GUI editor command for `/editor`, e.g. `code --wait`.
+    /// GUI editor command for `/edit`, e.g. `code --wait`.
     pub visual: Option<String>,
     /// MCP servers, from `mcp.<name>.<field>` lines, in the order first named.
     pub mcp: Vec<crate::mcp::Server>,
@@ -264,20 +264,21 @@ pub fn editor_launch(mut argv: Vec<String>, target: &str) -> Vec<String> {
 }
 
 impl Config {
-    /// The editor command split into program and arguments. The terminal editor
-    /// uses `editor` then `$EDITOR`; the GUI editor uses `visual` then `$VISUAL`,
-    /// with no default here, so the caller can fall back to the OS opener.
-    pub fn editor_argv(&self, lookup: impl Fn(&str) -> Option<String>, gui: bool) -> Option<Vec<String>> {
-        let (configured, var) = if gui {
-            (self.visual.clone(), "VISUAL")
-        } else {
-            (self.editor.clone(), "EDITOR")
-        };
-        let command = configured
-            .or_else(|| lookup(var))
-            .filter(|c| !c.trim().is_empty())?;
-        let argv: Vec<String> = command.split_whitespace().map(str::to_string).collect();
-        (!argv.is_empty()).then_some(argv)
+    /// The editor for `/edit`, split into program and arguments, and whether it is a
+    /// GUI editor. The first one set wins: `editor`, `visual`, `$EDITOR`, `$VISUAL`.
+    /// `None` leaves the caller the OS opener.
+    pub fn editor_argv(&self, lookup: impl Fn(&str) -> Option<String>) -> Option<(Vec<String>, bool)> {
+        [
+            (self.editor.clone(), false),
+            (self.visual.clone(), true),
+            (lookup("EDITOR"), false),
+            (lookup("VISUAL"), true),
+        ]
+        .into_iter()
+        .find_map(|(command, gui)| {
+            let argv: Vec<String> = command?.split_whitespace().map(str::to_string).collect();
+            (!argv.is_empty()).then_some((argv, gui))
+        })
     }
 
     /// Whether a built-in provider can be used now: its key variable is set, or it
@@ -1745,24 +1746,17 @@ mod tests {
     }
 
     #[test]
-    fn editor_resolves_config_then_environment() {
+    fn the_editor_is_the_first_set_config_before_environment() {
+        let words = |s: &str| s.split_whitespace().map(str::to_string).collect::<Vec<_>>();
+        let both = env(&[("EDITOR", "nano"), ("VISUAL", "code")]);
         let mut cfg = Config::default();
-        assert_eq!(cfg.editor_argv(env(&[("EDITOR", "nano")]), false), Some(vec!["nano".to_string()]));
-        cfg.set("editor", "vim -u NONE").unwrap();
-        assert_eq!(
-            cfg.editor_argv(env(&[("EDITOR", "nano")]), false),
-            Some(vec!["vim".to_string(), "-u".to_string(), "NONE".to_string()])
-        );
-        assert_eq!(Config::default().editor_argv(env(&[]), false), None);
-    }
-
-    #[test]
-    fn visual_resolves_config_then_environment_and_has_no_default() {
-        let mut cfg = Config::default();
-        assert_eq!(cfg.editor_argv(env(&[("VISUAL", "code --wait")]), true).unwrap()[0], "code");
+        assert_eq!(cfg.editor_argv(&both), Some((words("nano"), false)), "$EDITOR before $VISUAL");
+        assert_eq!(cfg.editor_argv(env(&[("VISUAL", "code --wait")])), Some((words("code --wait"), true)));
         cfg.set("visual", "subl").unwrap();
-        assert_eq!(cfg.editor_argv(env(&[("VISUAL", "code")]), true), Some(vec!["subl".to_string()]));
-        assert_eq!(Config::default().editor_argv(env(&[("EDITOR", "vim")]), true), None);
+        assert_eq!(cfg.editor_argv(&both), Some((words("subl"), true)), "config visual before $EDITOR");
+        cfg.set("editor", "vim -u NONE").unwrap();
+        assert_eq!(cfg.editor_argv(&both), Some((words("vim -u NONE"), false)), "config editor first");
+        assert_eq!(Config::default().editor_argv(env(&[])), None);
     }
 
     #[test]

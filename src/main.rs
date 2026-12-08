@@ -359,14 +359,14 @@ fn diff_lines(files: &[agent::FileDiff], git: bool) -> Vec<String> {
     out
 }
 
-/// `/edit` runs the terminal editor and waits; `/editor` starts the GUI editor
-/// and does not. A target outside the session, or missing, is an error here.
-fn open_in_editor(cfg: &config::Config, root: &std::path::Path, rest: &str, gui: bool) -> Result<(), String> {
+/// `/edit` waits for a terminal editor and starts a GUI editor without waiting.
+/// A target outside the session, or missing, is an error here.
+fn open_in_editor(cfg: &config::Config, root: &std::path::Path, rest: &str) -> Result<(), String> {
     let target = if rest.is_empty() { root.display().to_string() } else { rest.to_string() };
     if !rest.is_empty() {
         tui::check_target(root, &target)?;
     }
-    let argv = tui::editor_argv_for(cfg, config::key_lookup(), gui, &target)?;
+    let (argv, gui) = tui::editor_argv_for(cfg, config::key_lookup(), &target);
     let (program, args) = argv.split_first().ok_or("no editor is set")?;
     let mut command = std::process::Command::new(program);
     command.args(args);
@@ -608,10 +608,9 @@ fn repl(session: &mut Session, cli: &mut Cli, sessions_dir: &std::path::Path) ->
                         Err(e) => eprintln!("imp: {e}"),
                     }
                 }
-                other if other == "edit" || other.starts_with("edit ") || other == "editor" || other.starts_with("editor ") => {
-                    let gui = other == "editor" || other.starts_with("editor ");
-                    let rest = other.trim_start_matches(if gui { "editor" } else { "edit" }).trim();
-                    if let Err(e) = open_in_editor(&session.cfg, &session.tools.root, rest, gui) {
+                other if other == "edit" || other.starts_with("edit ") => {
+                    let rest = other["edit".len()..].trim();
+                    if let Err(e) = open_in_editor(&session.cfg, &session.tools.root, rest) {
                         println!("{}", cli.palette.paint(tui::Role::Error, &e));
                     }
                 }
@@ -1231,7 +1230,7 @@ mod tests {
     #[test]
     fn edit_of_a_missing_file_is_refused_in_line_mode() {
         let root = std::env::temp_dir();
-        let err = open_in_editor(&config::Config::default(), &root, "imp-no-such-file-7f3a.txt", false)
+        let err = open_in_editor(&config::Config::default(), &root, "imp-no-such-file-7f3a.txt")
             .unwrap_err();
         assert!(err.contains("does not exist"), "{err}");
     }

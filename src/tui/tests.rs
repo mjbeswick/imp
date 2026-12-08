@@ -8400,12 +8400,12 @@ fn an_editor_target_must_exist_inside_the_session_directory() {
 #[test]
 fn an_editor_command_gets_the_target_as_one_argument() {
     let cfg = Config::default();
-    let argv = editor_argv_for(&cfg, |v| (v == "EDITOR").then(|| "vim".to_string()), false, "my notes.md").unwrap();
-    assert_eq!(argv, vec!["vim".to_string(), "my notes.md".to_string()]);
-    assert!(editor_argv_for(&cfg, |_| None, false, "x").is_err(), "no editor must say so");
-    let open = editor_argv_for(&cfg, |_| None, true, "x").unwrap();
+    let argv = editor_argv_for(&cfg, |v| (v == "EDITOR").then(|| "vim".to_string()), "my notes.md");
+    assert_eq!(argv, (vec!["vim".to_string(), "my notes.md".to_string()], false));
+    // Nothing set: the OS opener, detached.
+    let open = editor_argv_for(&cfg, |_| None, "x");
     let opener = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
-    assert_eq!(open, vec![opener.to_string(), "x".to_string()]);
+    assert_eq!(open, (vec![opener.to_string(), "x".to_string()], true));
 }
 
 #[test]
@@ -8415,13 +8415,13 @@ fn editor_tab_completes_a_nested_path_with_spaces_before_enter_opens_it() {
     let mut a = app_at(root);
     a.cfg.visual = Some("example-editor --reuse".into());
     let (tx, rx) = channel();
-    type_keys(&mut a, &tx, "/editor src/my n");
+    type_keys(&mut a, &tx, "/edit src/my n");
     assert_eq!(open_picker(&a).kind, PickKind::Editor);
     a.frame(80, 20);
     let (menu, _, _, _) = a.overlay(80, 20).expect("editor suggestions");
     assert!(overlay_rows(&menu).iter().any(|row| row.contains("my notes.md")));
     a.handle_key(Key::Tab, &tx);
-    assert_eq!(a.input, "/editor src/my notes.md");
+    assert_eq!(a.input, "/edit src/my notes.md");
     assert!(rx.try_recv().is_err());
     a.handle_key(Key::Enter, &tx);
     assert!(matches!(rx.try_recv(), Ok(Cmd::Open(argv)) if argv == ["example-editor", "--reuse", "src/my notes.md"]));
@@ -8434,16 +8434,16 @@ fn editor_opens_directories_and_keeps_target_checks() {
     a.cfg.visual = Some("example-editor".into());
     let (tx, rx) = channel();
 
-    type_keys(&mut a, &tx, "/editor");
+    type_keys(&mut a, &tx, "/edit");
     a.handle_key(Key::Enter, &tx);
     assert!(matches!(rx.try_recv(), Ok(Cmd::Open(argv)) if argv[1] == root.to_string_lossy()));
 
-    type_keys(&mut a, &tx, "/editor sr");
+    type_keys(&mut a, &tx, "/edit sr");
     a.handle_key(Key::Enter, &tx);
     assert!(matches!(rx.try_recv(), Ok(Cmd::Open(argv)) if argv[1] == "src/"));
     assert_eq!(a.root, root);
 
-    type_keys(&mut a, &tx, "/editor ../");
+    type_keys(&mut a, &tx, "/edit ../");
     assert!(open_picker(&a).matches().is_empty());
     a.handle_key(Key::Enter, &tx);
     assert_eq!(open_picker(&a).kind, PickKind::Confirm);
@@ -8453,6 +8453,9 @@ fn editor_opens_directories_and_keeps_target_checks() {
     type_keys(&mut a, &tx, "/open");
     a.handle_key(Key::Enter, &tx);
     assert!(a.entries.iter().any(|entry| entry.text.contains("unknown command /open")));
+    a.run_command("editor", &tx);
+    let last = &a.entries.last().unwrap().text;
+    assert!(last.starts_with("unknown command /editor") && last.contains("/edit"), "{last}");
     assert!(rx.try_recv().is_err());
 }
 
