@@ -11287,3 +11287,13 @@ fn with_the_status_row_hidden_a_notice_ends_the_prompt_row_after_a_pickers_keys(
     let row = drawn_prompt_row(&mut b, 160);
     assert!(row.contains("esc close") && !row.contains("retrying"), "{row:?}");
 }
+
+#[test]
+fn the_settings_note_names_status_with_the_grouped_settings() {
+    let (tx, _rx) = channel();
+    let mut a = app();
+    a.run_command("settings", &tx);
+    let note = &open_picker(&a).items[0];
+    assert!(note.label.starts_with("auth, render, pass_env, allow, status: in the config file"), "{}", note.label);
+    assert!(!open_picker(&a).items.iter().any(|i| i.value == "status"), "status is a settings row");
+}

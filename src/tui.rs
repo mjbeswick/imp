@@ -5839,7 +5839,7 @@ impl App {
     fn open_settings_at(&mut self, focus: Option<&str>) {
         // The first row names the config file for the grouped settings. As a heading, it takes no choice.
         let note = PickItem {
-            label: format!("auth, render, pass_env, allow: in the config file, {}", tilde(&crate::config::Config::config_path())),
+            label: format!("auth, render, pass_env, allow, status: in the config file, {}", tilde(&crate::config::Config::config_path())),
             value: format!("{HEADING}:config"),
             desc: String::new(),
             actions: Vec::new(),

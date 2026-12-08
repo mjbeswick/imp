@@ -50,6 +50,14 @@ The system SHALL, while `status = off`, draw the notices that would take the sta
 
 ## MODIFIED Requirements
 
+### Requirement: Grouped settings stay in the config file
+
+The system SHALL NOT list `auth`, `render`, `pass_env`, `allow`, or `status` as rows of the settings modal, and SHALL show a muted first row in the settings picker, which cannot be chosen, that names the config file as the place to change them.
+
+#### Scenario: Footer names the file
+- **WHEN** the settings picker is open
+- **THEN** its first row names `status` with the other grouped settings and the config file
+
 ### Requirement: Pending prompts stand out
 
 The system SHALL paint an open confirmation, question, or input prompt in the accent role behind a `▌` prefix, SHALL draw no rule above it, SHALL draw a text prompt's caret the same way as the composer's, and SHALL keep a confirmation or text prompt to one row, while an `ask` question takes a row for the question, one per choice, and one for the keys, each wrapped at the screen width.
