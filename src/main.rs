@@ -614,7 +614,6 @@ fn repl(session: &mut Session, cli: &mut Cli, sessions_dir: &std::path::Path) ->
                         println!("{}", cli.palette.paint(tui::Role::Error, &e));
                     }
                 }
-                "next" => println!("line mode runs one session; /next is in the chat"),
                 "reload" => match session.reload() {
                     Ok(()) => println!("reloaded; prompt cache reset"),
                     Err(e) => eprintln!("imp: {e}"),

@@ -6,7 +6,7 @@
 - [x] 1.2 Add `off` to `/effort` and set thinking from it. Remove `/think`; Ctrl+T calls a method. Test `/effort off`, `/effort low`, Ctrl+T, and that `/think` is unknown.
 - [x] 1.3 Merge `/editor` into `/edit` with the editor order in the design. Move the path completion to `/edit `. Test the order, the completion, and that `/editor` is unknown.
 - [x] 1.4 Give the `/skill ` picker the `on/off` row action on Ctrl+T. Remove `/skills`. Test the switch, the saved line, the open picker, and that `/skills` is unknown.
-- [ ] 1.5 Remove `/next`. Test that Ctrl+O still works and `/next` is unknown.
+- [x] 1.5 Remove `/next`. Test that Ctrl+O still works and `/next` is unknown.
 - [ ] 1.6 Remove `/keys`; `?` opens the keys card. Move `/keys reset` to `/bind reset`. End `/help` with a line pointing to `?`. Test each.
 - [ ] 1.7 Remove `/unbind`; `/bind <chord> off` removes a binding. Test the removal and the saved config.
 - [ ] 1.8 Remove `/change` and its picker. Test that `/change` is unknown and an `openspec` command still sets the name.

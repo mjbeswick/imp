@@ -7005,7 +7005,6 @@ impl App {
                     self.spawn_session(prompt.to_string());
                 }
             }
-            "next" => self.go_next(),
             "fork" => {
                 let _ = tx.send(Cmd::Fork);
             }

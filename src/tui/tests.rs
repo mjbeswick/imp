@@ -1837,7 +1837,7 @@ fn ctrl_o_walks_the_queue_oldest_first() {
     assert_eq!(a.at, 0, "moved with nothing waiting");
     assert_eq!(a.entries.last().unwrap().text, "nothing waiting");
     a.run_command("next", &tx);
-    assert_eq!(a.entries.last().unwrap().text, "nothing waiting", "/next differs from Ctrl+O");
+    assert!(a.entries.last().unwrap().text.starts_with("unknown command /next"), "/next still runs");
 }
 
 #[test]
