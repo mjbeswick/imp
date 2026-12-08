@@ -9509,7 +9509,7 @@ impl App {
             None => compact_tokens(self.status.tokens),
         };
         // The model, the mode, and the effort follow the tokens: the footer's line moved here.
-        let effort = self.cfg.effort.clone().unwrap_or_else(|| "default".into());
+        let effort = self.effort_now().to_string();
         let mut right = vec![tokens, self.model_label(), self.cfg.live_permissions().as_str().to_string(), effort];
         if self.cfg.provider == crate::providers::Provider::DeepSeek {
             let cost = crate::pricing::cost(

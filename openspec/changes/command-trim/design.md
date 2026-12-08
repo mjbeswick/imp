@@ -22,7 +22,7 @@ gets one function that returns the argument list and whether it is a GUI editor.
 `/effort off` sets thinking off and keeps the stored effort level. `/effort default|low|medium|high` sets the
 level and sets thinking on. The reply is `effort: <value>`. The `/effort ` picker lists `off` first. Ctrl+T keeps
 its toggle and its `thinking: on|off` reply; it calls a method, not a slash command. `/settings` keeps its
-thinking row.
+thinking row. The status line shows the same value as bare `/effort`, so it reads `off` while thinking is off.
 
 ### `/new <prompt>` stays here
 

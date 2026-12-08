@@ -772,7 +772,7 @@ fn the_prompt_names_the_agent_and_the_status_line_the_mode() {
     assert!(rows[first + 1].starts_with("       x"), "the next row is not aligned under the text: {rows:?}");
     a.agent_next = Some("plan".into());
     assert!(strip(&a.frame(60, 12)).contains("plan> "), "the label names no next agent");
-    assert!(a.status_line(80).ends_with("0 (0%) · deepseek-flash · normal · default · $0.00"), "{}", a.status_line(80));
+    assert!(a.status_line(80).ends_with("0 (0%) · deepseek-flash · normal · off · $0.00"), "{}", a.status_line(80));
     a.cfg.set_permissions(crate::config::Permissions::Strict);
     assert!(strip(&a.frame(60, 12)).contains("· strict ·"), "the status row does not show the mode");
     assert!(a.status_line(54).chars().count() <= 54);
@@ -1746,7 +1746,7 @@ fn ctrl_n_switches_sessions_and_keeps_drafts() {
     let (tx, _rx) = channel();
     a.handle_key(Key::Ctrl('n'), &tx);
     assert_eq!(a.panes.len(), 1, "one session must not switch");
-    assert!(a.status_line(80).ends_with("0 (0%) · deepseek-flash · normal · default · $0.00"), "{}", a.status_line(80));
+    assert!(a.status_line(80).ends_with("0 (0%) · deepseek-flash · normal · off · $0.00"), "{}", a.status_line(80));
     a.push(Role::User, "fix the parser");
     a.input = "draft one".into();
     a.cursor = a.input.len();
@@ -2367,7 +2367,7 @@ fn an_empty_transcript_shows_a_welcome_row() {
     let mut a = app();
     let frame = strip(&a.frame(120, 24));
     let status = frame.lines().last().unwrap_or("");
-    assert!(status.ends_with("0 (0%) · deepseek-flash · normal · default · $0.00"), "{frame:?}");
+    assert!(status.ends_with("0 (0%) · deepseek-flash · normal · off · $0.00"), "{frame:?}");
     assert!(!frame.contains("/ for commands"), "the slash hint is drawn: {frame:?}");
     assert_eq!(frame.matches(tilde(&a.root).as_str()).count(), 1, "{frame:?}");
     a.push(Role::User, "hello");
@@ -2386,7 +2386,7 @@ fn the_status_line_starts_with_the_directory_when_it_fits() {
     let wide = a.status_line(130);
     assert!(wide.starts_with(&format!("{root}  ")), "{wide}");
     assert_eq!(wide.chars().count(), 130, "{wide}");
-    assert!(wide.ends_with("0 (0%) · deepseek-flash · normal · default · $0.00"), "{wide}");
+    assert!(wide.ends_with("0 (0%) · deepseek-flash · normal · off · $0.00"), "{wide}");
     // Too narrow for the directory: the figures keep their order from the first.
     let narrow = a.status_line(30);
     assert!(narrow.starts_with("0 (0%)"), "{narrow}");
@@ -2398,18 +2398,19 @@ fn the_status_line_shortens_a_long_directory() {
     a.agents.clear();
     let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap());
     a.root = home.join("Projects/imp/src/providers");
-    let left = "0 (0%) · deepseek-flash · normal · default · $0.00";
+    // Thinking is off, so the effort reads `off`: four columns shorter than `default`.
+    let left = "0 (0%) · deepseek-flash · normal · off · $0.00";
     let at = |a: &App, cols: usize| {
         let line = a.status_line(cols);
         assert!(line.ends_with(left) && line.chars().count() <= cols, "{line}");
         line
     };
     // The directory is at the left and shortens as it narrows, while the figures stay whole.
-    assert!(at(&a, 112).starts_with("~/Projects/imp/src/providers  "));
-    assert!(at(&a, 82).starts_with("~/Projects/imp/src/providers  "), "{}", a.status_line(82));
-    assert!(at(&a, 67).starts_with("…/providers  "), "{}", a.status_line(67));
+    assert!(at(&a, 108).starts_with("~/Projects/imp/src/providers  "));
+    assert!(at(&a, 78).starts_with("~/Projects/imp/src/providers  "), "{}", a.status_line(78));
+    assert!(at(&a, 63).starts_with("…/providers  "), "{}", a.status_line(63));
     // Too narrow for any form of the directory, it is left out and the figures stay.
-    assert_eq!(at(&a, 52).trim_start(), left, "the directory is dropped before the figures");
+    assert_eq!(at(&a, 48).trim_start(), left, "the directory is dropped before the figures");
 }
 
 #[test]
@@ -3377,7 +3378,7 @@ fn an_unknown_model_shows_tokens_but_no_cost() {
     a.status.miss = 10;
     a.status.output = 5;
     let line = a.status_line(120);
-    assert!(line.contains("100 (0%) · gpt-4.1-mini · normal · default"), "{line}");
+    assert!(line.contains("100 (0%) · gpt-4.1-mini · normal · off"), "{line}");
     assert!(!line.contains('$'), "{line}");
 }
 
@@ -7222,8 +7223,10 @@ fn effort_off_turns_thinking_off_and_keeps_the_level() {
     let items = a.effort_items();
     assert_eq!(items[0].label, "off");
     assert!(items[0].desc.contains("current"), "{}", items[0].desc);
+    assert!(a.status_line(120).contains("· off"), "the status line does not show off: {}", a.status_line(120));
     a.run_command("effort low", &tx);
     assert!(a.cfg.thinking, "a level left thinking off");
+    assert!(a.status_line(120).contains("· low"), "{}", a.status_line(120));
     // Ctrl+T still toggles, with its own reply.
     a.status.toast = None;
     a.status.toast_queue.clear();
@@ -7373,10 +7376,10 @@ fn esc_closes_the_form_and_keeps_the_values() {
 fn the_status_line_names_auto_and_not_normal() {
     let mut a = app();
     a.cfg.set_permissions(crate::config::Permissions::Auto);
-    assert!(a.status_line(100).ends_with("0 (0%) · deepseek-flash · auto · default · $0.00"), "{}", a.status_line(100));
+    assert!(a.status_line(100).ends_with("0 (0%) · deepseek-flash · auto · off · $0.00"), "{}", a.status_line(100));
     assert!(strip(&a.frame(100, 20)).contains("· auto ·"), "the status row does not show auto");
     a.cfg.set_permissions(crate::config::Permissions::Normal);
-    assert!(a.status_line(120).contains("deepseek-flash · normal · default"), "the mode is not in the status bar");
+    assert!(a.status_line(120).contains("deepseek-flash · normal · off"), "the mode is not in the status bar");
 }
 
 fn open_question_with_queue(a: &mut App, queued: &[&str]) -> Receiver<Option<Vec<String>>> {
@@ -9512,6 +9515,7 @@ fn the_status_row_follows_the_input_directly() {
 #[test]
 fn the_status_row_shows_the_model_mode_and_effort_after_the_tokens() {
     let mut a = colour_app();
+    a.cfg.thinking = true;
     a.cfg.effort = Some("high".into());
     let row = strip(&a.status_line(160));
     let model = a.model_label();
@@ -9538,10 +9542,10 @@ fn the_status_bar_shows_tokens_with_share_and_cost_without_the_cache() {
     let line = a.status_line(120);
     assert!(line.contains("262.2K (26%)"), "{line}");
     assert!(line.contains("$0.00"), "no cost: {line}");
-    assert!(line.contains("deepseek-flash · normal · default"), "the model, mode, and effort are not in the status bar: {line}");
+    assert!(line.contains("deepseek-flash · normal · off"), "the model, mode, and effort are not in the status bar: {line}");
     assert!(!line.contains("hit") && !line.contains("cached"), "cache share: {line}");
     a.cfg.set_permissions(crate::config::Permissions::Normal);
-    assert!(a.status_line(120).contains("deepseek-flash · normal · default"), "the mode is not in the status bar");
+    assert!(a.status_line(120).contains("deepseek-flash · normal · off"), "the mode is not in the status bar");
 }
 
 #[test]
