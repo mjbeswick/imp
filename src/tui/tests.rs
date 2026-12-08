@@ -4886,7 +4886,7 @@ fn cwd_commands_report_and_change_the_root() {
     assert_eq!(a.root, std::env::temp_dir(), "constructor root ignored");
 
     a.run_command("cwd", &tx);
-    assert_eq!(a.entries.last().unwrap().text, a.root.display().to_string());
+    assert!(a.entries.last().unwrap().text.starts_with("unknown command /cwd"), "/cwd still runs");
 
     a.run_command("cd", &tx);
     assert_eq!(
@@ -4894,6 +4894,10 @@ fn cwd_commands_report_and_change_the_root() {
         PickKind::Dir,
         "bare cd opened no browser"
     );
+    let frame = strip(&a.frame(120, 24));
+    let root = a.root.display().to_string();
+    let root = root.trim_end_matches('/');
+    assert!(frame.contains(root), "the cd browser does not show the root {root}: {frame:?}");
     let (tx, rx) = channel();
     a.run_command("cd", &tx);
     a.handle_key(Key::Esc, &tx);

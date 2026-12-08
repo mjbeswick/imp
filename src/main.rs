@@ -382,6 +382,11 @@ fn resume_line(id: &str) -> String {
     format!("resume with imp -r {id}")
 }
 
+/// Bare `/cd` in line mode: the session root, then the usage.
+fn cd_usage(root: &std::path::Path) -> String {
+    format!("{}\ncd <path>", root.display())
+}
+
 /// Choose the root for a run: an explicit `--cwd` wins, then the directory
 /// recorded with the session, then the launch directory. The second value is a
 /// recorded directory that no longer exists, for the caller to report.
@@ -664,7 +669,6 @@ fn repl(session: &mut Session, cli: &mut Cli, sessions_dir: &std::path::Path) ->
                     metas.truncate(20);
                     print!("{}", store::session_table(&metas, now, terminal_width()));
                 }
-                "cwd" => println!("{}", session.tools.root.display()),
                 "fork" => match session.fork() {
                     Ok((new_id, old_id)) => println!("fork: {new_id} (from {old_id})"),
                     Err(e) => println!("{e}"),
@@ -706,7 +710,7 @@ fn repl(session: &mut Session, cli: &mut Cli, sessions_dir: &std::path::Path) ->
                 other if other == "cd" || other.starts_with("cd ") => {
                     let raw = other[2..].trim();
                     if raw.is_empty() {
-                        println!("cd <path>");
+                        println!("{}", cd_usage(&session.tools.root));
                     } else {
                         match config::resolve_root(Some(raw), &session.tools.root) {
                             Ok(path) => match session.set_root(path.clone()) {
@@ -1333,6 +1337,11 @@ mod tests {
             resume_line("3k9a0aa"),
             "resume with imp -r 3k9a0aa"
         );
+    }
+
+    #[test]
+    fn bare_cd_prints_the_root_then_the_usage() {
+        assert_eq!(cd_usage(std::path::Path::new("/work/imp")), "/work/imp\ncd <path>");
     }
 
     #[test]

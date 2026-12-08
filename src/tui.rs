@@ -6982,7 +6982,6 @@ impl App {
                 }
             }
             "next" => self.go_next(),
-            "cwd" => self.push(Role::Info, self.root.display().to_string()),
             "fork" => {
                 let _ = tx.send(Cmd::Fork);
             }

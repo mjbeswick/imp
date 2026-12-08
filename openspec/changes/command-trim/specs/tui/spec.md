@@ -252,7 +252,7 @@ The system SHALL show the session root for a bare `/cd`, SHALL change it for `/c
 
 #### Scenario: Show the root
 - **WHEN** the user runs `/cd` with no path in the chat interface
-- **THEN** the prompt row shows the absolute path the session is rooted at, and `/cwd` is an unknown command
+- **THEN** the prompt row shows the session root, and `/cwd` is an unknown command
 
 #### Scenario: Change the root
 - **WHEN** the user runs `/cd /Users/michael/Projects/imp`
