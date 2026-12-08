@@ -57,3 +57,8 @@ go; the `status` parser and the field filter come in.
 
 Measured: 1122896 bytes, 48 bytes larger than 1122848. `cargo test` passes: 1146 unit, 10 line-mode and 5
 terminal tests. `openspec validate --all --strict` passes.
+
+Real terminal, tmux at 100×30, 2026-12-08: the slash list, `/settings`, `/theme`, `/sessions` and `/skill ` draw
+`>` rows with no edge and no rule, and the prompt row reads `build> <title>: ` with the keys at its right end.
+With `status = off` no status row is drawn, the prompt is the last row, and a `!ls` draft ends the prompt row with
+`shell · local · not sent to the model`.
