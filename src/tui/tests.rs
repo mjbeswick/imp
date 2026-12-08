@@ -2353,12 +2353,13 @@ fn turns_are_spaced() {
 }
 
 #[test]
-fn yolo_draws_the_rule_in_the_error_colour_and_names_the_mode() {
+fn yolo_draws_the_agent_name_in_the_error_colour_and_names_the_mode() {
     let mut a = app();
     a.cfg.set_permissions(crate::config::Permissions::Yolo);
     a.push(Role::User, "first");
-    let frame = strip(&a.frame(80, 24));
-    assert!(frame.contains(&"─".repeat(80)), "no rule in yolo: {frame:?}");
+    let raw = a.frame(80, 24);
+    let frame = strip(&raw);
+    assert!(raw.contains(&a.palette.paint_slot(Slot::Error, "default> ")), "the agent name is not red in yolo: {raw:?}");
     assert!(frame.contains("· yolo ·"), "the status row does not show yolo: {frame:?}");
 }
 
@@ -9440,13 +9441,17 @@ fn normal_mode_keeps_the_agent_colour_on_the_label() {
 }
 
 #[test]
-fn the_prompt_is_a_full_width_rule_in_the_agent_colour_above_the_input() {
+fn no_rule_is_drawn_above_the_input_and_the_agent_name_keeps_its_colour() {
     let mut a = tool_build_app("hello");
-    let frame = a.frame(60, 14);
-    let rows: Vec<&str> = frame.split("\r\n").collect();
-    let at = rows.iter().position(|r| strip(r).starts_with("build> hello")).expect("no input row");
-    assert_eq!(strip(rows[at - 1]), "─".repeat(60), "the rule is not a full-width line: {:?}", rows[at - 1]);
-    assert!(rows[at - 1].contains(&a.palette.paint_slot(Slot::Tool, &"─".repeat(60))), "the rule is not the agent colour: {:?}", rows[at - 1]);
+    for height in [7, 14, 30] {
+        let frame = a.frame(60, height);
+        assert!(!strip(&frame).contains('─'), "a rule is drawn at {height} rows: {frame:?}");
+        let rows: Vec<&str> = frame.split("\r\n").collect();
+        let at = rows.iter().position(|r| strip(r).starts_with("build> hello")).expect("no input row");
+        assert!(rows[at].contains(&a.palette.paint_slot(Slot::Tool, "build> ")), "the agent name is not in its colour: {:?}", rows[at]);
+        // The transcript takes every row above the input: the input is the second-last row.
+        assert_eq!(at, height - 2, "the input row moved at {height} rows: {rows:?}");
+    }
 }
 
 #[test]
@@ -9512,7 +9517,7 @@ fn a_running_command_shows_a_row_above_the_composer_only_while_it_runs() {
     let frame = strip(&a.frame(60, 14));
     let rows: Vec<&str> = frame.split("\r\n").collect();
     let at = rows.iter().position(|r| r.trim() == "1 command").expect("no running row");
-    assert!(rows[at + 1].starts_with('─'), "the row is not above the prompt's rule: {rows:?}");
+    assert!(rows[at + 1].starts_with("default> "), "the row is not directly above the prompt: {rows:?}");
     a.status.jobs = 2;
     assert!(strip(&a.frame(60, 14)).contains("2 commands"));
     // The worker's count reaches the row through its event.
@@ -9658,8 +9663,8 @@ fn the_command_menu_sits_above_the_composer_with_an_accent_highlight() {
     // first edge row, and the menu's last row is the last drawn target.
     let screen = frame.split("\x1b[?7l").nth(1).unwrap_or("");
     let screen_rows: Vec<String> = strip(screen).split("\r\n").map(str::to_string).collect();
-    // The box's top row is the top edge, or the divider while the menu is open.
-    let block_top = screen_rows.iter().position(|r| r.starts_with(['▄', '─'])).expect("no composer block") + 1;
+    // The composer's first row is the prompt row: there is no rule above it.
+    let block_top = screen_rows.iter().position(|r| r.starts_with("default> ")).expect("no composer block") + 1;
     let (out, _, _, targets) = a.overlay(80, 20).expect("command menu");
     let menu_last = targets.iter().map(|t| t.0).max().expect("menu rows");
     assert_eq!(menu_last + 1, block_top, "a blank row sits between the menu and the composer block");

@@ -9065,7 +9065,7 @@ impl App {
             let hint = fit(s, cols.saturating_sub(self.prompt_width() + 1));
             let label = self.palette.paint_slot(self.accent_slot(), &self.prompt_label());
             let row = format!("{label}\x1b[7m \x1b[0m{}", self.palette.paint(Role::Thinking, &hint));
-            return self.prompt_box(vec![row], cols);
+            return vec![row];
         }
         if let Some(rows) = self.labelled_command(cols, space) {
             return rows;
@@ -9137,16 +9137,8 @@ impl App {
         }
         let end = (start + budget).min(plain.len());
         let input: Vec<String> = plain[start..end].iter().map(|row| self.paint_composer_row(row)).collect();
-        self.prompt_box(input, cols)
-    }
-
-    /// The prompt: a full-width rule in the agent's colour, then the input rows. The rule is the agent's colour
-    /// (red in yolo, green for a shell draft). There is no panel fill and no edge.
-    fn prompt_box(&self, input: Vec<String>, cols: usize) -> Vec<String> {
-        let mut rows = Vec::with_capacity(input.len() + 1);
-        rows.push(self.palette.paint_slot(self.accent_slot(), &"─".repeat(cols)));
-        rows.extend(input);
-        rows
+        // No rule, panel fill or edge: the agent name in the first row carries the accent colour.
+        input
     }
 
     /// The slot of the agent name in the footer. Yolo is the error slot and a shell
