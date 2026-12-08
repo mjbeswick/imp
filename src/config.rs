@@ -204,6 +204,8 @@ pub struct Config {
     pub pairs: Vec<(String, String)>,
     /// Keys the file set that imp does not know; ignored, but named.
     pub unknown: Vec<String>,
+    /// The status row's fields, in order; empty hides the row.
+    pub status: Vec<&'static str>,
     pub prune_at: u32,
     pub compact_at: u32,
     pub max_tokens: u32,
@@ -400,6 +402,7 @@ impl Default for Config {
             disabled_skills: Vec::new(),
             editor: None,
             visual: None,
+            status: STATUS_FIELDS.to_vec(),
             disabled_providers: Vec::new(),
             enabled_providers: Vec::new(),
             bindings: Vec::new(),
@@ -506,6 +509,19 @@ impl Config {
                 })?
             }
             "auto_next" => self.auto_next = parse_bool(value)?,
+            "status" => {
+                self.status.clear();
+                if value.trim() != "off" {
+                    for name in value.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+                        match STATUS_FIELDS.iter().find(|f| **f == name) {
+                            Some(field) if !self.status.contains(field) => self.status.push(field),
+                            Some(_) => {}
+                            // Named like an unknown key, so the user sees why it did nothing.
+                            None => self.unknown.push(format!("status.{name}")),
+                        }
+                    }
+                }
+            }
             "skills_dir" => self.skills_dir = Some(PathBuf::from(value)),
             "editor" => self.editor = Some(value.trim().to_string()).filter(|v| !v.is_empty()),
             "visual" => self.visual = Some(value.trim().to_string()).filter(|v| !v.is_empty()),
@@ -1152,6 +1168,9 @@ pub fn resolve_root(raw: Option<&str>, base: &Path) -> Result<PathBuf, String> {
     Ok(resolved)
 }
 
+/// The status row's fields, in their default order.
+pub const STATUS_FIELDS: [&str; 7] = ["dir", "state", "context", "model", "mode", "effort", "cost"];
+
 fn parse_bool(s: &str) -> Result<bool, String> {
     match s.trim().to_ascii_lowercase().as_str() {
         "1" | "true" | "yes" | "on" => Ok(true),
@@ -1629,6 +1648,19 @@ mod tests {
         std::fs::write(&file, "x").unwrap();
         assert!(resolve_root(Some(file.to_str().unwrap()), &base).is_err());
         let _ = std::fs::remove_file(file);
+    }
+
+    #[test]
+    fn status_lists_its_fields_in_order_and_off_hides_the_row() {
+        assert_eq!(Config::from_str("").unwrap().status, STATUS_FIELDS.to_vec(), "the default is every field");
+        for field in STATUS_FIELDS {
+            assert_eq!(Config::from_str(&format!("status = {field}\n")).unwrap().status, vec![field]);
+        }
+        assert_eq!(Config::from_str("status = cost, model\n").unwrap().status, vec!["cost", "model"]);
+        assert!(Config::from_str("status = off\n").unwrap().status.is_empty(), "off keeps a field");
+        let cfg = Config::from_str("status = model, colour\n").unwrap();
+        assert_eq!(cfg.status, vec!["model"]);
+        assert_eq!(unknown_note(&cfg.unknown).as_deref(), Some("config: unknown key status.colour ignored"));
     }
 
     #[test]
