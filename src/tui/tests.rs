@@ -3956,13 +3956,16 @@ fn bind_refuses_a_reserved_key_and_saves_nothing() {
 }
 
 #[test]
-fn unbind_removes_the_chord() {
+fn bind_off_removes_the_chord() {
     let (mut a, config) = bind_app("bind-unbind");
     let (tx, _rx) = channel();
     a.run_command("bind ctrl+x n /model", &tx);
-    a.run_command("unbind ctrl+x n", &tx);
+    a.run_command("bind ctrl+x n off", &tx);
     assert!(a.cfg.bindings.is_empty());
     assert!(!std::fs::read_to_string(&config).unwrap().contains("bind."), "the bind line stayed");
+    assert_eq!(a.entries.last().unwrap().text, "unbound ctrl-x-n");
+    a.run_command("unbind ctrl+x n", &tx);
+    assert!(a.entries.last().unwrap().text.starts_with("unknown command /unbind"), "/unbind still runs");
 }
 
 #[test]

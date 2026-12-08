@@ -6814,9 +6814,6 @@ impl App {
             other if other == "bind" || other.starts_with("bind ") => {
                 self.bind_command(other["bind".len()..].trim());
             }
-            other if other == "unbind" || other.starts_with("unbind ") => {
-                self.unbind_command(other["unbind".len()..].trim());
-            }
             "settings" => self.open_settings(),
             other if other == "skill" || other.starts_with("skill ") => {
                 let name = other.strip_prefix("skill").unwrap_or("").trim();
@@ -8262,8 +8259,11 @@ impl App {
             self.toast("press the keys, Enter to bind, Esc to cancel");
             return;
         };
+        if *command == "off" && !chord_words.is_empty() {
+            return self.unbind(&chord_words.join("-"));
+        }
         if chord_words.is_empty() || !command.starts_with('/') {
-            self.push(Role::Info, "usage: /bind <chord> <command>, such as /bind ctrl+x n /model");
+            self.push(Role::Info, "usage: /bind <chord> <command>, such as /bind ctrl+x n /model; off or reset to remove");
             return;
         }
         match self.save_binding(&chord_words.join("-"), command) {
@@ -8285,13 +8285,9 @@ impl App {
         Ok(chord)
     }
 
-    /// `/unbind <chord>`: remove one binding from the config and the session.
-    fn unbind_command(&mut self, chord_text: &str) {
-        let chord = normalize_chord(&chord_text.split_whitespace().collect::<Vec<_>>().join("-"));
-        if chord.is_empty() {
-            self.push(Role::Info, "usage: /unbind <chord>, such as /unbind ctrl+x n");
-            return;
-        }
+    /// `/bind <chord> off`: remove one binding from the config and the session.
+    fn unbind(&mut self, chord_text: &str) {
+        let chord = normalize_chord(chord_text);
         match crate::config::remove_setting(&self.config_path, &format!("bind.{chord}")) {
             Ok(()) => {
                 self.cfg.bindings.retain(|(c, _)| *c != chord);

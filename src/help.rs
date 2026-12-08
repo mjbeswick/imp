@@ -44,7 +44,7 @@ const GROUPS: &[(&str, &[&str])] = &[
     ("Model and agent", &["/model", "/provider", "/agent", "/mode", "/effort", "/reload"]),
     ("Workspace", &["/cd", "/image", "/shell", "/edit", "/skill", "/diff"]),
     ("Session", &["/sessions", "/change", "/fork", "/rename", "/background", "/quit"]),
-    ("Interface", &["/help", "/bind", "/unbind", "/theme", "/verbosity", "/settings"]),
+    ("Interface", &["/help", "/bind", "/theme", "/verbosity", "/settings"]),
 ];
 
 /// Where a command works. Line mode runs no command the chat lacks, so a
@@ -58,8 +58,7 @@ pub enum Surface {
 /// Every slash command: name, description, and the surface it works on.
 pub const COMMANDS: &[(&str, &str, Surface)] = &[
     ("/help", "show the commands", Surface::Both),
-    ("/bind", "bind a key or two-key chord to a slash command", Surface::Chat),
-    ("/unbind", "remove a key binding", Surface::Chat),
+    ("/bind", "bind a key or two-key chord to a slash command; off removes it, reset removes all", Surface::Chat),
     ("/new", "start another live session; /new <prompt> sends the prompt first", Surface::Both),
     ("/btw", "ask a side question; the answer shows in a modal and is not kept in the conversation", Surface::Chat),
     ("/background", "running agents and jobs; Enter opens one", Surface::Chat),
@@ -536,7 +535,7 @@ mod tests {
 
     #[test]
     fn every_command_sits_in_one_group() {
-        assert_eq!(COMMANDS.len(), 33);
+        assert_eq!(COMMANDS.len(), 32);
         for (name, _, _) in COMMANDS {
             let n = GROUPS.iter().filter(|(_, g)| g.contains(name)).count();
             assert_eq!(n, 1, "{name} is in {n} groups");
