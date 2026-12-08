@@ -2684,7 +2684,7 @@ fn picker_row(picker: &Picker, at: usize, index: usize, inner: usize) -> Vec<Str
     };
     let tag_w = tag.chars().count();
     // The name is dropped first: a row keeps its whole label or loses the name.
-    let label_w = 3 + shown_label(picker, item).chars().count() + 2;
+    let label_w = GUTTER + shown_label(picker, item).chars().count() + 2;
     if label_w + tag_w + 2 > inner {
         return picker_row_text(picker, at, index, inner);
     }
@@ -2729,38 +2729,31 @@ fn change_tags(metas: &[crate::store::Meta]) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The text of one picker row, without any change name at its right edge.
+/// The columns before a row's label: `>` and a space on the highlighted row, two spaces elsewhere.
+const GUTTER: usize = 2;
+
+/// The text of one picker row, without any change name at its right edge. Every picker draws its rows
+/// this one way: the gutter, the label, then the description in one aligned column.
 fn picker_row_text(picker: &Picker, at: usize, index: usize, inner: usize) -> Vec<String> {
     let item = &picker.items[index];
     if is_heading(item) {
         // A day heading is one plain row; the highlight never reaches it.
         return vec![fit(&format!(" {}", item.label), inner)];
     }
-    // The command and `@` menus start each name one column in, with no gutter.
-    // They have no side line or bar, so the text keeps a blank in that column. Other pickers keep a three-column
-    // gutter: a blank where a marker would be, then the `■` on the current
-    // entry, then a space. The highlighted row is marked by its select
-    // background alone, in every picker.
-    let bare = matches!(picker.kind, PickKind::Command | PickKind::Mention | PickKind::Editor);
-    let accent = if at == picker.index && bare { ">" } else { " " };
-    // The provider picker has no current entry, so its rows never get the `■`.
-    let square = if picker.kind != PickKind::Provider && item.desc.starts_with("current") { "■" } else { " " };
-    let marker = if bare { accent.to_string() } else { format!("{accent}{square} ") };
-    let Some(start) = desc_column(picker, inner) else {
-        return vec![format!("{marker}{}", shown_label(picker, item))];
-    };
-    // A bare row gives the two columns it saved to its name, so the description
-    // column stays where it was.
-    let left = if bare { start - 3 } else { start - 5 };
-    let whole = is_mention_skill(picker, item);
+    // The highlighted row is told apart by `>` as well as its background, so it shows without colour.
+    let marker = if at == picker.index { "> " } else { "  " };
     let mut label = shown_label(picker, item);
+    let Some(start) = desc_column(picker, inner) else {
+        return vec![fit(&format!("{marker}{label}"), inner)];
+    };
+    let left = start - GUTTER - 2;
     let mut desc = item.desc.clone();
     if picker.kind == PickKind::Session {
         // Only the highlighted session shows its directory, cut from the left.
         desc = if at == picker.index { tail(&desc, inner.saturating_sub(start)) } else { String::new() };
     }
-    // A skill's name is never cut: its column always fits it (see `desc_column`).
-    if picker.kind != PickKind::Command && !whole {
+    // A name is never cut: its column fits the longest one (see `desc_column`).
+    if label.chars().count() > left {
         label = fit(&label, left);
     }
     // No row wraps: a description that does not fit is cut with `…`.
@@ -2781,38 +2774,31 @@ fn styled_state(desc: &str, row: String) -> String {
     format!("\x1b[{code}m{}\x1b[0m", row.replace("\x1b[0m", &format!("\x1b[0m\x1b[{code}m")))
 }
 
-/// The column a picker's descriptions start at, or `None` when it has none.
+/// The column a picker's descriptions start at, or `None` when it has none. The label column fits the
+/// longest label of the rows that are not headings, at most two fifths of the width; command names are whole.
 fn desc_column(picker: &Picker, inner: usize) -> Option<usize> {
     if !picker.items.iter().any(|item| !item.desc.is_empty()) {
         return None;
     }
-    let longest = picker.items.iter().map(|item| item.label.chars().count()).max().unwrap_or(0);
-    // Names are identifiers: the label column fits the longest one, and the
-    // description gives way instead.
-    let names = matches!(picker.kind, PickKind::Provider | PickKind::Model | PickKind::Agent | PickKind::Theme | PickKind::Mode);
-    let mut left = if names { longest + 2 } else { longest.max(10) + 2 };
-    if !names && !matches!(picker.kind, PickKind::Command | PickKind::Keys) {
-        // The right column stays whole, one space off the wall; the
-        // label gives way.
-        let mut wide = picker.items.iter().map(|i| i.desc.chars().count()).max().unwrap_or(0);
-        if picker.kind == PickKind::Session {
-            // A session's directory is cut from the left past half the box.
-            wide = wide.min(inner / 2);
-        }
-        left = left.min(inner.saturating_sub(3 + 2 + wide + 1)).max(4);
-    }
-    if picker.kind == PickKind::Keys {
-        // The keys are cut before their meaning: the key column takes at most
-        // two fifths of the box, so the description keeps its room when narrow.
-        left = left.min((inner * 2 / 5).max(8));
-    }
+    let longest = picker
+        .items
+        .iter()
+        .filter(|item| !is_heading(item))
+        .map(|item| shown_label(picker, item).chars().count())
+        .max()
+        .unwrap_or(0);
+    // Names are identifiers and stay whole: the description gives way instead.
+    let names = matches!(
+        picker.kind,
+        PickKind::Command | PickKind::Provider | PickKind::Model | PickKind::Agent | PickKind::Theme | PickKind::Mode
+    );
+    let mut left = if names { longest } else { longest.min((inner * 2 / 5).max(12)) };
     if picker.kind == PickKind::Mention {
-        // Skill names are whole: the label column fits the longest `@name`,
-        // and the description gives way instead.
-        let longest_skill = picker.items.iter().filter(|i| is_mention_skill(picker, i)).map(|i| shown_label(picker, i).chars().count()).max().unwrap_or(0);
-        left = left.max(longest_skill + 2);
+        // An `@` skill name is whole too; a file path may be cut.
+        let skill = picker.items.iter().filter(|i| is_mention_skill(picker, i)).map(|i| shown_label(picker, i).chars().count()).max().unwrap_or(0);
+        left = left.max(skill);
     }
-    Some(3 + left + 2)
+    Some(GUTTER + left + 2)
 }
 
 /// Whether a row is a skill in the `@` menu.

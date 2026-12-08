@@ -2678,7 +2678,7 @@ fn the_picker_highlight_has_a_background() {
     let bg = format!("\x1b[48;2;{r};{g};{b}m");
     let at = out.find(&bg).expect("no select background");
     // The bar and the label are painted in their own roles, so the check reads the text without styling.
-    assert!(unpaint(&out[at..]).contains("   profile 0"), "{out:?}");
+    assert!(unpaint(&out[at..]).contains("> profile 0"), "{out:?}");
 }
 
 /// An app with one model picker over `rows` (label, description), in colour.
@@ -2709,8 +2709,8 @@ fn the_model_picker_selected_row_has_no_accent_bar() {
     let bg = format!("\x1b[48;2;{r};{g};{b}m");
     let at = out.find(&bg).expect("no select background");
     assert!(!out.contains('▎'), "the model picker still draws an accent bar: {out:?}");
-    // The selected row starts with its gutter's blank column, then the label.
-    assert!(unpaint(&out[at..]).starts_with("   second"), "{:?}", unpaint(&out[at..]));
+    // The selected row starts with its gutter's `>` and a space, then the label.
+    assert!(unpaint(&out[at..]).starts_with("> second"), "{:?}", unpaint(&out[at..]));
     // The highlight covers the whole row, as wide as the unhighlighted row beside it.
     let rows = overlay_rows(&out);
     let selected = rows.iter().find(|r| r.contains("second")).expect("no selected row");
@@ -2730,7 +2730,7 @@ fn the_selected_picker_row_has_no_triangle_and_the_select_background_across_its_
     let bg = format!("\x1b[48;2;{r};{g};{b}m");
     let at = out.find(&bg).expect("no select background");
     assert!(!out.contains('▶'), "the selected picker row still draws a ▶: {out:?}");
-    assert!(unpaint(&out[at..]).starts_with("   second"), "{:?}", unpaint(&out[at..]));
+    assert!(unpaint(&out[at..]).starts_with("> second"), "{:?}", unpaint(&out[at..]));
     let rows = overlay_rows(&out);
     let selected = rows.iter().find(|r| r.contains("second")).expect("no selected row");
     let plain = rows.iter().find(|r| r.contains("first")).expect("no plain row");
@@ -2748,7 +2748,7 @@ fn other_pickers_mark_the_selected_row_with_the_background_only() {
     let [r, g, b] = a.palette.theme.rgb(crate::theme::Slot::Select);
     let bg = format!("\x1b[48;2;{r};{g};{b}m");
     let at = out.find(&bg).expect("no select background");
-    assert!(unpaint(&out[at..]).starts_with("   second"), "{:?}", unpaint(&out[at..]));
+    assert!(unpaint(&out[at..]).starts_with("> second"), "{:?}", unpaint(&out[at..]));
     assert!(!out.contains('▶'), "a picker row still draws a ▶: {out:?}");
 }
 
@@ -4491,10 +4491,9 @@ fn command_rows_show_aligned_descriptions() {
         desc_col(&help, "show the commands"),
         "descriptions are not aligned:\n{compact}\n{help}"
     );
-    // The bar is drawn on the rail by `command_menu`; the text keeps one blank
-    // column before the name, the same as on the other rows.
-    assert!(help.starts_with(">/help"), "a gutter or a bar in the text before the name: {help}");
-    assert!(compact.starts_with(" /compact"), "{compact}");
+    // Every picker's gutter: `>` and a space on the highlighted row, two spaces on the others.
+    assert!(help.starts_with("> /help"), "{help}");
+    assert!(compact.starts_with("  /compact"), "{compact}");
 }
 
 #[test]
@@ -4548,7 +4547,7 @@ fn the_command_picker_cuts_the_description_on_one_line() {
     for c in "/goal".chars() {
         a.handle_key(Key::Char(c), &tx);
     }
-    let frame = strip(&a.frame(60, 20));
+    let frame = strip(&a.frame(50, 20));
     assert!(frame.contains("/goal"), "no command row: {frame:?}");
     // The highlighted row cuts its description with … and never wraps it.
     assert!(frame.contains("keep working") && frame.contains('…'), "no cut description: {frame:?}");
@@ -4569,7 +4568,7 @@ fn a_short_screen_cuts_the_description_on_one_line() {
     picker.offset = at;
     a.pending = Some(Pending::Pick(picker));
     // Five rows leave one item row: no spare row for the second line, so the cut applies.
-    let frame = strip(&a.frame(60, 5));
+    let frame = strip(&a.frame(50, 5));
     assert!(frame.contains("/goal"), "no command row: {frame:?}");
     assert!(!frame.contains("off to stop"), "the box grew: {frame:?}");
 }
@@ -6149,14 +6148,18 @@ fn the_window_follows_the_terminal_rows() {
 }
 
 #[test]
-fn the_current_entry_has_a_square_marker() {
+fn the_current_entry_is_marked_by_its_description_only() {
     let mut a = app();
     open_many(&mut a, 3);
     if let Some(Pending::Pick(p)) = a.pending.as_mut() {
         p.items[1].desc = "current".into();
     }
-    let frame = strip(&a.frame(200, 30));
-    assert!(frame.contains("■"), "no current marker: {frame:?}");
+    a.frame(200, 30);
+    let (out, _, _, _) = a.overlay(200, 30).expect("picker overlay");
+    let rows = overlay_rows(&out);
+    let row = rows.iter().find(|r| r.contains("current")).expect("no current row");
+    assert!(row.starts_with("  profile 1"), "the current row has a gutter mark: {row:?}");
+    assert!(!out.contains('■'), "a ■ is still drawn: {out:?}");
 }
 
 #[test]
@@ -7560,7 +7563,7 @@ fn provider_names_stay_whole_and_the_url_is_what_gets_cut() {
     let at = picker.items.iter().position(|i| i.label == "anthropic").unwrap();
     let row = picker_row(&picker, at, at, 68).remove(0);
     // Check the label column itself: the URL also contains "anthropic".
-    assert!(row.starts_with("   anthropic "), "the provider name was clipped: {row:?}");
+    assert!(row.starts_with("  anthropic "), "the provider name was clipped: {row:?}");
     assert!(row.chars().count() <= 68, "{row:?}");
 }
 
@@ -8566,7 +8569,7 @@ fn other_pickers_still_mark_their_current_entry() {
     assert!(picker.items[2].desc.starts_with("current"), "{:?}", picker.items[2].desc);
     let shown = strip(&a.frame(100, 30));
     let row = shown.split(['│', '\n']).find(|l| l.contains("current")).unwrap_or_default().to_string();
-    assert!(row.contains('■'), "the current mode has no ■ mark: {row:?}");
+    assert!(!row.contains('■'), "the current mode still has a ■ mark: {row:?}");
     assert!(row.contains("strict"), "the marked row is not the current mode: {row:?}");
 }
 
@@ -9427,7 +9430,7 @@ fn the_agent_picker_names_each_agent_in_its_colour() {
     // The label's colour escape, then the gutter and the name: unhighlighted rows only.
     let tool = a.palette.paint_slot(Slot::Tool, "").replace("\x1b[0m", "");
     assert!(!tool.is_empty(), "colour is off in this test");
-    assert!(row.contains(&format!("{tool}   reviewer")), "reviewer is not in the tool colour: {row:?}");
+    assert!(row.contains(&format!("{tool}  reviewer")), "reviewer is not in the tool colour: {row:?}");
 }
 
 /// A composer with `build` in the tool colour, so the agent colour differs from every fixed one.
@@ -9710,16 +9713,16 @@ fn the_command_menu_sits_above_the_composer_with_an_accent_highlight() {
     // The highlighted row's name is in the text colour on the highlight.
     let bg = menu_highlight(&a);
     let (lit, _) = menu_rows(&out, &bg).into_iter().find(|(_, acc)| *acc).expect("no highlighted row");
-    let name: String = lit.chars().skip(1).take_while(|c| !c.is_whitespace()).collect();
+    let name: String = lit.chars().skip(2).take_while(|c| !c.is_whitespace()).collect();
     assert!(name.starts_with('/'), "{lit:?}");
     let (user, info) = (open_sgr(&a.palette, Role::User), open_sgr(&a.palette, Role::Info));
     assert!(!user.is_empty() && user != info, "the text and accent colours must differ: {user:?} {info:?}");
-    assert!(out.contains(&format!("{user}>{name}")), "the highlighted name is not in the text colour: {name:?}");
+    assert!(out.contains(&format!("{user}> {name}")), "the highlighted name is not in the text colour: {name:?}");
     assert!(!out.contains(&a.palette.paint(Role::Info, &name)), "the highlighted name is still in the accent colour: {name:?}");
 }
 
 #[test]
-fn the_menu_items_start_at_column_one_after_one_blank_column() {
+fn the_menu_items_start_after_the_two_column_gutter() {
     let (tx, _rx) = channel();
     let mut a = colour_app();
     a.handle_key(Key::Char('/'), &tx);
@@ -9728,12 +9731,10 @@ fn the_menu_items_start_at_column_one_after_one_blank_column() {
     // The shared top edge is the first overlay row; the gutter is for the item rows.
     let rows: Vec<String> = overlay_rows(&out).into_iter().filter(|r| !r.starts_with('▄')).collect();
     assert!(rows.len() >= 2, "{rows:?}");
-    // Column 0 is the gutter, blank or the selected row's `>`, and the name starts at column 1. The query
-    // line is not an item row.
-    let rows: Vec<String> = rows.into_iter().filter(|r| !r.starts_with("> ")).collect();
+    // Columns 0 and 1 are the gutter, blank or the selected row's `> `, and the name starts at column 2.
     for row in &rows {
-        assert!(matches!(row.chars().nth(0), Some(' ' | '>')), "the gutter is not blank or >: {row:?}");
-        assert_eq!(row.chars().nth(1), Some('/'), "the name does not start at column 1: {row:?}");
+        assert!(row.starts_with("  ") || row.starts_with("> "), "the gutter is not blank or >: {row:?}");
+        assert_eq!(row.chars().nth(2), Some('/'), "the name does not start at column 2: {row:?}");
     }
 
     // The `@` menu: a file row starts the same way.
@@ -9744,25 +9745,25 @@ fn the_menu_items_start_at_column_one_after_one_blank_column() {
     let (out, _, _, _) = b.overlay(100, 30).expect("the @ menu draws nothing");
     let at_rows = overlay_rows(&out);
     let src = at_rows.iter().find(|r| r.contains("src/")).expect("no src/ row");
-    assert_eq!(src.chars().nth(1), Some('s'), "the @ name does not start at column 1: {src:?}");
+    assert_eq!(src.chars().nth(2), Some('s'), "the @ name does not start at column 2: {src:?}");
 }
 
 #[test]
 fn a_menu_description_is_cut_on_one_line_and_never_wraps() {
     let (tx, _rx) = channel();
     let mut a = colour_app();
-    // Filter to /goal alone: its description is longer than the room at 60
+    // Filter to /goal alone: its description is longer than the room at 50
     // columns, and the list has spare rows, so a wrap would show.
     type_keys(&mut a, &tx, "/goal");
-    a.frame(60, 20);
-    let (out, _, _, _) = a.overlay(60, 20).expect("command menu");
-    let rows: Vec<String> = overlay_rows(&out).into_iter().filter(|r| !r.starts_with('▄') && !r.starts_with("> ")).collect();
+    a.frame(50, 20);
+    let (out, _, _, _) = a.overlay(50, 20).expect("command menu");
+    let rows: Vec<String> = overlay_rows(&out).into_iter().filter(|r| !r.starts_with('▄')).collect();
     assert_eq!(rows.len(), 1, "the description took a second row: {rows:?}");
     let bg = menu_highlight(&a);
     let (lit, _) = menu_rows(&out, &bg).into_iter().filter(|(t, _)| !t.starts_with('▄')).find(|(_, acc)| *acc).expect("no highlighted row");
     assert!(lit.contains("/goal"), "{lit:?}");
     assert!(lit.trim_end().ends_with('…'), "the highlighted description is not cut with …: {lit:?}");
-    assert!(lit.chars().count() <= 60, "{lit:?}");
+    assert!(lit.chars().count() <= 50, "{lit:?}");
 }
 
 /// The item rows the command menu drew, as the matches positions it lists in order.
@@ -9796,7 +9797,7 @@ fn the_command_menu_draws_the_twelfth_command_at_24_rows() {
     // The highlight sits on the twelfth command's row, drawn on the window's twelfth line.
     let accent = menu_highlight(&a);
     // The shared top edge is not an item row, so the item index skips it.
-    let items: Vec<(String, bool)> = menu_rows(&out, &accent).into_iter().filter(|(t, _)| !t.starts_with('▄') && !t.starts_with("> ")).collect();
+    let items: Vec<(String, bool)> = menu_rows(&out, &accent).into_iter().filter(|(t, _)| !t.starts_with('▄')).collect();
     let lit: Vec<usize> = items.iter().enumerate().filter(|(_, (_, acc))| *acc).map(|(i, _)| i).collect();
     assert!(lit.contains(&11), "the highlight is not on the twelfth row: {lit:?}");
 }
@@ -11072,7 +11073,8 @@ fn every_picker_draws_full_width_rows_above_the_prompt_with_no_frame() {
         for frame in ['╭', '╮', '╰', '╯', '│'] {
             assert!(!joined.contains(frame), "/{command} draws a frame: {rows:?}");
         }
-        assert!(!rows.iter().any(|r| r.trim_start().starts_with("> ")), "/{command} draws a filter row: {rows:?}");
+        // Only the highlighted row starts with `>`: there is no filter row.
+        assert!(rows.iter().filter(|r| r.starts_with("> ")).count() <= 1, "/{command} draws a filter row: {rows:?}");
         let first = targets.iter().map(|t| t.0).min().expect("rows");
         // The rows start at the left edge and reach the right edge.
         assert!(targets.iter().all(|t| t.1 == 0 && t.2 == 80), "/{command} rows are not full width: {targets:?}");
@@ -11151,4 +11153,64 @@ fn the_provider_form_draws_full_width_rows_above_the_prompt() {
     assert!(matches!(a.pending, Some(Pending::ProviderForm { at: 2, .. })), "↓ did not move to the next field");
     a.handle_key(Key::Esc, &tx);
     assert!(a.pending.is_none(), "Esc did not cancel");
+}
+
+// picker-style: one row layout for every picker.
+
+#[test]
+fn settings_values_sit_beside_their_labels_and_the_note_does_not_move_them() {
+    let (tx, _rx) = channel();
+    let mut a = app();
+    a.run_command("settings", &tx);
+    let (rows, _) = plain_overlay(&mut a, 100, 40);
+    let picker = open_picker(&a);
+    let longest = picker.items.iter().filter(|i| !is_heading(i)).map(|i| i.label.chars().count()).max().unwrap();
+    // Every value starts two columns after the longest setting label, behind the 2-column gutter.
+    let column = GUTTER + longest + 2;
+    let mut seen = 0;
+    for item in picker.items.iter().filter(|i| !is_heading(i)) {
+        // Only the rows in the window are drawn.
+        let Some(row) = rows.iter().find(|r| r.chars().skip(GUTTER).collect::<String>().starts_with(&format!("{} ", item.label))) else {
+            continue;
+        };
+        let text: String = row.chars().skip(column).collect();
+        assert!(text.starts_with(&item.desc), "{} value not at column {column}: {row:?}", item.label);
+        seen += 1;
+    }
+    assert!(seen > 5, "too few settings rows checked");
+    assert!(column < 40, "the value column is far from the labels: {column}");
+}
+
+#[test]
+fn the_slash_list_and_the_theme_picker_share_one_layout() {
+    let (tx, _rx) = channel();
+    let mut a = app();
+    a.handle_key(Key::Char('/'), &tx);
+    let (slash, _) = plain_overlay(&mut a, 100, 30);
+    a.handle_key(Key::Esc, &tx);
+    a.input.clear();
+    a.cursor = 0;
+    a.run_command("theme", &tx);
+    let (theme, _) = plain_overlay(&mut a, 100, 30);
+    for rows in [&slash, &theme] {
+        let items: Vec<&String> = rows.iter().filter(|r| !r.starts_with('▄')).collect();
+        assert!(items.iter().all(|r| r.starts_with("  ") || r.starts_with("> ")), "{rows:?}");
+        assert!(items.iter().all(|r| r.chars().nth(2).is_some_and(|c| !c.is_whitespace())), "a label is not at column 2: {rows:?}");
+    }
+}
+
+#[test]
+fn a_long_label_is_cut_and_a_command_name_stays_whole() {
+    let items: Vec<PickItem> = [("short", "a"), ("a label much longer than two fifths of the width allows", "b")]
+        .iter()
+        .map(|(l, d)| PickItem { label: l.to_string(), value: l.to_string(), desc: d.to_string(), actions: Vec::new() })
+        .collect();
+    let picker = Picker::new("todo", items, PickKind::Help);
+    // Position 1 is not the highlight (index 0), so the gutter is blank.
+    let row = picker_row(&picker, 1, 1, 60).remove(0);
+    // Two fifths of 60 is 24: the label is cut with `…` there, and the description follows.
+    assert_eq!(row, format!("  {}  b", fit("a label much longer than two fifths of the width allows", 24)));
+    let commands = Picker::new("commands", command_items(&[]), PickKind::Command);
+    let longest = commands.items.iter().map(|i| i.label.chars().count()).max().unwrap();
+    assert_eq!(desc_column(&commands, 30), Some(GUTTER + longest + 2), "a command name would be cut");
 }

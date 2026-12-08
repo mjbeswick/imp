@@ -36,7 +36,7 @@ The system SHALL draw every picker, list and form as full-width rows directly ab
 
 ### Requirement: Picker columns stay aligned
 
-The system SHALL draw every picker row as a 2-column gutter, the label, and the value in one aligned column, SHALL fit the label column to the longest non-heading label, at most two fifths of the width, SHALL cut what does not fit with `…`, except a command name, and SHALL list sessions with their state mark and title on the left and the highlighted session's directory on the right.
+The system SHALL draw every picker row as a 2-column gutter, the label, and the value in one aligned column, SHALL fit the label column to the longest non-heading label, at most two fifths of the width, SHALL cut what does not fit with `…`, except a name of a command, model, provider, agent, theme, mode or `@` skill, and SHALL list sessions with their state mark and title on the left and the highlighted session's directory on the right.
 
 #### Scenario: Long session title
 - **WHEN** a session title is wider than the picker allows

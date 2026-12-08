@@ -12,7 +12,8 @@ One function draws every list row:
 - Gutter: 2 columns. `>` and a space on the highlighted row, two spaces on the others. The highlighted row also
   takes the select background, so it is visible with and without colour.
 - Label column `L`: the longest label among the rows that are not headings, at most `max(12, inner * 2 / 5)`. A
-  longer label is cut with `…`. Command labels are never cut, so `L` is their longest label.
+  longer label is cut with `…`. Names are never cut: for commands, models, providers, agents, themes and modes,
+  `L` is the longest label, and in the `@` menu it is at least the longest skill name.
 - Description: starts at column `2 + L + 2` and is cut with `…`. A picker with no descriptions draws labels only.
 - Headings: one plain row, indented one column, as now.
 - Kept as they are: the session picker's directory on the highlighted row only, its change tags, the provider
