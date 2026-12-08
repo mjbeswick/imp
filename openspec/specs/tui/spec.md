@@ -2840,3 +2840,55 @@ The system SHALL provide `/export [path]` in both front-ends, SHALL write the co
 #### Scenario: Existing file
 - **WHEN** the user runs `/export notes.md` and `notes.md` exists
 - **THEN** nothing is written and an error line says the file exists
+
+### Requirement: The autocomplete has a half-cell top edge
+
+The system SHALL draw a half-cell top edge above the autocomplete, using the same top edge as the prompt box: a full-width row of `▄` in the colour of the row beneath it on the terminal's own background, so the autocomplete reads as a box. The edge is not a vertical line, so the autocomplete still has no left or right line.
+
+#### Scenario: Top edge
+
+- **WHEN** the autocomplete is open
+- **THEN** a half-cell top edge is drawn above its first row, using the same half-block glyph as the prompt box's top edge
+
+#### Scenario: No side lines
+
+- **WHEN** the autocomplete is open
+- **THEN** no vertical line is drawn at its left or right edge
+
+#### Scenario: Border meets the menu surface
+
+- **WHEN** the half-cell edge is visible with colour enabled
+- **THEN** its lower half matches the background of the row immediately below it, including a selected result when the query row is hidden
+
+#### Scenario: Border with colour disabled
+
+- **WHEN** the half-cell edge is visible with colour disabled
+- **THEN** it uses plain half-block glyphs
+
+### Requirement: The autocomplete is laid out like fzf
+
+The system SHALL draw the slash command and `@` autocomplete as the matching rows alone, with no query line above them, since the composer already shows the typed text; each matching row shows a `>` marker when selected, with the selected row carrying the select background across its width; and the letters of each row that match the query SHALL be drawn in the accent colour.
+
+#### Scenario: No query line
+
+- **WHEN** the user types `/he`
+- **THEN** the row under the top edge is the first matching row, and no row reads `> he` or a match count
+
+#### Scenario: Matched letters
+
+- **WHEN** the query is `he` and a row is `/help`
+- **THEN** the `h` and `e` of the row are drawn in the accent colour
+
+#### Scenario: Selected row
+
+- **WHEN** a row is selected
+- **THEN** it shows `>` in its left column and carries the select background across its width
+
+### Requirement: The autocomplete has no side lines
+
+The system SHALL draw the autocomplete with no vertical line at its left or right edge, and SHALL keep its half-cell top edge only where the autocomplete change requires it.
+
+#### Scenario: No side lines
+
+- **WHEN** the autocomplete is open
+- **THEN** no vertical line is drawn at its left or right edge
