@@ -3691,26 +3691,15 @@ impl App {
     }
 
     /// `/new <prompt>`: a new live session, shown, that sends the prompt first.
-    fn new_session_with(&mut self, prompt: String, tx: &Sender<Cmd>) {
+    /// `/new <prompt>`: a live session that runs the prompt while the
+    /// user stays where they are. Its pane reads as working until it replies.
+    fn spawn_session(&mut self, prompt: String, tx: &Sender<Cmd>) {
         let Some(mut session) = self.fresh_session() else {
             // Without a factory the session is this one, reset.
             let _ = tx.send(Cmd::Reset);
             self.clear_entries();
             self.push(Role::Info, "new conversation");
             return self.start_turn(prompt, tx);
-        };
-        session.attach_log(crate::store::Log::create(&self.sessions_dir, &self.root, &session.cfg.model));
-        let Some(own) = self.add_pane(session, true) else { return };
-        self.push(Role::Info, "new conversation");
-        self.start_turn(prompt, &own);
-    }
-
-    /// `/spawn <prompt>`: a live session that runs the prompt while the
-    /// user stays where they are. Its pane reads as working until it replies.
-    fn spawn_session(&mut self, prompt: String) {
-        let Some(mut session) = self.fresh_session() else {
-            self.push(Role::Error, "background sessions need a session factory");
-            return;
         };
         session.attach_log(crate::store::Log::create(&self.sessions_dir, &self.root, &session.cfg.model));
         let Some(tx) = self.add_pane(session, false) else { return };
@@ -6950,17 +6939,7 @@ impl App {
                 } else if prompt.starts_with('/') {
                     self.push(Role::Error, "a prompt cannot begin with /");
                 } else {
-                    self.new_session_with(prompt.to_string(), tx);
-                }
-            }
-            other if other == "spawn" || other.starts_with("spawn ") => {
-                let prompt = other["spawn".len()..].trim();
-                if prompt.is_empty() {
-                    self.push(Role::Error, "usage: /spawn <prompt>");
-                } else if prompt.starts_with('/') {
-                    self.push(Role::Error, "a prompt cannot begin with /");
-                } else {
-                    self.spawn_session(prompt.to_string());
+                    self.spawn_session(prompt.to_string(), tx);
                 }
             }
             "fork" => {

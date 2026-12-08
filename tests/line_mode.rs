@@ -79,10 +79,10 @@ fn new_with_a_prompt_starts_a_conversation_and_sends_it() {
 }
 
 #[test]
-fn new_refuses_a_command_as_its_prompt_and_background_says_it_is_chat_only() {
+fn new_refuses_a_command_as_its_prompt_and_spawn_is_unknown() {
     let (out, err) = run("/new /compact\n/spawn fix the parser\n/quit\n");
     assert!(out.contains("a prompt cannot begin with /"), "{out}");
-    assert!(out.contains("/spawn works in the chat"), "{out}");
+    assert!(out.contains("unknown command /spawn"), "{out}");
     assert!(!err.contains("127.0.0.1"), "a request was attempted: {err}");
 }
 
