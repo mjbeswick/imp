@@ -80,3 +80,21 @@ change picker, the unbind and next paths, and nine help rows. `/export` adds one
 - `openspec validate --all --strict`: 49 pass.
 - Size: 1122848 bytes, 32 bytes smaller than 1122880. The estimate was about 1 KB smaller. The removed arms
   were small, and `/export` with its error paths cost about as much as they saved.
+
+## Real-terminal check
+
+Run on 2026-12-08 in tmux at 100×30 with the installed release build, from a scratch folder.
+
+- `/effort off`: the status line reads `normal · off`. `/effort low` turns thinking on: `think` shows at the left
+  and the figure reads `low`. The first run showed `default` after `/effort off`, which task 1.12 fixed.
+- `/effort `: the list is `off`, `default`, `low`, `medium`, `high`, with `off` marked current.
+- `/edit op`: the path list offers `openspec/`, and the prompt row keeps `/edit op`.
+- `/skill rg`, then Ctrl+T: the row reads `off · switched off` and the list stays open. The status line shows
+  `on/off ctrl+t`. Ctrl+T again turns it back on.
+- `/new say hi`: the view stays; the transcript reads `running in the background; ctrl+O reaches it when it needs
+  you`, and the status line shows `1/2`.
+- `/export`: `exported to …/imp-513b0705c.md`; the file starts with `# imp session`.
+- `?` on an empty draft: the keys card opens.
+
+Noted for `picker-style`: the skill list cuts its labels to the shortest label's width (`mac…`), and a switched-off
+skill shows `off · switched off` because its description is not loaded.

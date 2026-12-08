@@ -19,4 +19,4 @@
 
 - [x] 2.1 Run `cargo test`, `openspec validate --all --strict`, and `./scripts/size.sh`. Record the size in design.md.
 - [x] 2.2 Reinstall the release build.
-- [ ] 2.3 In a real terminal, check `/effort off`, `/edit `, the `/skill ` switch, `/new <prompt>`, `/export`, and `?`. Record the result in design.md.
+- [x] 2.3 In a real terminal, check `/effort off`, `/edit `, the `/skill ` switch, `/new <prompt>`, `/export`, and `?`. Record the result in design.md.
