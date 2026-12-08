@@ -43,6 +43,8 @@ Do not change source, config, or assets outside an OpenSpec change.
    commit message.
    Archive with `./scripts/archive.sh <change>`, not `openspec archive`: it
    refuses when a requirement the change modifies moved on since the proposal.
+   If it refuses, update each named MODIFIED block to the current spec, then
+   run it with `--base @-`.
 4. Commit after every ticked task, with `jj commit`. One task, one commit.
    Not at the end of a batch: batching is how the archive move in this repo was
    briefly left uncommitted, and a commit you have not made is not a checkpoint.
