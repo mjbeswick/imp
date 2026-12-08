@@ -18,15 +18,15 @@ The system SHALL mark the selected row of every picker and list with `>` in its 
 
 ### Requirement: The status row shows the configured fields
 
-The system SHALL draw the status row's fields in the order the `status` config key lists them, from `dir`, `state`, `context`, `model`, `mode`, `effort` and `cost`, SHALL default to all seven in that order, SHALL hide the row and give it to the transcript for `status = off`, and SHALL report an unknown field name like an unknown config key and ignore it.
+The system SHALL draw only the status row's fields that the `status` config key lists, from `dir`, `state`, `context`, `model`, `mode`, `effort` and `cost`, SHALL keep `dir` and `state` at the left and draw the others at the right in the order listed, SHALL default to all seven in that order, SHALL hide the row and give it to the transcript for `status = off`, and SHALL report an unknown field name like an unknown config key and ignore it.
 
 #### Scenario: Default
 - **WHEN** the config has no `status` key
 - **THEN** the status row is drawn as before, with the directory, the state, and the figures from the tokens to the cost
 
 #### Scenario: Chosen fields
-- **WHEN** the config has `status = model, cost`
-- **THEN** the status row shows only the model and the cost
+- **WHEN** the config has `status = cost, model`
+- **THEN** the status row shows only the cost and then the model
 
 #### Scenario: Hidden
 - **WHEN** the config has `status = off`

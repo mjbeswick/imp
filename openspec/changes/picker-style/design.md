@@ -45,7 +45,7 @@ The settings note is a heading, so it no longer widens the label column, and the
 | `effort` | the effort as bare `/effort` names it |
 | `cost` | the cost, where it is known |
 
-The default is every field, in this order, which draws the row as it is now. `status = off` hides the row, and the
+`dir` and `state` stay at the left; the figures sit at the right in the order listed. The default is every field, in this order, which draws the row as it is now. `status = off` hides the row, and the
 transcript takes its row. An unknown field name is reported like an unknown key and ignored. The notices (mouse
 released, retry, shell draft, queue navigation) are not fields: they take the status row when it is shown, as now,
 and move to the prompt row while it is hidden.

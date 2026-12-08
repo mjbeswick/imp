@@ -11234,3 +11234,34 @@ fn a_narrow_prompt_row_draws_no_keys_and_keeps_its_text_whole() {
     assert!(row.starts_with("default> sessions:"), "{row:?}");
     assert!(!row.contains("ctrl+"), "keys were drawn without room: {row:?}");
 }
+
+#[test]
+fn the_status_row_shows_only_the_configured_fields_in_their_order() {
+    let mut a = app();
+    let full = a.status_line(120);
+    assert!(full.contains("0 (0%) · deepseek-flash · normal · off · $0.00"), "the default lost a field: {full}");
+    a.cfg.status = vec!["cost", "model"];
+    let line = a.status_line(120);
+    assert_eq!(line.trim(), "$0.00 · deepseek-flash", "{line:?}");
+    a.cfg.thinking = true;
+    a.cfg.status = vec!["dir", "effort"];
+    let line = a.status_line(120);
+    assert!(!line.contains("think"), "the state is shown without `state`: {line:?}");
+    assert!(line.trim_end().ends_with("default") && line.starts_with(['/', '~', '…']), "{line:?}");
+}
+
+#[test]
+fn status_off_hides_the_row_and_gives_it_to_the_transcript() {
+    let mut a = app();
+    for i in 0..40 {
+        a.push(Role::Assistant, &format!("line {i}"));
+    }
+    let shown = strip(&a.frame(60, 14));
+    let body_shown = a.body_rows;
+    a.cfg.status = Vec::new();
+    let hidden = strip(&a.frame(60, 14));
+    assert_eq!(a.body_rows, body_shown + 1, "the transcript did not gain the row");
+    assert!(shown.contains("deepseek-flash") && !hidden.contains("deepseek-flash"), "{hidden:?}");
+    let rows: Vec<&str> = hidden.split("\r\n").collect();
+    assert!(rows.iter().position(|r| r.starts_with("default> ")) == Some(13), "the prompt is not the last row: {rows:?}");
+}

@@ -8372,8 +8372,8 @@ impl App {
         if let Some(row) = running {
             composer.insert(0, row);
         }
-        // The status bar is one row at every width.
-        let status_rows = 1;
+        // The status bar is one row at every width, and none for `status = off`.
+        let status_rows = usize::from(!self.cfg.status.is_empty());
         let body_rows = rows.saturating_sub(status_rows + composer.len()).max(1);
 
         let markdown = self.cfg.links.supported();
@@ -8534,7 +8534,9 @@ impl App {
                 self.targets.extend(chip_targets(first + i, &unpaint(row)));
             }
         }
-        screen.push(self.paint_status(cols));
+        if !self.cfg.status.is_empty() {
+            screen.push(self.paint_status(cols));
+        }
 
         let mut tail = String::new();
         self.fit_picker(cols, rows);
@@ -9448,19 +9450,31 @@ impl App {
         }
     }
 
-    fn status_line(&self, cols: usize) -> String {
+    /// What takes the status row in place of its fields: mouse released, prompt navigation, a retry, or a
+    /// shell draft. With a leading space, as the row draws it.
+    fn status_notice(&self) -> Option<String> {
         if self.released {
-            return fit(" mouse released · any key to take it back", cols);
+            return Some(" mouse released · any key to take it back".into());
         }
         if let Some(text) = self.prompt_nav_status() {
-            return fit(&text, cols);
+            return Some(text);
         }
         if let (Some((secs, attempt, of)), true) = (self.status.retry, self.status.streaming) {
-            return fit(&format!(" retrying in {secs}s · {attempt}/{of} · Esc stop"), cols);
+            return Some(format!(" retrying in {secs}s · {attempt}/{of} · Esc stop"));
         }
         if self.input.starts_with('!') && !self.status.streaming {
-            return fit(" shell · local · not sent to the model", cols);
+            return Some(" shell · local · not sent to the model".into());
         }
+        None
+    }
+
+    /// The status row: a notice, or the fields `status` lists. The directory and the state sit at the left;
+    /// the figures sit at the right in the order listed.
+    fn status_line(&self, cols: usize) -> String {
+        if let Some(text) = self.status_notice() {
+            return fit(&text, cols);
+        }
+        let shown = &self.cfg.status;
         // The goal follows the directory; the rest of the left part keeps its order.
         let mut left: Vec<String> = Vec::new();
         match &self.status.goal {
@@ -9495,6 +9509,9 @@ impl App {
         if self.waiting() > 0 {
             left.push(format!("{} waiting", self.waiting()));
         }
+        if !shown.contains(&"state") {
+            left.clear();
+        }
         // The tokens with their share of the window, shown only when the window is known.
         let window = crate::context::window(&self.cfg.model, self.cfg.context_window);
         let tokens = match crate::context::percent(self.status.tokens, window) {
@@ -9502,18 +9519,26 @@ impl App {
             None => compact_tokens(self.status.tokens),
         };
         // The model, the mode, and the effort follow the tokens: the footer's line moved here.
-        let effort = self.effort_now().to_string();
-        let mut right = vec![tokens, self.model_label(), self.cfg.live_permissions().as_str().to_string(), effort];
-        if self.cfg.provider == crate::providers::Provider::DeepSeek {
-            let cost = crate::pricing::cost(
-                &self.cfg.model,
-                crate::pricing::now(),
-                self.status.hit,
-                self.status.miss,
-                self.status.output,
-            );
-            if let Some(c) = cost {
-                right.push(if c > 0.0 && c < 0.1 { format!("${c:.3}") } else { format!("${c:.2}") });
+        let mut right = Vec::new();
+        for field in shown {
+            match *field {
+                "context" => right.push(tokens.clone()),
+                "model" => right.push(self.model_label()),
+                "mode" => right.push(self.cfg.live_permissions().as_str().to_string()),
+                "effort" => right.push(self.effort_now().to_string()),
+                "cost" if self.cfg.provider == crate::providers::Provider::DeepSeek => {
+                    let cost = crate::pricing::cost(
+                        &self.cfg.model,
+                        crate::pricing::now(),
+                        self.status.hit,
+                        self.status.miss,
+                        self.status.output,
+                    );
+                    if let Some(c) = cost {
+                        right.push(if c > 0.0 && c < 0.1 { format!("${c:.3}") } else { format!("${c:.2}") });
+                    }
+                }
+                _ => {}
             }
         }
         // The directory sits at the left with two spaces after it. It takes what
@@ -9524,7 +9549,7 @@ impl App {
         let figures_w = figures.chars().count();
         let head_w = head.chars().count();
         let room = if head.is_empty() { cols.saturating_sub(figures_w + 2) } else { cols.saturating_sub(head_w + figures_w + 6) };
-        let dir = fit_path(&tilde(&self.root), room).unwrap_or_default();
+        let dir = if shown.contains(&"dir") { fit_path(&tilde(&self.root), room).unwrap_or_default() } else { String::new() };
         let lead = match (dir.is_empty(), head.is_empty()) {
             (true, _) => head,
             (false, true) => dir,
