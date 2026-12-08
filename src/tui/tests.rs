@@ -3968,7 +3968,7 @@ fn keys_reset_removes_every_binding_and_keeps_other_settings() {
     let (mut a, config) = bind_app("bind-reset");
     let (tx, _rx) = channel();
     a.run_command("bind ctrl+x n /model", &tx);
-    a.run_command("bind ctrl+p /skills", &tx);
+    a.run_command("bind ctrl+p /skill", &tx);
     a.run_command("keys reset", &tx);
     assert!(a.cfg.bindings.is_empty());
     let text = std::fs::read_to_string(&config).unwrap();
@@ -4445,7 +4445,7 @@ fn a_long_label_gives_way_to_the_right_column() {
         .collect();
     // A list of free-text labels keeps its right column whole; the session list
     // shows only the highlight's directory, tested with the session picker.
-    let picker = Picker::new("skills", items, PickKind::Skill);
+    let picker = Picker::new("skill", items, PickKind::SkillName);
     let short = picker_row(&picker, 0, 0, 50).remove(0);
     let long = picker_row(&picker, 1, 1, 50).remove(0);
     assert!(long.contains('…') && long.ends_with("60 msgs"), "{long}");
@@ -8354,20 +8354,29 @@ fn skills_picker_toggles_and_saves_a_skill() {
     let mut a = app();
     a.config_path = config.clone();
     let (tx, _cmds) = channel();
-    a.run_command("skills", &tx);
+    type_keys(&mut a, &tx, "/skill config");
     let picker = open_picker(&a);
-    assert_eq!(picker.kind, PickKind::Skill);
-    assert!(picker.items.iter().any(|i| i.value == "config"), "{:?}", picker.items.len());
-    a.handle_key(Key::Enter, &tx);
+    assert_eq!(picker.kind, PickKind::SkillName);
+    assert_eq!(picker.selected().map(|i| i.value.as_str()), Some("config"));
+    a.handle_key(Key::Ctrl('t'), &tx);
     assert!(a.cfg.skill_disabled("config"));
     assert!(std::fs::read_to_string(&config).unwrap().contains("skill.config.enabled = false"));
+    // The list stays open, and the row shows the new state.
+    let picker = open_picker(&a);
+    let row = picker.items.iter().find(|i| i.value == "config").unwrap();
+    assert!(row.desc.starts_with("off"), "{}", row.desc);
     let loaded = |a: &App| crate::store::load_skills(&a.cfg, &a.root);
     assert!(!loaded(&a).iter().any(|s| s.name == "config"), "a switched-off skill is still loaded");
-    // Choosing it again turns it back on.
-    a.run_command("skills", &tx);
-    a.handle_key(Key::Enter, &tx);
+    // Ctrl+T again turns it back on.
+    a.handle_key(Key::Ctrl('t'), &tx);
     assert!(!a.cfg.skill_disabled("config"));
     assert!(loaded(&a).iter().any(|s| s.name == "config"));
+    a.handle_key(Key::Esc, &tx);
+    a.input.clear();
+    a.cursor = 0;
+    a.run_command("skills", &tx);
+    let last = &a.entries.last().unwrap().text;
+    assert!(last.starts_with("unknown command /skills") && last.contains("/skill"), "{last}");
 }
 
 #[test]

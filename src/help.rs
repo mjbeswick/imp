@@ -42,7 +42,7 @@ const LINE_KEYS: &[(&str, &str)] = &[("Enter", "send"), ("Ctrl+D", "leave")];
 const GROUPS: &[(&str, &[&str])] = &[
     ("Conversation", &["/new", "/spawn", "/goal", "/compact", "/retry", "/queue", "/todo", "/copy", "/btw"]),
     ("Model and agent", &["/model", "/provider", "/agent", "/mode", "/effort", "/reload"]),
-    ("Workspace", &["/cd", "/image", "/shell", "/edit", "/skills", "/skill", "/diff"]),
+    ("Workspace", &["/cd", "/image", "/shell", "/edit", "/skill", "/diff"]),
     ("Session", &["/sessions", "/change", "/next", "/fork", "/rename", "/background", "/quit"]),
     ("Interface", &["/help", "/keys", "/bind", "/unbind", "/theme", "/verbosity", "/settings"]),
 ];
@@ -83,8 +83,7 @@ pub const COMMANDS: &[(&str, &str, Surface)] = &[
     ("/settings", "change settings in a form", Surface::Chat),
     ("/shell", "open a shell", Surface::Both),
     ("/edit", "open a file or folder in the editor", Surface::Both),
-    ("/skills", "turn each skill on or off; applies on /reload", Surface::Chat),
-    ("/skill", "load a skill's instructions into your next message", Surface::Chat),
+    ("/skill", "load a skill's instructions into your next message; ctrl+t in its list turns one on or off", Surface::Chat),
     ("/diff", "what imp changed this session; git for git diff", Surface::Both),
     ("/model", "set or pick the session model; f marks a favourite", Surface::Both),
     ("/provider", "providers: space on/off, u use, e edit, d delete, n new", Surface::Both),
@@ -539,7 +538,7 @@ mod tests {
 
     #[test]
     fn every_command_sits_in_one_group() {
-        assert_eq!(COMMANDS.len(), 36);
+        assert_eq!(COMMANDS.len(), 35);
         for (name, _, _) in COMMANDS {
             let n = GROUPS.iter().filter(|(_, g)| g.contains(name)).count();
             assert_eq!(n, 1, "{name} is in {n} groups");

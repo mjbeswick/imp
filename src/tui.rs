@@ -1784,13 +1784,13 @@ fn compose_turn(queue: &mut Vec<String>, text: &str) -> String {
 /// The instructions of an enabled skill, or the reason it cannot be loaded.
 fn skill_body(skills: &[crate::store::Skill], disabled: &[String], name: &str) -> Result<String, String> {
     if disabled.iter().any(|d| d == name) {
-        return Err(format!("skill {name} is switched off; turn it on with /skills"));
+        return Err(format!("skill {name} is switched off; turn it on in the /skill list with ctrl+t"));
     }
     skills
         .iter()
         .find(|s| s.name == name)
         .map(|s| s.body.clone())
-        .ok_or_else(|| format!("no skill called {name}; see /skills"))
+        .ok_or_else(|| format!("no skill called {name}; see /skill"))
 }
 
 /// How long a held chord key waits for its second key.
@@ -2403,8 +2403,6 @@ enum PickKind {
     Settings,
     /// The models offered for a provider's model field.
     ProviderModel,
-    /// `/skills`: each skill on or off; a choice flips it and saves the config.
-    Skill,
     /// `/edit` on a target outside the session, or missing: "No" first.
     Confirm,
     /// The `@` menu: skills, then files and folders under the session root.
@@ -2413,7 +2411,7 @@ enum PickKind {
     Effort,
     /// `/change` with its argument: the OpenSpec change folders, each chosen as a command.
     Change,
-    /// `/skill` with its argument: the skills, each queued as a command.
+    /// `/skill` with its argument: the skills, each queued as a command; Ctrl+T switches one.
     SkillName,
     /// A scrollable viewer of lines, for `/help` and a long `/diff`: Enter and Esc close it.
     Help,
@@ -5044,6 +5042,20 @@ impl App {
     }
 
     /// Every skill on disk and every switched-off one, each marked on or off.
+    /// Switch a skill on or off and save it. The running session picks it up on `/reload`.
+    fn switch_skill(&mut self, name: &str) {
+        let enable = self.cfg.skill_disabled(name);
+        let key = format!("skill.{name}.enabled");
+        let text = if enable { "true" } else { "false" };
+        match crate::config::save_setting(&self.config_path, &key, text) {
+            Ok(()) => {
+                let _ = self.cfg.set(&key, text);
+                self.toast(format!("{name}: {} · applies on /reload", if enable { "on" } else { "off" }));
+            }
+            Err(e) => self.push(Role::Error, e),
+        }
+    }
+
     fn skill_items(&self) -> Vec<PickItem> {
         let mut found: Vec<(String, String)> = crate::store::load_skills(&self.cfg, &self.root)
             .into_iter()
@@ -5063,7 +5075,7 @@ impl App {
                     label: name.clone(),
                     desc: format!("{state} · {about}"),
                     value: name,
-                    actions: Vec::new(),
+                    actions: vec![('t', "on/off")],
                 }
             })
             .collect()
@@ -7077,11 +7089,6 @@ impl App {
             "shell" => {
                 let _ = tx.send(Cmd::Shell);
             }
-            "skills" => {
-                let items = self.skill_items();
-                self.pending = Some(Pending::Pick(Picker::new("skills", items, PickKind::Skill)));
-                self.dirty = true;
-            }
             other if other == "edit" || other.starts_with("edit ") => {
                 let rest = other["edit".len()..].trim();
                 // With no target, the session directory is the target.
@@ -7730,6 +7737,14 @@ impl App {
                                     }
                                 }
                             }
+                            // The skill list stays open with the row's new state.
+                            "on/off" => {
+                                if let Some(name) = picker.selected().map(|c| c.value.clone()) {
+                                    self.switch_skill(&name);
+                                    picker.items = self.skill_items();
+                                }
+                                self.pending = Some(Pending::Pick(picker));
+                            }
                             "delete" => {
                                 if let Some(choice) = picker.selected() {
                                     let id = choice.value.clone();
@@ -7923,20 +7938,6 @@ impl App {
                                             Err(e) => self.push(Role::Error, e),
                                         }
                                     }
-                                }
-                            }
-                            PickKind::Skill => {
-                                let name = choice.value.clone();
-                                let enable = self.cfg.skill_disabled(&name);
-                                let key = format!("skill.{name}.enabled");
-                                let text = if enable { "true" } else { "false" };
-                                match crate::config::save_setting(&self.config_path, &key, text) {
-                                    Ok(()) => {
-                                        let _ = self.cfg.set(&key, text);
-                                        // The running session picks this up on /reload.
-                                        self.toast(format!("{name}: {} · applies on /reload", if enable { "on" } else { "off" }));
-                                    }
-                                    Err(e) => self.push(Role::Error, e),
                                 }
                             }
                             PickKind::Theme => {
